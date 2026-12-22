@@ -38,6 +38,7 @@ def sample_is_unchanged(page):
     assert '0 / 6' in text(page,'#stats') and '2 shared payees' in text(page,'#stats')
     same=lambda name,file: page.evaluate(name)==(root/file).read_text(encoding='utf8')
     assert same('sample','qa/cases.csv'),'ui/sample.js and qa/cases.csv differ'
+    assert same('demoData','qa/demo.csv'),'ui/sample.js and qa/demo.csv differ'
     assert same('siteExamples','core/tests/narratives.csv'),'ui/sample.js and narratives.csv differ'
 
 def keyboard_only(page):
@@ -267,6 +268,25 @@ def every_screen_fits_and_escapes(page):
                 view(page,n); page.wait_for_timeout(20)
                 over=page.evaluate("n=>{const v=document.querySelector('#view-'+n);return [document.documentElement.scrollWidth-innerWidth,v.scrollWidth-v.clientWidth]}",n); assert max(over)<=1,(w,n,over)
         assert page.evaluate("typeof hacked")=='undefined' and page.locator('main img[src=x],main b b,#rail img').count()==0
+def phone_and_projector_look_right(page):
+    names=['home','complaints','groups','lab','check','notices','proof','guide']
+    use(page,'demo'); view(page,'lab'); page.wait_for_selector('#labSites button'); page.click('[data-site="neithal-lnvest.example"]'); page.wait_for_selector('#verdict')
+    page.set_viewport_size({'width':390,'height':844}); wrong=[]
+    for n in names:
+        page.evaluate("scrollTo(0,document.body.scrollHeight)"); page.evaluate("n=>document.querySelector(`#rail a[href='#${n}']`).click()",n); page.wait_for_timeout(80)
+        if page.evaluate('scrollY')>5: wrong.append(n+' opens halfway down on a phone')
+        wrong+=[f'{n} on a phone: {t}' for t in page.evaluate(SQUASHED,'#view-'+n)]
+    for w in (1920,2560):
+        page.set_viewport_size({'width':w,'height':1080})
+        for n in names:
+            if n=='complaints': continue
+            view(page,n); page.wait_for_timeout(40)
+            l,r=page.evaluate("n=>{const v=document.querySelector('#views').getBoundingClientRect(),kids=[...document.querySelectorAll('#view-'+n+'>*, #view-'+n+' .page>*')].map(x=>x.getBoundingClientRect()).filter(x=>x.width);return [Math.min(...kids.map(x=>x.left))-v.left,v.right-Math.max(...kids.map(x=>x.right))]}",n)
+            if abs(l-r)>30: wrong.append(f'{n} at {w}: {l:.0f} px free on the left, {r:.0f} px on the right')
+    assert not wrong,wrong
+SQUASHED="""s=>{const out=[];for(const x of document.querySelectorAll(s+' :is(p,li,h2,h3,td,button,label)')){if(!x.innerText?.trim()||!x.checkVisibility())continue;const b=x.getBoundingClientRect(),lh=parseFloat(getComputedStyle(x).lineHeight)||20
+ let q=x.parentElement,scrolls=false;for(;q&&q.id!=='views';q=q.parentElement)if(/auto|scroll/.test(getComputedStyle(q).overflowX))scrolls=true
+ if(b.right>innerWidth+1&&!scrolls)out.push('cut off: '+x.innerText.slice(0,40));else if(b.width<60&&b.height>lh*3.5)out.push('squashed: '+x.innerText.slice(0,40))}return out}"""
 def text_is_readable(page):
     use(page,'demo'); view(page,'lab'); page.wait_for_selector('#labSites button'); page.click('[data-site="neithal-lnvest.example"]'); page.wait_for_selector('#verdict'); page.wait_for_timeout(300)
     page.emulate_media(reduced_motion='reduce'); low={}
@@ -282,7 +302,7 @@ CONTRAST="""()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),lum=c=>{cons
 
 FULL=[sample_is_unchanged,keyboard_only,findings_match_the_text,site_check_shows_the_difference,key_evidence_fits_a_laptop_screen,links_explain_and_navigate,search_and_filters,
  replacing_reviewed_data_can_be_undone,export_is_complete,hostile_text_stays_text,layout_holds,large_batches_stay_quick,print_is_one_page,
- today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,every_screen_fits_and_escapes,text_is_readable]
+ today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,every_screen_fits_and_escapes,text_is_readable]
 failed=0
 with sync_playwright() as p:
     browser=p.chromium.launch()

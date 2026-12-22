@@ -56,13 +56,14 @@ function draw(){
 }
 function go(to,focus=true){
  if(location.hash!=='#'+to)location.hash=to
- if(view!==to){view=to;$('views').scrollTop=0;draw();if(focus)$('title').focus({preventScroll:true})}
+ if(view!==to){view=to;$('views').scrollTop=0;scrollTo(0,0);draw();if(focus)$('title').focus({preventScroll:true})}
 }
 window.onhashchange=()=>{const v=location.hash.slice(1);if(VIEWS[v])go(v)}
 function openCase(id){go('complaints');choose(id);if(innerWidth<900)$('detail').scrollIntoView()}
 async function decide(ids,value,reason=''){
  try{
-  for(const id of ids){const d=state.decisions.get(id);if(d?.state===value)continue;state.decisions.set(id,await Api.decide(state,id,value,reason))}
+  const s=state
+  for(const id of ids){if(state!==s)break;const d=state.decisions.get(id);if(d?.state===value)continue;state.decisions.set(id,await Api.decide(state,id,value,reason))}
   note('')
  }catch(err){
   if(err.status===409)await Api.batch(state.batchId).then(s=>{state.decisions=s.decisions})

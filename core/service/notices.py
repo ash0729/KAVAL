@@ -22,8 +22,8 @@ def _facts(doc,rows):
 def docx(n,code,shots):
     d=Document()
     for s in d.sections:
-        s.left_margin=s.right_margin=Cm(2.2);s.top_margin=s.bottom_margin=Cm(2)
         p=s.header.paragraphs[0];p.alignment=WD_ALIGN_PARAGRAPH.CENTER;r=p.add_run('DRAFT FOR INTERNAL CHECKING. NOT ISSUED. SYNTHETIC DATA.');r.bold=True;r.font.color.rgb=RGBColor(0x9b,0x2f,0x17)
+        s.page_width,s.page_height=Cm(21),Cm(29.7);s.left_margin=s.right_margin=Cm(2.2);s.top_margin=s.bottom_margin=Cm(2)
         s.footer.paragraphs[0].text=f'{n["ref"]}   Verification code {code}'
     st=d.styles['Normal'];st.font.name='Segoe UI';st.font.size=Pt(10.5)
     d.add_heading('Draft request to remove a web page',1)
@@ -36,13 +36,13 @@ def docx(n,code,shots):
     if pics:
         t=d.add_table(rows=1,cols=len(pics))
         for cell,(who,p) in zip(t.rows[0].cells,pics):
-            cell.paragraphs[0].add_run('What the '+who+' was shown').bold=True;cell.add_paragraph().add_run().add_picture(str(p),height=Cm(6.6))
+            cell.paragraphs[0].add_run('What the '+who+' was shown').bold=True;cell.add_paragraph().add_run().add_picture(str(p),height=Cm(6))
         d.add_paragraph('Both pictures were taken on '+when(n['capture']['at'])+'.')
     d.add_heading('How to check this draft is real',2)
     d.add_paragraph('Contact the issuing office using a number you already have, not one from this page. Give them the reference and this code:')
-    p=d.add_paragraph();r=p.add_run(code);r.bold=True;r.font.size=Pt(18)
-    img=io.BytesIO();segno.make(f'KAVAL {n["ref"]} {code}',error='m').save(img,kind='png',scale=5,border=2);img.seek(0);d.add_picture(img,width=Cm(3))
-    d.add_page_break();d.add_heading('Details to help prepare the Section 63 certificate',1)
+    t=d.add_table(rows=1,cols=2);left,right=t.rows[0].cells;r=left.paragraphs[0].add_run(code);r.bold=True;r.font.size=Pt(18)
+    img=io.BytesIO();segno.make(f'KAVAL {n["ref"]} {code}',error='m').save(img,kind='png',scale=5,border=2);img.seek(0);right.paragraphs[0].add_run().add_picture(img,width=Cm(2.4))
+    h=d.add_heading('Details to help prepare the Section 63 certificate',1);h.paragraph_format.page_break_before=True
     d.add_paragraph('This page only fills in technical details. The person responsible for the device and an expert must check, complete and sign the certificate themselves.')
     _facts(d,[('Device',platform.node()+', '+platform.system()+' '+platform.release()),('Program','KAVAL prototype'),('Fingerprint method','SHA-256'),('Site checked at',when(n['capture']['at'])+' ('+n['capture']['at']+')')]+[(f'Screenshot, {w}',v['sha256']) for w,v in n['capture']['files'].items()]+[('This notice',n['fingerprint'])])
     d.add_paragraph('\nName and signature of person responsible: ______________________________\n\nName and signature of expert: ______________________________')

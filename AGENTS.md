@@ -25,3 +25,12 @@ Before work run git status --short and git branch --show-current. Stop on wrong 
 Task ID | branch | commit SHA | files | tests run and counts | test gaps | screenshot location if UI | handoff required | next ready task
 
 If an interface change is needed, send proposed JSON, default behavior and failing test to integration. Continue unrelated work. Wait for a tagged agreement before consuming breaking changes. Two failed attempts at the same fault require a reproducible example and reassignment. No parallel jobs in one folder. Do not run idle loops.
+
+## Changes since the demo freeze (version 2)
+- Scripts load in the order listed in ui/index.html. The bundler inlines ui/style.css and every script.
+- A CSV may have an eighth column, date, as YYYY-MM-DD or empty.
+- Kaval.review(rows, options) returns {results, campaigns, notJoined, trend}. Results gain type, signs and campaign. Kaval.checkNotice(draft, facts) returns {ready, items}. See core/README.md.
+- Basic controls keep their ids. #reset, #examples and #file are now inside the Open complaints menu.
+- POST /api/v1/drafts takes {batchId,id,url,ground,rank,reviewer,approver,reference} instead of scope and authorizationReference. It answers 422 with the names of the checks that failed.
+- The service calls the JavaScript rules through Node, so there is no second copy in Python.
+- qa/flow.cjs used a stand-in for the page and was retired. ui/tests/browser.py and qa/app_browser.py cover the same steps in a real browser.

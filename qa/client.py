@@ -19,7 +19,17 @@ class App:
                 if self.p.poll() is not None: break
                 time.sleep(.1)
         raise RuntimeError('The app did not start:\n'+(self.data/'server.log').read_text(encoding='utf8')[-2000:])
-    def stop(self): self.p.terminate();self.p.wait(10);self.log.close()
+    def stop(self):
+        # python.exe in a virtual environment starts a second process. Wait until that one has let go of the data too.
+        self.p.terminate();self.p.wait(10);self.log.close();f=self.data/'kaval.db'
+        for _ in range(100):
+            with socket.socket() as s: up=s.connect_ex(('127.0.0.1',self.port))==0
+            try:
+                if not up and f.exists(): f.rename(f.with_suffix('.moved'));f.with_suffix('.moved').rename(f)
+                if not up: return
+            except PermissionError: pass
+            time.sleep(.1)
+        raise RuntimeError('The app did not stop.')
     def __enter__(self): return self
     def __exit__(self,*_): self.stop()
     def request(self,method,path,body=None,headers=None):

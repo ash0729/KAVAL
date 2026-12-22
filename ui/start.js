@@ -1,7 +1,7 @@
 // The guided tour, then start-up.
 const flagShip=()=>state.campaigns.find(c=>/lnvest/.test(c.lead))||state.campaigns[0]
 const TOUR=[
- {v:'home',at:'.hero',t:'Many complaints, one scam',p:'Each dot is a district. The lines join complaints that share the same clue.',run(){focusGroup=flagShip()?.id||'';drawHome()}},
+ {v:'home',at:'.hero',t:'Many complaints, one scam',p:'Each dot is a district. The lines join complaints that share the same clue.',run(){focusGroup=flagShip()?.id||'';drawHome();if($('play')&&!matchMedia('(prefers-reduced-motion:reduce)').matches)play()}},
  {v:'home',at:'.act',t:'Start with the biggest group',p:'KAVAL puts the most useful work at the top. It is a suggestion, not a verdict.'},
  {v:'groups',at:'.graph',t:'See what they share',p:'Complaints are on the sides. The shared payment IDs, phones and sites are in the middle. Point at one to follow its lines.',run(){group=flagShip()?.id||'';drawGroups()}},
  {v:'complaints',at:'.story',t:'Every clue is marked in the words',p:'KAVAL underlines exactly what it found, in Tamil, English or both mixed. You can always check it yourself.',run(){const c=flagShip();if(c)choose(c.complaints.find(id=>siteFlag(caseOf(id)))||c.complaints[0])}},

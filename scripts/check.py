@@ -1,7 +1,20 @@
-"""Run inside the integration tree after merging. Rebuilds generated HTML."""
-import subprocess as sp,sys
+"""Rebuilds the single page and runs every check, a few at a time. Add --ai to include the local AI."""
+import subprocess as sp,sys,time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-root=Path(__file__).resolve().parents[1]
-for cmd in ([sys.executable,'scripts/bundle.py'],['node','qa/test.cjs'],['node','qa/flow.cjs']):
-    sp.run(cmd,cwd=root,check=True)
-if '--browser' in sys.argv:sp.run([sys.executable,'qa/browser.py'],cwd=root,check=True)
+root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root))
+from core.service.rules import _node
+node,py=_node(),sys.executable
+sp.run([py,'scripts/bundle.py'],cwd=root,check=True)
+jobs=[[node,'core/tests/run.cjs'],[node,'core/tests/groups.cjs'],[node,'qa/test.cjs'],[py,'qa/browser.py']]
+jobs+=[[py,'ui/tests/browser.py','--part',f'{i}/4'] for i in (1,2,3,4)]+[[py,'ui/tests/browser.py','--built','--part',f'{i}/4'] for i in (1,2,3,4)]
+jobs+=[[py,'qa/test_service.py','--part',f'{i}/3'] for i in (1,2,3)]+[[py,'qa/app_browser.py','--part',f'{i}/3'] for i in (1,2,3)]
+if '--ai' in sys.argv: jobs.append([py,'qa/app_browser.py','--ai'])
+def run(cmd):
+    t=time.time();r=sp.run(cmd,cwd=root,capture_output=True,text=True,encoding='utf8',errors='replace',env={**__import__('os').environ,'PYTHONIOENCODING':'utf8'});return cmd,r,time.time()-t
+bad=0;t=time.time()
+with ThreadPoolExecutor(6) as x:
+    for cmd,r,s in x.map(run,jobs):
+        name=' '.join(cmd[1:]);bad+=r.returncode!=0;print(('ok   ' if not r.returncode else 'FAIL ')+f'{name:52}{s:5.0f} s',flush=True)
+        if r.returncode: print((r.stdout+r.stderr)[-1800:])
+print(f'{len(jobs)-bad} of {len(jobs)} groups passed in {time.time()-t:.0f} s');sys.exit(bool(bad))

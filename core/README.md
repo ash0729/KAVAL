@@ -40,3 +40,14 @@ Each result also carries:
 - Not read: `hxxp://` or `example[.]com`, Tamil digits, numbers in words, handles without `@`, text inside images.
 - Encoded names (`xn--`) are reported as `unknown`, not compared.
 - The UPI suffix list was written from memory. Check it against the NPCI list before relying on it.
+
+## Groups, signs, trend and notices (campaigns.js, gate.js)
+Load after engine.js.
+
+- `Kaval.review(rows, {demoWatchlist:true})` runs everything and returns `{results, campaigns, notJoined, trend}`.
+- **Groups.** Complaints join on one strong clue (payment ID, phone, reported contact, site, Telegram) or on two different weak ones (wording or amount, same imitated name, unclear handle). Wording and amount count as one clue because both come from the scammer's script. A clue seen in three or more kinds of scam is treated as a common service and joins nothing. `notJoined` says what was left apart and why.
+- **Warning signs.** Each has the exact words that triggered it. An empty list never means safe.
+- **Trend.** Compares two full seven-day windows. A type needs 5 complaints in one window and a change of 3 before it is called rising or falling.
+- **Notice gate.** `Kaval.checkNotice(draft, facts)` returns ten items, each `pass`, `block` or `unknown`. `ready` is true only when all pass. Ranks and reasons are settings for police to approve, not legal advice.
+
+Tests: `core/tests/run.cjs` and `core/tests/groups.cjs`.

@@ -84,6 +84,7 @@ def notice_gate(a):
     v=a.post('/api/v1/verify',{'ref':n['ref'].lower(),'code':n['code'].replace('-',' ').lower()}).json();assert v['genuine'] and v['url']==URL
     for ref,code in ((n['ref'],'AAAA-BBBB-CCCC'),('KVL-20200101-ABCDEF',n['code']),('',''),(n['ref'],'ஆஆஆ')): assert a.post('/api/v1/verify',{'ref':ref,'code':code}).json()=={'genuine':False}
     d=Document(io.BytesIO(a.get(f'/api/v1/drafts/{n["ref"]}.docx').body));t='\n'.join([p.text for p in d.paragraphs]+[c.text for T in d.tables for w in T.rows for c in w.cells]);head=d.sections[0].header.paragraphs[0].text
+    assert round(d.sections[0].page_width.cm)==21 and round(d.sections[0].page_height.cm,1)==29.7,'not A4 paper'
     assert 'NOT ISSUED' in head and URL in t and n['code'] in t and 'must be approved by the police legal team' in t and 'sign the certificate themselves' in t and 'India time' in t and len(d.inline_shapes)+sum(len(c._element.xpath('.//pic:pic')) for T in d.tables for w in T.rows for c in w.cells)>=3
     flag(a,b,r['id'],1,'Dismissed');assert 'decision' in a.post('/api/v1/drafts',draft(b,r)).json()['fields']
 def evidence_pack(a):

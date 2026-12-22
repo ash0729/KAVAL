@@ -27,6 +27,7 @@ def create(data):
         # Only this computer, and only pages served by this app, may talk to it.
         host=request.headers.get('host','').rsplit(':',1)[0];origin=request.headers.get('origin')
         if host not in ('127.0.0.1','localhost') or origin and origin not in (f'http://{request.headers["host"]}',): return JSONResponse({'code':'refused','message':'Refused.','fields':[]},403)
+        if request.method=='POST' and 'transfer-encoding' in request.headers: return JSONResponse({'code':'no-length','message':'The size of the upload is missing.','fields':[]},411)
         size=request.headers.get('content-length') or '0'
         if request.method=='POST' and (not size.isdigit() or int(size)>sheets.MAX_BYTES+100_000):
             # Read and drop the rest, so the browser gets this answer and not a broken connection.
@@ -35,7 +36,7 @@ def create(data):
                 seen+=len(part)
                 if seen>80_000_000: break
             return JSONResponse({'code':'too-large','message':'This file is larger than 5 MB.','fields':[]},413)
-        r=await nxt(request);r.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Cache-Control':'no-store'});return r
+        r=await nxt(request);r.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'no-store'});return r
     @app.exception_handler(Problem)
     async def problem(_,x): return JSONResponse(x.body,x.status)
     @app.exception_handler(RequestValidationError)
