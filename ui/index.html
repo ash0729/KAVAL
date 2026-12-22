@@ -1,139 +1,32 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none'">
-<title>KAVAL · Complaint review</title>
-<style>
-:root{color-scheme:light;--navy:#102c40;--ink:#152e41;--soft:#4b6474;--line:#d5dfe5;--page:#eef2f5;--teal:#08685d;--teal-tint:#e0f2ed;--amber:#7a4d00;--amber-tint:#fff0cc;--red:#9b2f17;--red-tint:#ffe7de;--grey-tint:#e6ecf0;
- --text:"Segoe UI","Nirmala UI",system-ui,sans-serif;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace}
-*{box-sizing:border-box}
-body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 var(--text)}
-h1,h2,h3,p,ol,ul,dl,dd{margin:0;padding:0}
-ol,ul{list-style:none}
-h3{font-size:14px;font-weight:650}
-h3 .soft{font-weight:400}
-button,select,input{font:inherit;color:inherit;background:white;border:1px solid #b9c8d1;border-radius:6px;padding:7px 12px}
-button,select{cursor:pointer}
-button:hover:not(:disabled){background:var(--teal-tint);border-color:var(--teal)}
-button:disabled{color:#6d7f8b;background:#f3f6f8;cursor:default}
-.primary,.primary:hover:not(:disabled){background:var(--teal);border-color:var(--teal);color:white}
-.primary:hover:not(:disabled){background:#06544b}
-:focus-visible{outline:3px solid #1479c9;outline-offset:2px}
-.soft{color:var(--soft)}
-.id{font-family:var(--mono);font-size:.94em;overflow-wrap:anywhere}
-.print-only,.watermark{display:none}
-
-header{display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap;background:var(--navy);color:white;padding:13px 24px}
-header b{font-size:18px;letter-spacing:3px}
-h1{font-size:18px;font-weight:500}
-header p{margin-left:auto;color:#bcd3de}
-.bar{display:flex;align-items:center;gap:10px 24px;flex-wrap:wrap;padding:10px 24px;background:white;border-bottom:1px solid var(--line)}
-#stats{display:flex;gap:4px 22px;flex-wrap:wrap}
-#stats b{font-variant-numeric:tabular-nums}
-.tools{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
-#msg:not(:empty){padding:10px 24px;background:var(--red-tint);color:var(--red);font-weight:600}
-.notes:has(#noteText:not(:empty)){display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 24px;background:var(--teal-tint)}
-.notes button{padding:3px 12px}
-
-main{display:grid;grid-template-columns:minmax(320px,392px) minmax(0,1fr)}
-#left{background:white;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.find{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline;padding:14px 16px 12px;border-bottom:1px solid var(--line)}
-h2{font-size:16px}
-.find input,.find select{grid-column:1/-1;width:100%}
-#queue{overflow:auto;flex:1;min-height:0}
-.row{display:grid;grid-template-columns:auto 1fr auto;gap:1px 10px;align-items:baseline;padding:10px 16px;border-bottom:1px solid #e6ecf0;cursor:pointer}
-.row:hover{background:#f5f8fa}
-.row[aria-selected=true]{background:var(--teal-tint);box-shadow:inset 4px 0 var(--teal)}
-.row:focus-visible{outline-offset:-3px}
-.row b,.row span{overflow-wrap:anywhere}
-.row .why{grid-column:1/3;font-size:13.5px;color:var(--soft)}
-.row .done{font-size:13.5px;font-weight:600;text-align:right}
-.row .site{grid-column:1/-1;font-size:13.5px;font-weight:600}
-.empty{padding:20px 16px}
-.empty button{margin-top:10px}
-em{font-style:normal;font-size:13px;font-weight:650;padding:1px 9px;border-radius:5px;background:var(--grey-tint)}
-em.High{color:var(--red);background:var(--red-tint)}
-em.Review{color:var(--amber);background:var(--amber-tint)}
-.amber{color:var(--amber)}.red{color:var(--red)}.teal{color:var(--teal)}
-
-#detail{container-type:inline-size;background:white;min-width:0;overflow-wrap:anywhere}
-#detail button{max-width:100%}
-#detail:focus{outline:none}
-.case{padding:18px 26px 26px}
-.top{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin-bottom:14px}
-.top h2{font-size:22px;letter-spacing:-.2px;overflow-wrap:anywhere}
-.top button{margin-left:auto}
-.cols{display:grid;gap:24px 36px}
-@container (min-width:800px){.cols{grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr)}}
-.main,.side{display:grid;gap:22px;align-content:start;min-width:0}
-section h3{margin-bottom:6px}
-.story{font-size:17px;line-height:1.75;max-width:68ch;white-space:pre-wrap;overflow-wrap:anywhere;max-height:23em;overflow:auto}
-mark{color:inherit;background:var(--teal-tint);border-bottom:2px solid var(--teal);padding:1px 2px}
-mark.inferred{border-bottom-style:dashed}
-mark.unknown{background:var(--amber-tint);border-bottom:2px dotted var(--amber)}
-mark.excluded{background:var(--grey-tint);border-bottom-color:#7b8f9b}
-sup{font-size:11px;font-weight:700;line-height:0;padding-left:2px}
-.found li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 6px;padding:8px 0;border-top:1px solid #e6ecf0}
-.found li>b{font-size:13px;line-height:1.75}
-.found p{font-size:14px}
-.found button,.links>button{margin-top:8px}
-.check+.check{margin-top:16px}
-.check p{max-width:68ch}
-.compare{display:grid;width:fit-content;max-width:100%;grid-template-columns:auto 1fr;gap:3px 12px;align-items:center;margin:9px 0;padding:10px 14px;background:#f5f8fa;border-radius:6px;overflow-x:auto}
-.compare small{font-size:13px;color:var(--soft)}
-.compare span{font:600 17px/1.5 var(--mono);white-space:pre}
-.compare i{font-style:normal;display:inline-block;min-width:1ch;text-align:center;background:#ffd98a;color:#4f3200;border-radius:2px;box-shadow:0 2px #4f3200}
-.facts{display:grid;gap:10px}
-.facts dt{font-size:13.5px;color:var(--soft)}
-summary{cursor:pointer;padding:3px 0;font-weight:600;color:var(--teal)}
-.links li{padding:8px 0;border-top:1px solid #e6ecf0;font-size:14px}
-.links li button{padding:2px 9px;font-weight:650}
-.decision{position:sticky;bottom:0;display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;padding:12px 26px;background:white;border-top:1px solid var(--line)}
-.decision p{margin-right:auto}
-.decision button[aria-pressed=true]{background:var(--teal-tint);border-color:var(--teal);color:var(--teal);font-weight:650}
-footer{padding:9px 24px;font-size:13px;color:var(--soft);background:white;border-top:1px solid var(--line)}
-
-@media screen and (min-width:900px) and (min-height:560px){
- body{height:100dvh;display:grid;grid-template-rows:auto auto auto auto minmax(0,1fr) auto}
- main{min-height:0}
- #detail{overflow:auto;display:flex;flex-direction:column}
- .case{flex:1 0 auto}
-}
-@media screen and (max-width:899px){
- main{display:block}
- #left{border:0;border-bottom:8px solid var(--page)}
- #queue{max-height:46vh}
- header,.bar,.find,.case,.decision,footer{padding-left:16px;padding-right:16px}
- header p,.tools{margin-left:0}
- .notes:has(#noteText:not(:empty)),#msg:not(:empty){padding-left:16px;padding-right:16px}
- .decision{position:static}
-}
-@media print{
- @page{margin:14mm}
- body{background:white;font-size:10pt}
- h3,summary,em,.found p,.found li>b,.links li,.facts dt,.compare small,.row{font-size:10pt}
- .cols{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:14px 26px}
- .main,.side{gap:15px}
- header,.bar,#msg,.notes,#left,footer,button,.no-print{display:none!important}
- main{display:block}
- .print-only{display:block}
- .case,.decision{padding:0}
- .decision{position:static;margin-top:16px;padding-top:10px}
- .story{max-height:none;font-size:11.5pt;line-height:1.6}
- .links li button{display:inline!important;border:0;padding:0;background:none}
- .top{margin:10px 0 12px}
- mark,em,.compare,.compare i{print-color-adjust:exact;-webkit-print-color-adjust:exact}
- li,.check,.compare{break-inside:avoid}
- .watermark{display:block;position:fixed;inset:42% 0 auto;text-align:center;font-size:52pt;font-weight:700;letter-spacing:4px;color:#152e41;opacity:.09;transform:rotate(-28deg);print-color-adjust:exact;-webkit-print-color-adjust:exact}
-}
-</style>
-<header><b>KAVAL</b><h1>Complaint review</h1><p>Works offline. Synthetic data only.</p></header>
-<div class="bar"><div id="stats"></div><div class="tools"><button id="reset">Reset sample</button><button id="examples">Load site examples</button><button id="template">Sample CSV ↓</button><button id="importer">Import CSV</button><input type="file" hidden id="file" accept=".csv" aria-label="CSV file"></div></div>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'">
+<title>KAVAL</title>
+<link rel="stylesheet" href="style.css">
+<nav id="rail" aria-label="Main"><div class="brand"><b>KAVAL</b><span lang="ta">காவல்</span></div>
+<a href="#home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Today</a>
+<a href="#complaints"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/></svg>Complaints<span class="count" id="navOpen"></span></a>
+<a href="#groups"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="10" cy="18" r="2.5"/><path d="M8.4 6.4l7.2 1.2M7 8.300l2.200 7.300M16.600 10.200l-5 5.800"/></svg>Linked groups<span class="count" id="navGroups"></span></a>
+<a href="#lab"><svg viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg>Site lab</a>
+<a href="#check"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12.200h5"/></svg>Check a message</a>
+<a href="#notices"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 14l2 2 4-4"/></svg>Notices</a>
+<a href="#proof"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/></svg>Proof</a>
+<a href="#guide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.300-1 .900-1 1.700M12 16.800v.100"/></svg>Guide</a>
+<div class="railfoot"><b id="mode"></b><span id="modeText"></span><button id="startTour">Show me around</button></div></nav>
+<div id="shell">
+<div class="bar"><h1 id="title" tabindex="-1">Today</h1><div id="stats"></div><div class="tools"><button id="openSets" popovertarget="sets">Open complaints</button></div></div>
+<div id="sets" popover><h3>Your own file</h3><button id="importer">Import Excel or CSV<small id="importHint"></small></button><button id="template">Download a sample CSV<small>The columns KAVAL understands</small></button><h3>Practice sets, all invented</h3><button id="demo">Practice complaints<small>62 complaints over two weeks</small></button><button id="reset">Six linked complaints<small>The simplest example</small></button><button id="examples">Site examples<small>Seven complaints with look-alike sites</small></button><div id="saved"></div></div>
+<input type="file" hidden id="file" aria-label="Complaint file">
 <div id="msg" role="alert"></div>
 <div class="notes"><span id="noteText" role="status"></span><button id="undo" hidden>Undo</button></div>
-<main>
-<section id="left" aria-labelledby="queueTitle"><div class="find"><h2 id="queueTitle">Review queue</h2><span id="count" class="soft"></span><input id="search" type="search" aria-label="Search" placeholder="Search ID, district, phone, site or payee"><select id="filter" aria-label="Show"><option>All priorities</option><option>High</option><option>Review</option><option>Routine</option><option value="site">Look-alike or reported site</option><option value="open">Not reviewed</option></select></div>
-<div id="queue" role="listbox" aria-label="Complaints. Use the arrow keys to move and Enter to open."></div><div id="empty" class="empty" hidden><p>No complaints match.</p><button id="clear">Clear search and filter</button></div></section>
-<section id="detail" aria-label="Selected complaint" tabindex="-1"></section>
-</main>
-<footer>Rules suggest leads only. Payee and contact roles come from the CSV. Decisions are kept until this page is closed, so export them before leaving.</footer>
+<main id="views">
+<section class="view" id="view-home" hidden></section>
+<section class="view" id="view-complaints" hidden>
+<div id="left"><div class="find"><input id="search" type="search" aria-label="Search" placeholder="Search ID, district, phone, site or payee"><select id="filter" aria-label="Show"><option>All priorities</option><option>High</option><option>Review</option><option>Routine</option><option value="site">Look-alike or reported site</option><option value="open">Not reviewed</option></select><span id="count" class="soft"></span></div>
+<div id="queue" role="listbox" aria-label="Complaints. Use the arrow keys to move and Enter to open."></div><div id="empty" class="empty" hidden><p>No complaints match.</p><button id="clear">Clear search and filter</button></div></div>
+<div id="detail" role="region" aria-label="Selected complaint" tabindex="-1"></div></section>
+<section class="view" id="view-groups" hidden></section><section class="view" id="view-lab" hidden></section><section class="view" id="view-check" hidden></section><section class="view" id="view-notices" hidden></section><section class="view" id="view-proof" hidden></section><section class="view" id="view-guide" hidden></section>
+</main></div>
+<dialog id="mapping" aria-labelledby="mapTitle"></dialog>
+<div id="tour" role="dialog" aria-label="Tour" hidden></div>
 <div class="watermark" aria-hidden="true">SYNTHETIC DEMO</div>
-<script src="../core/engine.js"></script><script src="sample.js"></script><script src="app.js"></script></html>
+<script src="../core/engine.js"></script><script src="../core/campaigns.js"></script><script src="../core/gate.js"></script><script src="sample.js"></script><script src="recorded.js"></script><script src="results.js"></script><script src="api.js"></script><script src="app.js"></script><script src="complaints.js"></script><script src="home.js"></script><script src="groups.js"></script><script src="lab.js"></script><script src="check.js"></script><script src="notices.js"></script><script src="proof.js"></script><script src="start.js"></script></html>

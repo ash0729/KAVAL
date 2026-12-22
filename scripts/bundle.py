@@ -1,9 +1,17 @@
+"""Builds KAVAL-Demo.html: one file with every style, script and recorded picture inside it."""
 from pathlib import Path
 import re
 base=Path(__file__).resolve().parents[1]
-def inline(m):
+def script(m):
     js=(base/'ui'/m[1]).read_text(encoding='utf8')
-    assert '</script' not in js.lower()
+    assert '</script' not in js.lower(),m[1]
     return '<script>'+js+'</script>'
-html=re.sub(r'<script src="([^"]+)"></script>', inline,(base/'ui/index.html').read_text(encoding='utf8'))
-(base/'KAVAL-Demo.html').write_text(html,encoding='utf8')
+def style(m):
+    css=(base/'ui'/m[1]).read_text(encoding='utf8')
+    assert '</style' not in css.lower() and 'url(' not in css.lower(),m[1]
+    return '<style>'+css+'</style>'
+html=(base/'ui/index.html').read_text(encoding='utf8')
+html=re.sub(r'<link rel="stylesheet" href="([^"]+)">',style,re.sub(r'<script src="([^"]+)"></script>',script,html))
+assert ' src="' not in re.sub(r'<script>.*?</script>','',html,flags=re.S)
+(base/'KAVAL-Demo.html').write_text(html,encoding='utf8',newline='\n')
+print('built KAVAL-Demo.html',round(len(html.encode())/1024),'KB')

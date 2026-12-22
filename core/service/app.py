@@ -27,7 +27,14 @@ def create(data):
         # Only this computer, and only pages served by this app, may talk to it.
         host=request.headers.get('host','').rsplit(':',1)[0];origin=request.headers.get('origin')
         if host not in ('127.0.0.1','localhost') or origin and origin not in (f'http://{request.headers["host"]}',): return JSONResponse({'code':'refused','message':'Refused.','fields':[]},403)
-        if request.method=='POST' and int(request.headers.get('content-length') or 0)>sheets.MAX_BYTES+100_000: return JSONResponse({'code':'too-large','message':'This file is larger than 5 MB.','fields':[]},413)
+        size=request.headers.get('content-length') or '0'
+        if request.method=='POST' and (not size.isdigit() or int(size)>sheets.MAX_BYTES+100_000):
+            # Read and drop the rest, so the browser gets this answer and not a broken connection.
+            seen=0
+            async for part in request.stream():
+                seen+=len(part)
+                if seen>80_000_000: break
+            return JSONResponse({'code':'too-large','message':'This file is larger than 5 MB.','fields':[]},413)
         r=await nxt(request);r.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Cache-Control':'no-store'});return r
     @app.exception_handler(Problem)
     async def problem(_,x): return JSONResponse(x.body,x.status)
@@ -99,6 +106,20 @@ def create(data):
         c=next((c for c in store.captures() if c['id']==id),None)
         if not c or not c['views']['phone']['ok']: raise Problem(404,'not-found','That site check was not found.')
         v=c['views']['phone'];return reader.fill_form(v['text']+'\n'+'\n'.join(h['text'] for h in v['hidden']))
+    @app.post('/api/v1/read-picture')
+    async def picture(file:UploadFile=File()):
+        import io
+        from PIL import Image
+        from starlette.concurrency import run_in_threadpool
+        data=await file.read(sheets.MAX_BYTES+1)
+        if len(data)>sheets.MAX_BYTES: raise Problem(413,'too-large','This picture is larger than 5 MB.')
+        try:
+            im=Image.open(io.BytesIO(data),formats=('PNG','JPEG','WEBP'))
+            if im.width*im.height>25_000_000: raise ValueError('large')
+            im=im.convert('RGB');im.thumbnail((900,900));f=io.BytesIO();im.save(f,'PNG')
+        except Exception: raise Problem(422,'cannot-read','Use a PNG, JPG or WebP picture.')
+        try: return {'text':(await run_in_threadpool(reader.read_picture,f.getvalue()))[:4000]}
+        except (OSError,ValueError,KeyError): raise Problem(503,'no-ai','The local AI is not running, so pictures cannot be read. You can type the words instead.')
     @app.get('/api/v1/lab/shots/{sha}.png')
     def shot(sha:str):
         p=shots/(sha+'.png')
