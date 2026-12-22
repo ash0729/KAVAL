@@ -329,7 +329,8 @@ function checkHost(value,index){
  if(matches.length)return result('lookalike','Similar to a listed name. Similarity alone is not proof.',matches)
  return result('no-match','Not on the loaded list. This does not establish safety.')
 }
-const WATCH_ORDER=['match','lookalike','unknown','no-match']
+// Most serious first. A genuine site comes last, so it never hides a look-alike named beside it.
+const concern=c=>c.status==='match'?(c.matches.some(m=>m.type==='exact'&&m.list==='reported')?0:4):['lookalike','unknown','no-match'].indexOf(c.status)+1
 function checkFindings(findings,index,cache){
  if(!index?.size)return {status:'unknown',reason:'No watchlist loaded.',checks:[]}
  const checks=new Map()
@@ -338,7 +339,7 @@ function checkFindings(findings,index,cache){
   checks.set(f.value,f.status==='unknown'?{host:f.value,status:'unknown',reason:'The full address is unclear, so it was not compared.',matches:[]}:cache.get(f.value))
  }
  if(!checks.size)return {status:'unknown',reason:'No site name found in the complaint text.',checks:[]}
- const list=[...checks.values()].sort((a,b)=>WATCH_ORDER.indexOf(a.status)-WATCH_ORDER.indexOf(b.status))
+ const list=[...checks.values()].sort((a,b)=>concern(a)-concern(b))
  return {status:list[0].status,reason:list[0].reason,checks:list}
 }
 // Invented names on the reserved .example ending, for demonstration only.

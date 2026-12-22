@@ -21,6 +21,7 @@ Each result also carries:
 
 **watchlist**
 - `status`: `match`, `lookalike`, `unknown`, `no-match`. Never show `no-match` or `unknown` as safe.
+- `checks` is sorted most serious first and the overall `status` is the first one. A genuine site sorts last, so it never hides a look-alike.
 - A `match` with `list: "genuine"` is the real site. Do not colour it as a threat. Only `list: "reported"` means previously reported.
 - `differences[].at` counts characters in `label`. An empty `expected` means an extra character and an empty `found` means a missing one.
 - A bad watchlist entry throws, like a bad CSV.

@@ -198,6 +198,14 @@ test('the worst result in a complaint is the one reported',()=>{
  const [r]=analyze([row('unrelated-shop.example then marudham-bamk.example')],{watchlist:demoWatchlist})
  assert.deepEqual([r.watchlist.status,r.watchlist.checks.map(c=>c.host)],['lookalike',['marudham-bamk.example','unrelated-shop.example']])
 })
+test('naming the genuine site never hides a look-alike, an unknown or an unlisted site',()=>{
+ const status=story=>analyze([row(story)],{watchlist:demoWatchlist})[0].watchlist.status
+ assert.equal(status('Looked like marudham-bank.example but was marudham-bamk.example'),'lookalike')
+ assert.equal(status('marudham-bank.example and xn--mrudham-bank-9cg.example'),'unknown')
+ assert.equal(status('marudham-bank.example and unrelated-shop.example'),'no-match')
+ assert.equal(status('marudham-bamk.example and quickprofit-desk.example'),'match')
+ assert.equal(status('Only marudham-bank.example'),'match')
+})
 test('watchlist results never link complaints or change priority',()=>{
  const rows=batch(80,7,i=>i%2?'Used marudham-bamk.example':'Used quickprofit-desk.example')
  assert.deepEqual(analyze(rows,{watchlist:demoWatchlist}).map(v1Fields),v0(rows))
