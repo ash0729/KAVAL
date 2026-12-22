@@ -2,15 +2,145 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none'">
 <title>KAVAL · Complaint review</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#152e41;font:15px/1.55 system-ui,sans-serif}header,.line,.tools,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#102c40;color:white;padding:18px 5%}header b{font-size:20px;letter-spacing:4px}header span{color:#a7c7d4}.push{margin-left:auto}main{max-width:1340px;margin:auto;padding:30px 4%}h1,h2,p{margin:0}h1{font-size:32px;letter-spacing:-1px}h2{font-size:20px}small,.muted{color:#526b7a}small{display:block;font-size:12px;font-weight:650;letter-spacing:.3px}button,select,input{font:inherit;border:1px solid #ccd9df;border-radius:8px;padding:9px 13px;background:white;color:inherit}button,select{cursor:pointer}button:hover,button.active{background:#e4f4ef;color:#006453}.primary,.primary:hover{background:#08685d;color:white}section,article{background:white;border:1px solid #dae3e7;border-radius:14px;padding:21px}nav{margin:24px 0}nav article{flex:1;min-width:130px}nav strong{display:block;font-size:28px;line-height:1.3}nav article:first-child{background:#11394b;color:white}nav article:first-child small{color:#c0d7df}.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:20px}section{min-width:0}#queue{max-height:530px;overflow:auto}.row{width:100%;border:0;border-radius:0;border-top:1px solid #e3e9ed;display:grid;grid-template-columns:1fr 1.2fr 1fr;align-items:center;text-align:left;padding:15px 8px;gap:5px}.row.active{box-shadow:inset 3px 0 #088879}em{font-size:12px;font-style:normal;font-weight:650;padding:4px 10px;border-radius:6px;background:#eaf0f3;justify-self:end}.High{color:#a03a20;background:#ffebe3}.Review{color:#885900;background:#fff2d4}.box{background:#f4f7fa;border-radius:9px;padding:15px;margin:16px 0;overflow-wrap:anywhere}.green{background:#e8f6ef;color:#145f51}#detail{overflow-wrap:anywhere}hr{border:0;border-top:1px solid #dce5e9;margin:18px 0}input{min-width:0;width:100%}footer{margin:20px 0;font-size:13px;color:#526b7a}#msg{color:#91371e}#detail small{margin-top:12px}button:disabled{opacity:.5;cursor:default}@media(max-width:900px){.grid{grid-template-columns:1fr}.push{margin-left:0}.row{font-size:13px}main{padding:18px 3%}}@media print{header,nav,#left,button,.tools,#msg{display:none}.grid{display:block}body{background:white}}
+:root{color-scheme:light;--navy:#102c40;--ink:#152e41;--soft:#4b6474;--line:#d5dfe5;--page:#eef2f5;--teal:#08685d;--teal-tint:#e0f2ed;--amber:#7a4d00;--amber-tint:#fff0cc;--red:#9b2f17;--red-tint:#ffe7de;--grey-tint:#e6ecf0;
+ --text:"Segoe UI","Nirmala UI",system-ui,sans-serif;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 var(--text)}
+h1,h2,h3,p,ol,ul,dl,dd{margin:0;padding:0}
+ol,ul{list-style:none}
+h3{font-size:14px;font-weight:650}
+h3 .soft{font-weight:400}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #b9c8d1;border-radius:6px;padding:7px 12px}
+button,select{cursor:pointer}
+button:hover:not(:disabled){background:var(--teal-tint);border-color:var(--teal)}
+button:disabled{color:#6d7f8b;background:#f3f6f8;cursor:default}
+.primary,.primary:hover:not(:disabled){background:var(--teal);border-color:var(--teal);color:white}
+.primary:hover:not(:disabled){background:#06544b}
+:focus-visible{outline:3px solid #1479c9;outline-offset:2px}
+.soft{color:var(--soft)}
+.id{font-family:var(--mono);font-size:.94em;overflow-wrap:anywhere}
+.print-only,.watermark{display:none}
+
+header{display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap;background:var(--navy);color:white;padding:13px 24px}
+header b{font-size:18px;letter-spacing:3px}
+h1{font-size:18px;font-weight:500}
+header p{margin-left:auto;color:#bcd3de}
+.bar{display:flex;align-items:center;gap:10px 24px;flex-wrap:wrap;padding:10px 24px;background:white;border-bottom:1px solid var(--line)}
+#stats{display:flex;gap:4px 22px;flex-wrap:wrap}
+#stats b{font-variant-numeric:tabular-nums}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+#msg:not(:empty){padding:10px 24px;background:var(--red-tint);color:var(--red);font-weight:600}
+.notes:has(#noteText:not(:empty)){display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 24px;background:var(--teal-tint)}
+.notes button{padding:3px 12px}
+
+main{display:grid;grid-template-columns:minmax(320px,392px) minmax(0,1fr)}
+#left{background:white;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.find{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline;padding:14px 16px 12px;border-bottom:1px solid var(--line)}
+h2{font-size:16px}
+.find input,.find select{grid-column:1/-1;width:100%}
+#queue{overflow:auto;flex:1;min-height:0}
+.row{display:grid;grid-template-columns:auto 1fr auto;gap:1px 10px;align-items:baseline;padding:10px 16px;border-bottom:1px solid #e6ecf0;cursor:pointer}
+.row:hover{background:#f5f8fa}
+.row[aria-selected=true]{background:var(--teal-tint);box-shadow:inset 4px 0 var(--teal)}
+.row:focus-visible{outline-offset:-3px}
+.row b,.row span{overflow-wrap:anywhere}
+.row .why{grid-column:1/3;font-size:13.5px;color:var(--soft)}
+.row .done{font-size:13.5px;font-weight:600;text-align:right}
+.row .site{grid-column:1/-1;font-size:13.5px;font-weight:600}
+.empty{padding:20px 16px}
+.empty button{margin-top:10px}
+em{font-style:normal;font-size:13px;font-weight:650;padding:1px 9px;border-radius:5px;background:var(--grey-tint)}
+em.High{color:var(--red);background:var(--red-tint)}
+em.Review{color:var(--amber);background:var(--amber-tint)}
+.amber{color:var(--amber)}.red{color:var(--red)}.teal{color:var(--teal)}
+
+#detail{container-type:inline-size;background:white;min-width:0;overflow-wrap:anywhere}
+#detail button{max-width:100%}
+#detail:focus{outline:none}
+.case{padding:18px 26px 26px}
+.top{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin-bottom:14px}
+.top h2{font-size:22px;letter-spacing:-.2px;overflow-wrap:anywhere}
+.top button{margin-left:auto}
+.cols{display:grid;gap:24px 36px}
+@container (min-width:800px){.cols{grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr)}}
+.main,.side{display:grid;gap:22px;align-content:start;min-width:0}
+section h3{margin-bottom:6px}
+.story{font-size:17px;line-height:1.75;max-width:68ch;white-space:pre-wrap;overflow-wrap:anywhere;max-height:23em;overflow:auto}
+mark{color:inherit;background:var(--teal-tint);border-bottom:2px solid var(--teal);padding:1px 2px}
+mark.inferred{border-bottom-style:dashed}
+mark.unknown{background:var(--amber-tint);border-bottom:2px dotted var(--amber)}
+mark.excluded{background:var(--grey-tint);border-bottom-color:#7b8f9b}
+sup{font-size:11px;font-weight:700;line-height:0;padding-left:2px}
+.found li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 6px;padding:8px 0;border-top:1px solid #e6ecf0}
+.found li>b{font-size:13px;line-height:1.75}
+.found p{font-size:14px}
+.found button,.links>button{margin-top:8px}
+.check+.check{margin-top:16px}
+.check p{max-width:68ch}
+.compare{display:grid;width:fit-content;max-width:100%;grid-template-columns:auto 1fr;gap:3px 12px;align-items:center;margin:9px 0;padding:10px 14px;background:#f5f8fa;border-radius:6px;overflow-x:auto}
+.compare small{font-size:13px;color:var(--soft)}
+.compare span{font:600 17px/1.5 var(--mono);white-space:pre}
+.compare i{font-style:normal;display:inline-block;min-width:1ch;text-align:center;background:#ffd98a;color:#4f3200;border-radius:2px;box-shadow:0 2px #4f3200}
+.facts{display:grid;gap:10px}
+.facts dt{font-size:13.5px;color:var(--soft)}
+summary{cursor:pointer;padding:3px 0;font-weight:600;color:var(--teal)}
+.links li{padding:8px 0;border-top:1px solid #e6ecf0;font-size:14px}
+.links li button{padding:2px 9px;font-weight:650}
+.decision{position:sticky;bottom:0;display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;padding:12px 26px;background:white;border-top:1px solid var(--line)}
+.decision p{margin-right:auto}
+.decision button[aria-pressed=true]{background:var(--teal-tint);border-color:var(--teal);color:var(--teal);font-weight:650}
+footer{padding:9px 24px;font-size:13px;color:var(--soft);background:white;border-top:1px solid var(--line)}
+
+@media screen and (min-width:900px) and (min-height:560px){
+ body{height:100dvh;display:grid;grid-template-rows:auto auto auto auto minmax(0,1fr) auto}
+ main{min-height:0}
+ #detail{overflow:auto;display:flex;flex-direction:column}
+ .case{flex:1 0 auto}
+}
+@media screen and (max-width:899px){
+ main{display:block}
+ #left{border:0;border-bottom:8px solid var(--page)}
+ #queue{max-height:46vh}
+ header,.bar,.find,.case,.decision,footer{padding-left:16px;padding-right:16px}
+ header p,.tools{margin-left:0}
+ .notes:has(#noteText:not(:empty)),#msg:not(:empty){padding-left:16px;padding-right:16px}
+ .decision{position:static}
+}
+@media print{
+ @page{margin:14mm}
+ body{background:white;font-size:10pt}
+ h3,summary,em,.found p,.found li>b,.links li,.facts dt,.compare small,.row{font-size:10pt}
+ .cols{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:14px 26px}
+ .main,.side{gap:15px}
+ header,.bar,#msg,.notes,#left,footer,button,.no-print{display:none!important}
+ main{display:block}
+ .print-only{display:block}
+ .case,.decision{padding:0}
+ .decision{position:static;margin-top:16px;padding-top:10px}
+ .story{max-height:none;font-size:11.5pt;line-height:1.6}
+ .links li button{display:inline!important;border:0;padding:0;background:none}
+ .top{margin:10px 0 12px}
+ mark,em,.compare,.compare i{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ li,.check,.compare{break-inside:avoid}
+ .watermark{display:block;position:fixed;inset:42% 0 auto;text-align:center;font-size:52pt;font-weight:700;letter-spacing:4px;color:#152e41;opacity:.09;transform:rotate(-28deg);print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
 </style>
-<header><svg width="33" height="36" viewBox="0 0 32 36" fill="none" stroke="#6de1c5" stroke-width="2.5"><path d="M16 2L29 7V18Q28 27 16 34Q4 27 3 18V7Z"/><path d="M9 17l5 5 10-11"/></svg><b>KAVAL</b><span> / &nbsp; Digital intelligence</span><span class="push">● &nbsp; Offline &nbsp; · &nbsp; Synthetic demo</span></header>
-<main><div class="line"><div><h1>Complaint review</h1><p class="muted">Inspect shared identifiers and record a decision.</p></div><div class="tools push"><button id="reset">Reset sample</button><button id="template">Sample CSV ↓</button><button class="primary" id="importer">Import CSV</button><input type="file" hidden id="file" accept=".csv"></div></div>
-<div id="msg" role="status"></div><nav id="stats"></nav>
-<div class="grid"><section id="left"><div class="line"><h2>Review queue</h2><select class="push" id="filter" aria-label="Priority"><option>All priorities</option><option>High</option><option>Review</option><option>Routine</option></select></div><div style="margin:16px 0"><input id="search" aria-label="Search" placeholder="Search district, ID or identifier"></div><div id="queue"></div></section><section id="detail"></section></div>
-<footer>Training data only · Payee and contact roles come from CSV fields. Rules suggest leads only. Decisions stay in memory until reload, reset or import. Export before leaving.</footer></main>
-<script>(function(root){
+<header><b>KAVAL</b><h1>Complaint review</h1><p>Works offline. Synthetic data only.</p></header>
+<div class="bar"><div id="stats"></div><div class="tools"><button id="reset">Reset sample</button><button id="examples">Load site examples</button><button id="template">Sample CSV ↓</button><button id="importer">Import CSV</button><input type="file" hidden id="file" accept=".csv" aria-label="CSV file"></div></div>
+<div id="msg" role="alert"></div>
+<div class="notes"><span id="noteText" role="status"></span><button id="undo" hidden>Undo</button></div>
+<main>
+<section id="left" aria-labelledby="queueTitle"><div class="find"><h2 id="queueTitle">Review queue</h2><span id="count" class="soft"></span><input id="search" type="search" aria-label="Search" placeholder="Search ID, district, phone, site or payee"><select id="filter" aria-label="Show"><option>All priorities</option><option>High</option><option>Review</option><option>Routine</option><option value="site">Look-alike or reported site</option><option value="open">Not reviewed</option></select></div>
+<div id="queue" role="listbox" aria-label="Complaints. Use the arrow keys to move and Enter to open."></div><div id="empty" class="empty" hidden><p>No complaints match.</p><button id="clear">Clear search and filter</button></div></section>
+<section id="detail" aria-label="Selected complaint" tabindex="-1"></section>
+</main>
+<footer>Rules suggest leads only. Payee and contact roles come from the CSV. Decisions are kept until this page is closed, so export them before leaving.</footer>
+<div class="watermark" aria-hidden="true">SYNTHETIC DEMO</div>
+<script>// KAVAL rules engine. Classic script: no dependencies, no network, no DOM.
+// Complaint text is untrusted. It is matched and sliced here, never run or opened.
+(function(root){
 function parseCSV(s){
+ s=s.replace(/^\uFEFF/,'')
  const rows=[], h='id,district,language,story,payee,contact,role'.split(',')
  let row=[],f='',q=false,closed=false
  for(let i=0;i<=s.length;i++){
@@ -27,48 +157,558 @@ function parseCSV(s){
  if(r.length!==7||!r[0]||!r[1]||!r[3]||seen.has(r[0])||!['victim','support','reported','unknown'].includes(r[6]))throw Error('Check record '+(i+1)+' for missing fields, duplicate ID or invalid role.')
  seen.add(r[0]);return Object.fromEntries(h.map((k,j)=>[k,r[j]]))})
 }
-function analyze(rows){
- const groups=new Map()
- for(let r of rows)if(r.payee){let k=r.payee.toLowerCase();if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+
+// ---- C1: identifiers in the narrative ----
+// Every pattern starts only at the beginning of a token and has bounded repeats,
+// so a hostile 1 MiB narrative cannot make matching slow.
+const words=s=>new Set(s.split(/\s+/))
+const TLDS=words('com net org in co info biz io me app dev xyz top shop store online site website live vip club icu cc tv pro link click fun life world today work buzz rest cfd bond sbs cyou lol monster quest bid win loan trade finance exchange fund investments money cash ltd group ai uk us eu sg ae ru cn hk asia mobi name tk ml ga cf gq example test')
+// Endings that are also ordinary words: "paid.in cash" is a missing space, not a site.
+const WORD_TLDS=words('in me top shop store online site live club link click fun life world today work rest bond quest bid win loan trade finance exchange fund money cash group name pro us test')
+const UPI_SUFFIXES=words('ybl ibl axl upi apl yapl rapl paytm ptyes ptaxis pthdfc ptsbi okaxis okhdfcbank okicici oksbi sbi icici hdfcbank axisbank axisb kotak kmbl yesbank fbl idfcbank idfcfirst idbi indus federal freecharge jupiteraxis fam slice superyes waaxis waicici wasbi wahdfcbank barodampay cnrb pnb unionbank mahb tmb iob indianbank kvb rbl equitas aubank naviaxis yescred')
+
+const LETTER='\\p{Script=Latin}\\p{Script=Cyrillic}\\p{Script=Greek}0-9'
+const PATH="[A-Za-z0-9\\-._~:\\/?#\\[\\]@!$&'()*+,;=%]"
+const TAIL=`[\\/?#](?:(?![,;]https?:)${PATH})*`
+const LABEL=new RegExp(`^[${LETTER}](?:[${LETTER}\\-]{0,61}[${LETTER}])?$`,'u')
+const HOST_RUN=new RegExp(`^[${LETTER}.\\-]+`,'u')
+const SCHEME_URL=new RegExp(`(?<![\\p{L}\\p{N}])(https?:\\/\\/)([${LETTER}\\-._~%:@]+)(${TAIL})?`,'giu')
+const BARE_HOST=new RegExp(`(?<![${LETTER}.@_\\-])[${LETTER}][${LETTER}.\\-]*`,'gu')
+const BARE_TAIL=new RegExp(`(:\\d{2,5})?(${TAIL})`,'yi')
+const AT_ID=/(?<![A-Za-z0-9._%+-])([A-Za-z0-9](?:[A-Za-z0-9._+-]{0,254}[A-Za-z0-9])?)@([A-Za-z0-9][A-Za-z0-9.-]*)/g
+const HANDLE=/(?<![A-Za-z0-9._%+@\/-])@([A-Za-z][A-Za-z0-9_.]{1,63})/g
+// Tanglish case endings such as "9876543210la" may be glued on; other letters may not.
+const PHONE=new RegExp('(?<![A-Za-z0-9_@+]|[0-9][.-])(?:'+
+ '(?<intl>\\+(?!91)\\d{1,3}(?:[ -]?\\d){7,12})'+
+ '|(?<toll>1(?:800|860)[ -]?\\d{3}[ -]?\\d{3,4})'+
+ '|(?<land>(?:0|\\+91[ -]?)[1-8]\\d{1,3}[ -]\\d{3,4}[ -]?\\d{3,4})'+
+ '|(?<code>\\+91[ -]?|91[ -]?|0)?(?<mobile>[6-9](?:\\d{9}|\\d{4}[ -]\\d{5}|\\d{2}[ -]\\d{3}[ -]\\d{4}|\\d{3}[ -]\\d{3}[ -]\\d{3}))'+
+ ')(?!(?!(?:la|ku|kku|nu|lendhu|lerundhu|lirundhu)(?![A-Za-z0-9_]))[A-Za-z0-9_@]|[.-]\\d)','g')
+
+const BREAK=/\n|\0|(?<!\b(?:no|rs|ph|mob|mr|mrs))[.!?;]\s/i
+const END='(?![\\p{L}\\p{M}\\p{N}])'
+const MINE='(?:my|en|ennoda|enoda|ennudaya|என்னுடைய|என்னோட|எனது|என்)'
+const THING='(?:own|registered|personal|whats\\s?app|telegram|mobile|phone|contact|cell|upi|gpay|google pay|phonepe|e-?mail|mail|வாட்ஸ்அப்|மொபைல்|போன்|கைபேசி|தொலைபேசி|யுபிஐ)'
+const NUMBER='(?:numbers?|num|no\\.?|id|எண்|நம்பர்|ஐடி)'
+const OWN_BEFORE=new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])${MINE}\\s+(?:(?:${THING}\\s*){1,4}${NUMBER}?|${NUMBER})\\s*(?:is|idhu|ithu|இது|[:=–-])?\\s*$`,'iu')
+const OWN_AFTER=new RegExp(`^\\s*(?:(?:is|was)\\s+${MINE}\\s+(?:${THING}\\s*){0,3}${NUMBER}?${END}|[(–-]?\\s*${MINE}\\s+(?:${THING}\\s*){0,3}${NUMBER}(?=\\s*(?:$|[.,;:!?)])))`,'iu')
+const REFERENCE=/(?:\b(?:utr|rrn|txn|transaction|ref(?:erence)?|order|a\/c|acc(?:oun)?t|aadhaar|ticket|complaint))\s*(?:id|no\.?|number|num)?\s*(?:is|[:#=-])?\s*$/i
+const AMOUNT=/(?:₹|\brs\.?|\binr)\s*$/i
+const PAYMENT=/\b(?:upi|gpay|google ?pay|phone ?pe|paytm|bhim|vpa|payee|pay|paid|payment|sent|transfer(?:red)?|deposit(?:ed)?|anupp\w*|kattu|katta|kattin\w*)\b|பணம்|செலுத்த|அனுப்ப|யுபிஐ/i
+const PLATFORM=/(?<whatsapp>whats\s?app|வாட்ஸ்அப்|வாட்ஸப்|வாட்சப்)|(?<telegram>telegram|\btg\b|டெலிகிராம்)|(?<other>instagram|\binsta\b|facebook|\bfb\b|twitter|youtube|snapchat|இன்ஸ்டாகிராம்|பேஸ்புக்)/gi
+const WHATSAPP_AFTER=/^\s*\(?(?:on|in|via)?\s*(?:whats\s?app|வாட்ஸ்அப்)(?!\s*(?:number|no\.?)?\s*[:-]?\s*\+?\d)/i
+const TELEGRAM_AFTER=/^\s*\(?(?:on|in|via)?\s*(?:telegram|tg\b|டெலிகிராம்)/i
+
+// Longest leading part of a dotted run that ends in a listed ending. "trade.com-la" gives "trade.com".
+function knownHost(run){
+ let end=0,pos=0
+ const labels=run.split('.')
+ for(let i=0;i<labels.length;i++){
+  const tld=labels[i].split('-')[0]
+  if(i&&TLDS.has(tld.toLowerCase()))end=pos+tld.length
+  if(!LABEL.test(labels[i]))break
+  pos+=labels[i].length+1
+ }
+ return run.slice(0,end)
+}
+// After http:// any ending is accepted, because scam sites use endings no short list will hold.
+function urlHost(run){
+ run=run.slice(0,253).replace(/[.-]+$/,'')
+ const labels=run.split('.'),last=labels[labels.length-1],known=knownHost(run)
+ if(/^\d{1,3}(?:\.\d{1,3}){3}$/.test(run))return run
+ const newSentence=/^[A-Z][a-z]+$/.test(last)&&!/[A-Z]/.test(run.slice(0,-last.length))
+ if(known&&newSentence)return known
+ if(labels.length>1&&labels.every(l=>LABEL.test(l))&&/^(?:xn--[a-z0-9-]+|\p{L}{2,})$/iu.test(last))return run
+ return known
+}
+// Drops sentence punctuation from the end of a path, keeping balanced brackets.
+function trimTail(tail,next){
+ let end=tail.length,round=0,square=0
+ for(const c of tail){if(c==='(')round++;else if(c===')')round--;else if(c==='[')square++;else if(c===']')square--}
+ for(;end;end--){
+  const c=tail[end-1]
+  if(c===')'&&round<0)round++
+  else if(c===']'&&square<0)square++
+  else if(!(".,;:!?'*".includes(c)||c==='-'&&next>'\x7f'))break
+ }
+ return tail.slice(0,end)
+}
+function platformLink(host,tail){
+ const path=tail.split(/[?#]/)[0].split('/').filter(Boolean),bare=host.replace(/^www\./,'')
+ if(bare==='wa.me'||/^(?:(?:api|web|chat)\.)?whatsapp\.com$/.test(bare)){
+  const number=bare==='wa.me'?/^\+?(\d{8,15})$/.exec(path[0]||''):/[?&]phone=(?:\+|%2B)?(\d{8,15})(?!\d)/i.exec(tail)
+  if(number)return {kind:'whatsapp',value:'+'+number[1]}
+  if(path.length)return {kind:'whatsapp',value:bare+'/'+path.join('/')}
+ }
+ if(['t.me','telegram.me','telegram.dog'].includes(bare)&&path.length){
+  const name=path[0]==='s'?path[1]:path[0]
+  if(/^[A-Za-z]\w{4,31}$/.test(name)&&name!=='joinchat')return {kind:'telegram',value:'@'+name.toLowerCase()}
+  return {kind:'telegram',value:'t.me/'+path.join('/')}
+ }
+}
+function contactKey(v){
+ const d=v.replace(/[\s()+-]/g,'')
+ if(!/^\d{10,15}$/.test(d))return v.trim().toLowerCase().replace(/^@/,'')
+ return d.length===12&&d.startsWith('91')||d.length===11&&d[0]==='0'?d.slice(-10):d
+}
+// Findings are leads read from the story. They never change payee, peers or priority.
+function extractFindings(row){
+ const text=row.story,found=new Map(),contact=contactKey(row.contact)
+ let masked=text
+ const before=(start,floor=0)=>masked.slice(Math.max(floor,start-60),start).split(BREAK).pop()
+ const after=end=>masked.slice(end,end+40).split(BREAK)[0]
+ function add(kind,start,end,value,status,reason){
+  const key=kind+':'+start+':'+end
+  if(!found.has(key))found.set(key,{kind,value,sourceField:'story',start,end,status,reason})
+ }
+ // Identifiers that can belong to a person are excluded when they are the complainant's own.
+ function addPersonal(kind,start,end,value,status,reason){
+  const known=contact&&contactKey(value)===contact
+  if(OWN_BEFORE.test(before(start))||OWN_AFTER.test(after(end)))[status,reason]=['excluded',"Written as the complainant's own detail."]
+  else if(known&&row.role==='victim')[status,reason]=['excluded','Matches the contact field, which is marked as the victim.']
+  else if(known&&row.role==='support')[status,reason]=['excluded','Matches the contact field, which is marked as a support contact.']
+  add(kind,start,end,value,status,reason)
+ }
+ function addAddress(start,end,hostStart,host,value,tail,status,reason){
+  const platform=platformLink(host.toLowerCase(),tail)
+  add('url',start,end,value,status,reason)
+  if(platform)addPersonal(platform.kind,start,end,platform.value,status,'Read from a '+(platform.kind==='whatsapp'?'WhatsApp':'Telegram')+' link.')
+  else if(!/^[\d.]+$/.test(host))add('domain',hostStart,hostStart+host.length,host.toLowerCase(),status,reason)
+ }
+ // Each pass hides what it consumed, so a later pass cannot read the same text as something else.
+ function scan(pattern,visit){
+  let out='',at=0
+  for(const m of masked.matchAll(pattern)){
+   const end=visit(m,m.index)
+   if(end){out+=masked.slice(at,m.index)+'\0'.repeat(end-m.index);at=end}
+  }
+  masked=out+masked.slice(at)
+ }
+
+ scan(SCHEME_URL,(m,start)=>{
+  const [,scheme,authority,rawTail='']=m,user=authority.lastIndexOf('@')+1
+  const hostStart=start+scheme.length+user,authorityEnd=start+scheme.length+authority.length
+  const host=urlHost(HOST_RUN.exec(authority.slice(user))?.[0]||'')
+  if(!host){add('url',start,authorityEnd,m[1]+authority,'unknown','Starts like a web address but has no recognisable site name.');return authorityEnd}
+  let end=hostStart+host.length,tail=''
+  const port=/^:\d{1,5}(?!\d)/.exec(text.slice(end,end+7))?.[0]||''
+  if(end+port.length===authorityEnd){
+   tail=trimTail(rawTail,text[start+m[0].length]||'')
+   end=authorityEnd+tail.length
+  }
+  const reason=user?'Web address. The text before @ is a decoy; the site is '+host.toLowerCase()+'.':/^[\d.]+$/.test(host)?'Web address using a number instead of a site name.':'Web address written in the complaint.'
+  addAddress(start,end,hostStart,host,scheme.toLowerCase()+host.toLowerCase()+port+tail,tail,'observed',reason)
+  return end
+ })
+
+ scan(AT_ID,(m,start)=>{
+  const local=m[1].toLowerCase(),domainStart=start+m[1].length+1,host=knownHost(m[2]),suffix=/^[A-Za-z][A-Za-z0-9]{1,63}(?=$|[.-])/.exec(m[2])?.[0].toLowerCase()
+  const isUpi=suffix&&(UPI_SUFFIXES.has(suffix)||/^valid[a-z]+$/.test(suffix))
+  if(host){
+   const labels=host.toLowerCase().split('.'),end=domainStart+host.length
+   if(isUpi&&labels.length===2&&WORD_TLDS.has(labels[1])){
+    addPersonal('upi',start,domainStart+suffix.length,local+'@'+suffix,'unknown','Could be a UPI ID with a missing space after it, or an email address.')
+   }else addPersonal('email',start,end,local+'@'+host.toLowerCase(),'observed','Email address. Not a payment ID.')
+   return end
+  }
+  if(!suffix)return 0
+  const end=domainStart+suffix.length,value=local+'@'+suffix
+  if(isUpi)addPersonal('upi',start,end,value,'observed','Ends in a known UPI suffix, @'+suffix+'.')
+  else if(PAYMENT.test(before(start)))addPersonal('upi',start,end,value,'inferred','Looks like a UPI ID and follows payment wording. The suffix @'+suffix+' is not in the known list.')
+  else addPersonal('upi',start,end,value,'unknown','Could be a UPI ID or an incomplete email address.')
+  return end
+ })
+
+ scan(BARE_HOST,(m,start)=>{
+  const host=knownHost(m[0])
+  if(!host)return 0
+  const value=host.toLowerCase(),labels=value.split('.'),plain=labels.length===2&&WORD_TLDS.has(labels[1])
+  if(WORD_TLDS.has(labels[labels.length-1])&&/^(?:(?:rs|inr|no)\.)?\d+\.[a-z]+$/.test(value))return 0
+  let end=start+host.length,tail='',port=''
+  if(host.length===m[0].length){
+   BARE_TAIL.lastIndex=end
+   const t=BARE_TAIL.exec(masked)
+   if(t){tail=trimTail(t[2],text[end+t[0].length]||'');port=t[1]||'';if(tail||port)end+=port.length+tail.length}
+  }
+  let status='observed',reason='Site name written in the complaint.'
+  if(/^\.[a-z]{2}/.test(m[0].slice(host.length))){status='unknown';reason='The text continues after '+value+'. Check the full address in the complaint.'}
+  else if(!tail&&plain&&/^[a-z]+$/.test(labels[0])){status='inferred';reason='Reads as a site name, but could be a missing space after a full stop.'}
+  if(tail||port)addAddress(start,end,start,host,value+port+tail,tail,status,reason)
+  else add('domain',start,end,value,status,reason)
+  return end
+ })
+
+ let lastPhone=0
+ scan(PHONE,(m,start)=>{
+  const {intl,toll,land,code='',mobile}=m.groups,end=start+m[0].length,digits=m[0].replace(/\D/g,'')
+  const lead=before(start,lastPhone)
+  if(AMOUNT.test(lead))return 0
+  if(land&&digits.replace(/^(?:0|91)/,'').length!==10)return 0
+  let value='+91'+digits.slice(-10),status='observed',reason='Indian phone number format.'
+  if(intl){value='+'+digits;reason='Phone number with a foreign country code.';if(/[ -]/.test(m[0])){status='inferred';reason+=' Check where the number ends.'}}
+  else if(toll){value=digits;reason='Toll-free number format.'}
+  else if(mobile&&/^91$/.test(code)&&/^\d{12}$/.test(m[0])){status='inferred';reason='Reads as 91 plus a mobile number, but could be a 12-digit reference.'}
+  if(REFERENCE.test(lead)){status='unknown';reason='Labelled as a reference or account number, but has a phone number format.'}
+  addPersonal('phone',start,end,value,status,reason)
+  const platform=[...lead.matchAll(PLATFORM)].pop()?.groups
+  if(status!=='unknown'&&(platform?.whatsapp||WHATSAPP_AFTER.test(after(end))))addPersonal('whatsapp',start,end,value,'inferred','Phone number written next to the word WhatsApp.')
+  lastPhone=end
+  return end
+ })
+
+ let lastHandle=0
+ scan(HANDLE,(m,start)=>{
+  const platform=[...before(start,lastHandle).matchAll(PLATFORM)].pop()?.groups,first=m[1].split('.')[0]
+  let end=start+1+first.length
+  if(UPI_SUFFIXES.has(first.toLowerCase()))addPersonal('upi',start,end,'@'+first.toLowerCase(),'unknown','A UPI suffix without the name in front of it.')
+  else if((platform?.telegram||!platform&&TELEGRAM_AFTER.test(after(end)))&&/^\w{5,32}$/.test(first))addPersonal('telegram',start,end,'@'+first.toLowerCase(),'inferred','Handle written next to the word Telegram.')
+  else{
+   const name=m[1].replace(/\.+$/,'').replace(/\.[A-Z].*$/,'')
+   end=start+1+name.length
+   addPersonal('handle',start,end,'@'+name.toLowerCase(),'unknown',platform?.other?'Handle on another platform ('+platform.other+'). Not checked in this version.':'Handle with no platform stated.')
+  }
+  lastHandle=end
+  return end
+ })
+ return [...found.values()].sort((a,b)=>a.start-b.start||a.end-b.end||(a.kind<b.kind?-1:1))
+}
+
+// ---- C2: watchlist ----
+// Suggestions only. A watchlist result never links complaints or changes priority.
+const SECOND_LEVEL=words('co com gov org net ac edu nic res gen firm ind')
+const LOOKALIKES={'0':'o','1':'l','3':'e','5':'s','\u0430':'a','\u0435':'e','\u043e':'o','\u0440':'p','\u0441':'c','\u0443':'y','\u0445':'x','\u0456':'i','\u0455':'s','\u0458':'j','\u043a':'k','\u043c':'m','\u0442':'t','\u03bf':'o','\u03b1':'a','\u03c1':'p','\u03bd':'v','\u0131':'i'}
+const fold=s=>[...s.normalize('NFKD').replace(/\p{M}/gu,'')].map(c=>LOOKALIKES[c]||c).join('').replace(/-/g,'').replace(/rn/g,'m').replace(/vv/g,'w')
+const editLimit=n=>n<5?0:n<9?1:2
+const cleanHost=h=>String(h).trim().toLowerCase().replace(/^www\./,'')
+// "pay.shop.co.in" has the names pay and shop; shop is the one that was registered.
+function hostNames(host){
+ const labels=host.split('.'),n=labels.length
+ return labels.slice(0,n>2&&labels[n-1].length===2&&SECOND_LEVEL.has(labels[n-2])?-2:-1)
+}
+function group(items,key){
+ const map=new Map()
+ for(const x of items){const k=key(x);if(!map.has(k))map.set(k,[]);map.get(k).push(x)}
+ return map
+}
+// Every spelling of s with up to n characters removed. Two names within n edits share one.
+function deletions(s,n){
+ const all=new Set([s])
+ let last=[s]
+ for(;n>0;n--){
+  const next=new Set()
+  for(const x of last)for(let i=0;i<x.length;i++)next.add(x.slice(0,i)+x.slice(i+1))
+  for(const x of next)all.add(x)
+  last=next
+ }
+ return all
+}
+// Smallest set of character changes that turns the listed name into the found one.
+function differences(expected,found){
+ const a=[...expected],b=[...found],d=Array.from({length:a.length+1},(_,i)=>[i])
+ for(let j=0;j<=b.length;j++)d[0][j]=j
+ const swapped=(i,j)=>i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]&&a[i-1]!==a[i-2]
+ for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++){
+  d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1))
+  if(swapped(i,j))d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1)
+ }
+ const out=[]
+ for(let i=a.length,j=b.length;i||j;){
+  if(i&&j&&a[i-1]===b[j-1]&&d[i][j]===d[i-1][j-1]){i--;j--}
+  else if(swapped(i,j)&&d[i][j]===d[i-2][j-2]+1){out.unshift({at:j-2,expected:a[i-2]+a[i-1],found:b[j-2]+b[j-1]});i-=2;j-=2}
+  else if(i&&j&&d[i][j]===d[i-1][j-1]+1){out.unshift({at:j-1,expected:a[i-1],found:b[j-1]});i--;j--}
+  else if(j&&d[i][j]===d[i][j-1]+1){out.unshift({at:j-1,expected:'',found:b[j-1]});j--}
+  else{out.unshift({at:j,expected:a[i-1],found:''});i--}
+ }
+ return out
+}
+const shown=c=>'“'+c+'”'+(/[^\x00-\x7f]/.test(c)?' ('+[...c].map(x=>'U+'+x.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' ')+')':'')
+const explain=list=>list.map(d=>!d.expected?'extra '+shown(d.found):!d.found?'missing '+shown(d.expected):shown(d.found)+' instead of '+shown(d.expected)).join(', ')
+
+// entries: {host,name,list} where list is 'genuine' (real sites that get imitated) or 'reported'.
+function indexWatchlist(entries){
+ const items=entries.map((e,i)=>{
+  const host=cleanHost(e?.host??''),names=hostNames(host)
+  if(!names.length||!host.split('.').every(l=>LABEL.test(l))||!e.name||!['genuine','reported'].includes(e.list))throw Error('Check watchlist entry '+(i+1)+' for an invalid site, missing name or unknown list.')
+  const label=names[names.length-1]
+  return {host,name:String(e.name),list:e.list,label,folded:fold(label)}
+ })
+ const near=new Map()
+ for(const x of items)for(const v of deletions(x.label,editLimit(x.label.length))){if(!near.has(v))near.set(v,[]);near.get(v).push(x)}
+ return {size:items.length,hosts:group(items,x=>x.host),folded:group(items,x=>x.folded),near,longest:Math.max(0,...items.map(x=>x.label.length)),lengths:[...new Set(items.map(x=>x.folded.length))]}
+}
+function checkHost(value,index){
+ const host=cleanHost(value),result=(status,reason,matches=[])=>({host,status,reason,matches})
+ if(!index?.size)return result('unknown','No watchlist loaded.')
+ if(host.split('.').some(l=>l.startsWith('xn--')))return result('unknown','Encoded international name. Not compared in this version.')
+ const matches=[],seen=new Set()
+ const note=(x,type,label,diff,reason)=>{if(!seen.has(x)){seen.add(x);matches.push({reference:x.host,name:x.name,list:x.list,type,label,differences:diff,reason})}}
+ for(let h=host;h.includes('.');h=h.slice(h.indexOf('.')+1))for(const x of index.hosts.get(h)||[]){
+  note(x,'exact',x.label,[],(h===host?'Same as ':'Part of ')+x.host+', listed as '+(x.list==='genuine'?'the genuine site of ':'previously reported: ')+x.name+'.')
+ }
+ if(matches.some(m=>m.list==='genuine'))return result('match','This is a listed genuine site. Being named in a complaint does not make it fraudulent.',matches)
+ const names=hostNames(host)
+ names.forEach((label,i)=>{
+  const main=i===names.length-1,folded=fold(label)
+  for(const x of index.folded.get(folded)||[]){
+   if(x.label!==label)note(x,'similar-characters',label,differences(x.label,label),'Reads like '+x.host+': '+explain(differences(x.label,label))+'.')
+   else if(main)note(x,'other-ending',label,[],'Same name as '+x.host+' with a different ending.')
+   else note(x,'name-inside',label,[],'Uses the name of '+x.host+' in front of a different site.')
+  }
+  if(label.length>3&&label.length<=index.longest+2)for(const v of deletions(label,label.length<7?1:2))for(const x of index.near.get(v)||[]){
+   if(seen.has(x))continue
+   const diff=differences(x.label,label)
+   if(diff.length<=editLimit(x.label.length))note(x,'similar-spelling',label,diff,'Close to '+x.host+': '+explain(diff)+'.')
+  }
+  const parts=new Set(label.split('-').map(fold))
+  for(const n of index.lengths)if(n>=6&&n<folded.length)for(let at=0;at+n<=folded.length;at++)parts.add(folded.slice(at,at+n))
+  for(const part of parts)for(const x of part.length>2&&index.folded.get(part)||[])note(x,'extra-words',label,[],'Contains the name of '+x.host+' with extra words.')
+ })
+ if(matches.some(m=>m.type==='exact'))return result('match','On the loaded list as previously reported.',matches)
+ if(matches.length)return result('lookalike','Similar to a listed name. Similarity alone is not proof.',matches)
+ return result('no-match','Not on the loaded list. This does not establish safety.')
+}
+// Most serious first. A genuine site comes last, so it never hides a look-alike named beside it.
+const concern=c=>c.status==='match'?(c.matches.some(m=>m.type==='exact'&&m.list==='reported')?0:4):['lookalike','unknown','no-match'].indexOf(c.status)+1
+function checkFindings(findings,index,cache){
+ if(!index?.size)return {status:'unknown',reason:'No watchlist loaded.',checks:[]}
+ const checks=new Map()
+ for(const f of findings)if(f.kind==='domain'&&!checks.has(f.value)){
+  if(!cache.has(f.value))cache.set(f.value,checkHost(f.value,index))
+  checks.set(f.value,f.status==='unknown'?{host:f.value,status:'unknown',reason:'The full address is unclear, so it was not compared.',matches:[]}:cache.get(f.value))
+ }
+ if(!checks.size)return {status:'unknown',reason:'No site name found in the complaint text.',checks:[]}
+ const list=[...checks.values()].sort((a,b)=>concern(a)-concern(b))
+ return {status:list[0].status,reason:list[0].reason,checks:list}
+}
+// Invented names on the reserved .example ending, for demonstration only.
+const demoWatchlist=[
+ {host:'marudham-bank.example',name:'Marudham Bank (invented)',list:'genuine'},
+ {host:'neithal-invest.example',name:'Neithal Investments (invented)',list:'genuine'},
+ {host:'kurinji-jobs.example',name:'Kurinji Jobs (invented)',list:'genuine'},
+ {host:'quickprofit-desk.example',name:'Quick Profit Desk (invented)',list:'reported'}
+]
+
+// ---- Complaint links ----
+const ROLE={victim:"the complainant's own contact",support:'a support contact',reported:'a reported contact',unknown:'a contact with no stated role'}
+function analyze(rows,options={}){
+ const payees=group(rows.filter(r=>r.payee),r=>r.payee.toLowerCase()),contacts=group(rows.filter(r=>r.contact),r=>r.contact)
+ const index=options.watchlist&&indexWatchlist(options.watchlist),cache=new Map()
  return rows.map(r=>{
- const peers=(groups.get(r.payee.toLowerCase())||[]).filter(p=>p.id!==r.id)
- const corroborated=peers.some(p=>r.contact&&r.role==='reported'&&p.role==='reported'&&p.contact===r.contact)
- const excluded=rows.filter(p=>r.contact&&p.id!==r.id&&p.contact===r.contact&&(r.role!=='reported'||p.role!=='reported')).map(p=>p.id)
- return {...r,peers:peers.map(p=>p.id),excluded,priority:corroborated?'High':peers.length?'Review':'Routine'}
+  const others=(map,key)=>(map.get(key)||[]).filter(p=>p.id!==r.id)
+  const peers=others(payees,r.payee.toLowerCase()),sameContact=others(contacts,r.contact)
+  const bothReported=p=>r.role==='reported'&&p.role==='reported'
+  const excluded=sameContact.filter(p=>!bothReported(p))
+  const links=peers.map(p=>{
+   const strong=bothReported(p)&&r.contact&&p.contact===r.contact
+   return {otherId:p.id,status:'candidate',basis:strong?['payee','contact']:['payee'],reason:strong?`Same payment recipient (${r.payee}) and same reported contact (${r.contact}).`:`Same payment recipient (${r.payee}) only. Verify independently.`}
+  }).concat(excluded.map(p=>({otherId:p.id,status:'excluded',basis:['contact'],reason:`Both list ${r.contact}, but it is ${ROLE[r.role]} in ${r.id} and ${ROLE[p.role]} in ${p.id}.`})))
+  const findings=extractFindings(r)
+  return {...r,peers:peers.map(p=>p.id),excluded:excluded.map(p=>p.id),priority:links.some(l=>l.basis.length>1)?'High':peers.length?'Review':'Routine',findings,links,watchlist:checkFindings(findings,index,cache)}
  }).sort((a,b)=>['High','Review','Routine'].indexOf(a.priority)-['High','Review','Routine'].indexOf(b.priority))
 }
-root.Kaval={analyze,parseCSV}
+root.Kaval={analyze,parseCSV,extractFindings,indexWatchlist,checkHost,demoWatchlist}
 })(globalThis)
-</script><script>window.sample="id,district,language,story,payee,contact,role\nTN-041,Chennai,English,Trading group requested a deposit. Withdrawal requires another fee.,desk@demo,HELP-01,support\nTN-042,Madurai,Tanglish,Profit edukka extra fee katta sonnanga.,desk@demo,CHAT-A,reported\nTN-043,Salem,Tamil,\u0baa\u0ba3\u0bae\u0bcd \u0b8e\u0b9f\u0bc1\u0b95\u0bcd\u0b95 \u0bae\u0bc7\u0bb2\u0bc1\u0bae\u0bcd \u0b95\u0b9f\u0bcd\u0b9f\u0ba3\u0bae\u0bcd \u0b95\u0bc7\u0b9f\u0bcd\u0b9f\u0bbe\u0bb0\u0bcd\u0b95\u0bb3\u0bcd.,,HELP-01,support\nTN-044,Coimbatore,English,Recruiter demanded a processing fee for a job.,jobs@demo,CHAT-B,reported\nTN-045,Erode,English,Asked to pay before receiving the offer letter.,jobs@demo,CHAT-B,reported\nTN-046,Chennai,Tanglish,En number idhu. Refund varala.,,CHAT-A,victim\n";</script><script>const $=id=>document.getElementById(id), e=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-let data,selected,decisions
-function load(s){data=Kaval.analyze(Kaval.parseCSV(s));decisions=new Map;selected=data[0].id;$('search').value='';$('filter').selectedIndex=0;$('msg').textContent='';render()}
-function save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
-function render(){
- $('stats').innerHTML=[['Complaints',data.length],['Shared payees',new Set(data.filter(r=>r.peers.length).map(r=>r.payee.toLowerCase())).size],['High priority',data.filter(r=>r.priority==='High').length],['Reviewed',decisions.size+' / '+data.length]].map(([k,v])=>'<article><small>'+k+'</small><strong>'+v+'</strong></article>').join('')
- const list=data.filter(r=>(!$('filter').selectedIndex||r.priority===$('filter').value)&&[r.id,r.district,r.payee,r.contact].join(' ').toLowerCase().includes($('search').value.trim().toLowerCase()))
- if(!list.some(r=>r.id===selected))selected=list[0]?.id
- $('queue').innerHTML=list.map(r=>`<button class="row ${selected===r.id?'active':''}"><b>${e(r.id)}<small>${decisions.has(r.id)?'✓ Reviewed':e(r.language)}</small></b><span>${e(r.district)}<small>${e(r.payee||'No payee')}</small></span><em class="${r.priority}">${r.priority}</em></button>`).join('')||'No matches. Clear search or change priority.'
- Array.from($('queue').children).forEach((b,i)=>b.onclick=()=>{selected=list[i].id;render()})
- const r=list.find(r=>r.id===selected),d=$('detail')
- if(!r){d.textContent='Select a complaint to inspect the evidence.';return}
- const reason=r.priority==='High'?'Same payee and reported contact.':r.peers.length?'Same payee only. Verify independently.':'No repeated payee. This does not establish safety.'
- d.innerHTML=`<div class="line"><h2>${e(r.id)} · ${e(r.district)}</h2><em class="push ${r.priority}">${r.priority}</em></div>
- <div class="box"><small>Complaint narrative · ${e(r.language)}</small>${e(r.story)}</div>
- <small>Payment recipient</small>${e(r.payee||'Unknown')}
- <small>Contact · ${e(r.role)}</small>${e(r.contact||'Unknown')}
- <div class="box green"><b>${e(reason)}</b><p>${r.peers.length?'Related records · '+e(r.peers.join(', ')):''}</p></div>
- ${r.excluded.length?'<b>Contact match excluded</b><p>'+e(r.excluded.join(', '))+' · At least one role is victim, support or unknown. No contact link created.</p>':''}
- <hr><p>Decision · <b>${e(decisions.get(r.id)?.state||'Pending')}</b></p>
- <div class="line" style="margin:12px 0"><button id="review" class="primary">Flag for review</button><button id="dismiss">Dismiss lead</button></div>
- <div class="line"><button id="export" ${decisions.has(r.id)?'':'disabled'}>Export record ↓</button><button id="print">Print / PDF</button></div>`
- for(const [id,state] of [['review','Flagged'],['dismiss','Dismissed']])$(id).onclick=()=>{decisions.set(r.id,{state,at:new Date().toISOString()});render()}
- $('export').onclick=()=>save('kaval-record.json',JSON.stringify({demo:true,ruleVersion:1,record:r,reason,decision:decisions.get(r.id)},null,2))
- $('print').onclick=()=>window.print()
+</script><script>window.sample="id,district,language,story,payee,contact,role\nTN-041,Chennai,English,Trading group requested a deposit. Withdrawal requires another fee.,desk@demo,HELP-01,support\nTN-042,Madurai,Tanglish,Profit edukka extra fee katta sonnanga.,desk@demo,CHAT-A,reported\nTN-043,Salem,Tamil,\u0baa\u0ba3\u0bae\u0bcd \u0b8e\u0b9f\u0bc1\u0b95\u0bcd\u0b95 \u0bae\u0bc7\u0bb2\u0bc1\u0bae\u0bcd \u0b95\u0b9f\u0bcd\u0b9f\u0ba3\u0bae\u0bcd \u0b95\u0bc7\u0b9f\u0bcd\u0b9f\u0bbe\u0bb0\u0bcd\u0b95\u0bb3\u0bcd.,,HELP-01,support\nTN-044,Coimbatore,English,Recruiter demanded a processing fee for a job.,jobs@demo,CHAT-B,reported\nTN-045,Erode,English,Asked to pay before receiving the offer letter.,jobs@demo,CHAT-B,reported\nTN-046,Chennai,Tanglish,En number idhu. Refund varala.,,CHAT-A,victim\n";
+window.siteExamples="id,district,language,story,payee,contact,role\nKV-101,Chennai,English,\"Joined a WhatsApp group and was told to register at https://neithal-lnvest.example/login. Paid Rs. 25,000 to kaval.demo1@ybl on 12-12-2026.\",kaval.demo1@ybl,9000000001,reported\nKV-102,Madurai,Tanglish,\"WhatsApp-la 90000 00001 nu oru number message pannanga. neithal-lnvest.example-la profit kaatti, extra fee katta sonnanga. En number 90000 00009.\",kaval.demo1@ybl,9000000001,reported\nKV-103,Salem,Tamil,\"marudham-bank-kyc.example \u0b8e\u0ba9\u0bcd\u0bb1 \u0b87\u0ba3\u0bc8\u0baf\u0ba4\u0bb3\u0ba4\u0bcd\u0ba4\u0bbf\u0bb2\u0bcd \u0bb5\u0bbf\u0bb5\u0bb0\u0bae\u0bcd \u0b95\u0bc7\u0b9f\u0bcd\u0b9f\u0bbe\u0bb0\u0bcd\u0b95\u0bb3\u0bcd. kaval.demo2@okaxis \u0b95\u0bcd\u0b95\u0bc1 \u0baa\u0ba3\u0bae\u0bcd \u0b85\u0ba9\u0bc1\u0baa\u0bcd\u0baa\u0bbf\u0ba9\u0bc7\u0ba9\u0bcd. \u0b8e\u0ba9\u0ba4\u0bc1 \u0b8e\u0ba3\u0bcd 90000 00008.\",kaval.demo2@okaxis,,unknown\nKV-104,Coimbatore,English,\"Recruiter on Telegram @kaval_demo_jobs sent t.me/+KavalDemo01 and asked for a processing fee to jobs@demo.\",jobs@demo,,unknown\nKV-105,Erode,English,\"The real site marudham-bank.example says it never asks for a PIN. I called their help line 1800 000 0000.\",,18000000000,support\nKV-106,Tiruchirappalli,Tanglish,\"Insta page @kaval.demo.shop la order potten. Kaasu anuppinen shop@demo. Txn ID 9000000007.\",shop@demo,,unknown\nKV-107,Vellore,English,\"Lost money online. The caller did not give a name, number or site.\",,,unknown\n";
+</script><script>// KAVAL officer interface. Complaint text is always escaped and never becomes a link.
+const $=id=>document.getElementById(id), e=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const KIND={url:'Web address',domain:'site name',phone:'Phone',whatsapp:'WhatsApp',telegram:'Telegram',upi:'UPI ID',email:'Email',handle:'Handle'}
+const STATUS={observed:'Stated',inferred:'Inferred',unknown:'Unclear',excluded:'Excluded'}
+const ROLE={reported:'Reported contact',support:'Support contact',victim:"Complainant's own contact",unknown:'Contact, role not stated'}
+const LANG={Tamil:'ta',Tanglish:'ta-Latn',English:'en'}
+const PAGE=25
+let state,previous=null,visible=[],cameFrom='',showAll=false
+
+const decisionOf=r=>state.decisions.get(r.id)
+const caseOf=id=>state.data.find(r=>r.id===id)
+const plural=(n,one,many=one+'s')=>n+' '+(n===1?one:many)
+const utc=at=>new Date(at).toLocaleString('en-GB',{timeZone:'UTC',dateStyle:'medium',timeStyle:'short'})+' UTC'
+const tidy=v=>v.replace(/^\+91(\d{5})(\d{5})$/,'+91 $1 $2')
+// Older rule builds return only peers and excluded. Show those instead of failing.
+const linksOf=r=>r.links||[...r.peers.map(otherId=>({otherId,status:'candidate',basis:r.priority==='High'?['payee','contact']:['payee'],reason:'Same payment recipient. Verify independently.'})),...r.excluded.map(otherId=>({otherId,status:'excluded',basis:['contact'],reason:'At least one role is victim, support or unknown.'}))]
+const reportedMatch=c=>c.matches.some(m=>m.type==='exact'&&m.list==='reported')
+function siteFlag(r){
+ const c=r.watchlist?.checks[0]
+ return !c?null:c.status==='lookalike'?{text:'Look-alike site',tone:'amber'}:c.status==='match'&&reportedMatch(c)?{text:'Previously reported site',tone:'red'}:null
 }
-$('filter').onchange=$('search').oninput=render
-$('reset').onclick=()=>load(sample)
+const reasonFor=r=>r.priority==='High'?'Same payee and reported contact.':r.peers.length?'Same payee only. Verify independently.':'No repeated payee. This does not establish safety.'
+
+// ---- Batches ----
+function load(text,source,message=''){
+ const data=Kaval.analyze(Kaval.parseCSV(text),{watchlist:Kaval.demoWatchlist}) // throws before anything on screen changes
+ const lost=state?.decisions.size||0
+ previous=lost?state:null
+ state={data,source,decisions:new Map,selected:data[0].id}
+ $('search').value='';$('filter').selectedIndex=0;$('msg').textContent='';cameFrom='';showAll=false
+ note([message,lost?plural(lost,'decision')+' cleared.':''].filter(Boolean).join(' '),lost>0)
+ refilter()
+}
+function note(text,undo=false){$('noteText').textContent=text;$('undo').hidden=!undo}
+function save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+
+// ---- Queue ----
+const searchable=r=>{const t=[r.id,r.district,r.payee,r.contact,...(r.findings||[]).map(f=>f.value)].join(' ').toLowerCase();return t+' '+t.replace(/(\d)[ -](?=\d)/g,'$1')}
+function matches(r){
+ const f=$('filter').selectedIndex?$('filter').value:'',q=$('search').value.trim().toLowerCase()
+ if(f==='open'?decisionOf(r):f==='site'?!siteFlag(r):f&&r.priority!==f)return false
+ r.searchText??=searchable(r)
+ // A phone can be saved with or without +91, so compare the ten digits.
+ return r.searchText.includes(q)||/^[\d +-]+$/.test(q)&&r.searchText.includes(q.replace(/[ -]/g,'').replace(/^(?:\+?91|0)(?=\d{10}$)/,''))
+}
+function refilter(){
+ const list=state.data.filter(matches)
+ if(!list.some(r=>r.id===state.selected)){state.selected=list[0]?.id;showAll=false;cameFrom=''}
+ render()
+}
+function choose(id,from=''){
+ if(!visible.some(r=>r.id===id)){
+  $('search').value='';$('filter').selectedIndex=0
+  note('Search and filter cleared to show '+id+'.')
+ }
+ state.selected=id;cameFrom=from;showAll=false
+ render()
+ $('detail').scrollTop=0
+}
+function rowHTML(r){
+ const strong=linksOf(r).filter(l=>l.status==='candidate'&&l.basis.length>1),same=strong.length?strong.map(l=>l.otherId):r.peers
+ const why=same.length?(strong.length?'Same payee and contact as ':'Same payee as ')+same[0]+(same.length>1?' and '+(same.length-1)+' more':''):'No shared payee'
+ const on=r.id===state.selected,site=siteFlag(r),done=decisionOf(r)
+ return `<div class="row" role="option" data-id="${e(r.id)}" aria-selected="${on}" tabindex="${on?0:-1}"><b>${e(r.id)}</b><span>${e(r.district)}</span><em class="${r.priority}">${r.priority}</em><span class="why">${e(why)}</span><span class="done">${done?'✓ '+done.state:''}</span>${site?`<span class="site ${site.tone}">${site.text}</span>`:''}</div>`
+}
+
+// ---- Evidence ----
+// Findings that cover the same words share one highlight and one number.
+function groupFindings(list){
+ const out=[]
+ for(const f of [...list].sort((a,b)=>a.start-b.start||b.end-a.end)){
+  const g=out[out.length-1]
+  if(g&&f.start<g.end){g.end=Math.max(g.end,f.end);g.items.push(f)}else out.push({start:f.start,end:f.end,items:[f]})
+ }
+ for(const g of out){
+  g.status=Object.keys(STATUS).find(s=>g.items.some(f=>f.status===s))
+  g.lines=[]
+  for(const f of g.items){
+   const same=g.lines.find(l=>l.status===f.status&&l.reason===f.reason)
+   if(same)same.kinds.push(KIND[f.kind]||f.kind);else g.lines.push({status:f.status,reason:f.reason,kinds:[KIND[f.kind]||f.kind]})
+  }
+ }
+ return out
+}
+function storyHTML(story,groups){
+ let out='',at=0
+ groups.forEach((g,i)=>{out+=e(story.slice(at,g.start))+`<mark class="${g.status}">${e(story.slice(g.start,g.end))}<sup>${i+1}</sup></mark>`;at=g.end})
+ return out+e(story.slice(at))
+}
+const upper=s=>s[0].toUpperCase()+s.slice(1)
+function foundHTML(r,all,groups){
+ if(!r.findings)return '<p>Unknown. This build does not read identifiers from the text.</p>'
+ if(!all.length)return '<p>No site, phone number, payment ID or messaging contact found. The text may still contain one the rules cannot read.</p>'
+ return `<ol class="found">${groups.map((g,i)=>`<li><b>${i+1}</b><div><span class="id">${e(tidy(g.items[0].value))}</span>${g.lines.map(l=>`<p><b class="${l.status==='unknown'?'amber':''}">${e(upper(l.kinds.join(', ')))} · ${STATUS[l.status]}</b> <span class="soft">${e(l.reason)}</span></p>`).join('')}</div></li>`).join('')}</ol>${all.length>groups.length?`<button id="more">Show all ${all.length}</button>`:''}`
+}
+// Lines the listed name up against the reported one and marks each changed character.
+function compareHTML(m){
+ if(!m.differences.length)return ''
+ const found=[...m.label],diffs=[...m.differences],top=[],low=[],cell=(c,changed)=>changed?`<i>${e(c)}</i>`:e(c)
+ for(let j=0;j<found.length||diffs[0]?.at===j;){
+  const d=diffs[0]
+  if(d?.at===j){
+   const a=[...d.expected],b=[...d.found]
+   diffs.shift()
+   for(let k=0;k<Math.max(a.length,b.length);k++){top.push(cell(a[k]||' ',true));low.push(cell(b[k]||' ',true))}
+   j+=b.length
+  }else{top.push(cell(found[j]));low.push(cell(found[j]));j++}
+ }
+ return `<div class="compare" aria-hidden="true"><small>Listed</small><span>${top.join('')}</span><small>In complaint</small><span>${low.join('')}</span></div>`
+}
+function siteHTML(r){
+ const w=r.watchlist
+ if(!w||!w.checks.length)return `<p>Unknown. ${e(w?.reason||'This build has no watchlist.')}</p>`
+ return w.checks.slice(0,showAll?Infinity:PAGE).map(c=>{
+  const [label,tone]=c.status==='lookalike'?['Look-alike','amber']:c.status==='unknown'?['Not compared','']:c.status==='no-match'?['Not on the list','']:reportedMatch(c)?['Previously reported','red']:['Listed genuine site','teal']
+  const shown=c.matches.filter(m=>c.status!=='match'||m.type==='exact'||reportedMatch(c))
+  return `<div class="check"><p><span class="id">${e(c.host)}</span> <b class="${tone}">${label}</b></p>${shown.map(m=>`${compareHTML(m)}<p>${e(m.reason)}${m.type==='exact'?'':` <span class="soft">Listed as ${e(m.name)}.</span>`}</p>`).join('')}<p class="soft">${e(c.reason)}</p></div>`
+ }).join('')
+}
+function linkList(links,label){
+ if(!links.length)return ''
+ const shown=links.slice(0,showAll?Infinity:PAGE)
+ return `<details class="links" open><summary>${label}</summary><ul>${shown.map(l=>`<li><button data-peer="${e(l.otherId)}">${e(l.otherId)}</button> ${e(caseOf(l.otherId)?.district||'')}<br>${e(l.reason)}</li>`).join('')}</ul>${links.length>shown.length?`<button class="more">Show all ${links.length}</button>`:''}</details>`
+}
+function detailHTML(r){
+ const all=groupFindings(r.findings||[]),groups=showAll?all:all.slice(0,PAGE),d=decisionOf(r)
+ const links=linksOf(r),linked=links.filter(l=>l.status==='candidate'),excluded=links.filter(l=>l.status==='excluded')
+ const open=visible.some(x=>x.id!==r.id&&!decisionOf(x))
+ return `<div class="case">
+ <p class="print-only"><b>KAVAL case summary</b> · Internal working copy · Synthetic data<br>Printed ${utc(Date.now())} from ${e(state.source)}</p>
+ <div class="top"><h2>${e(r.id)} · ${e(r.district)}</h2><em class="${r.priority}">${r.priority}</em><span>${e(reasonFor(r))}</span>${cameFrom?`<button id="back" class="no-print">Back to ${e(cameFrom)}</button>`:''}</div>
+ <div class="cols"><div class="main">
+ <section><h3>Complaint text <span class="soft">${e(r.language)}</span></h3><p class="story" lang="${LANG[r.language]||''}">${storyHTML(r.story,groups)}</p></section>
+ <section><h3>Site check <span class="soft">against ${plural(Kaval.demoWatchlist?.length||0,'invented site')}</span></h3>${siteHTML(r)}</section>
+ <section><h3>Found in the text</h3>${foundHTML(r,all,groups)}</section>
+ </div><div class="side">
+ <section><h3>From the complaint record</h3><dl class="facts"><div><dt>Payment recipient</dt><dd class="id">${e(r.payee||'Unknown')}</dd></div><div><dt>${ROLE[r.role]}</dt><dd class="id">${e(r.contact||'Unknown')}</dd></div></dl></section>
+ <section><h3>Linked complaints</h3>${linkList(linked,'Why linked?')||'<p>None. No other complaint names this payee.</p>'}</section>
+ ${excluded.length?`<section><h3>Contact match excluded</h3>${linkList(excluded,'Why excluded?')}</section>`:''}
+ </div></div></div>
+ <div class="decision"><p>${d?`<b>${d.state==='Flagged'?'Flagged for review':'Lead dismissed'}</b> <span class="soft">${utc(d.at)}</span>`:'<b>Not reviewed</b> <span class="soft no-print">Decide to enable export.</span>'}</p>
+ <button id="review" class="${d?'':'primary'}" aria-pressed="${d?.state==='Flagged'}">Flag for review</button><button id="dismiss" aria-pressed="${d?.state==='Dismissed'}">Dismiss lead</button>${d?'<button id="undecide" aria-label="Clear decision">Clear</button>':''}<button id="export" ${d?'':'disabled'}>Export ↓</button><button id="print" title="Print or save as PDF">Print</button><button id="next" ${open?'':'disabled'} aria-label="Next unreviewed complaint">Next →</button></div>
+ <p class="print-only">Rule-based lead for an officer to verify. It is not a finding of guilt and not a notice.</p>`
+}
+
+// ---- Render ----
+function render(){
+ const {data,decisions}=state,active=document.activeElement,fromQueue=active?.classList?.contains('row'),keep=active?.id
+ const shared=new Set(data.filter(r=>r.peers.length).map(r=>r.payee.toLowerCase())).size
+ $('stats').innerHTML=[[data.length,data.length===1?'complaint':'complaints'],[shared,shared===1?'shared payee':'shared payees'],[data.filter(r=>r.priority==='High').length,'high priority'],[decisions.size+' / '+data.length,'reviewed']].map(([n,k])=>`<span><b>${n}</b> ${k}</span>`).join('')+`<span class="soft">${e(state.source)}</span>`
+ visible=data.filter(matches)
+ $('count').textContent=visible.length===data.length?'':visible.length+' of '+data.length
+ $('queue').innerHTML=visible.map(rowHTML).join('')
+ $('empty').hidden=visible.length>0
+ const r=caseOf(state.selected)
+ $('detail').innerHTML=r?detailHTML(r):'<div class="case"><p>Select a complaint to inspect the evidence.</p></div>'
+ if(r){
+  const decide=value=>()=>{decisions.set(r.id,{state:value,at:new Date().toISOString()});note('');render()}
+  $('review').onclick=decide('Flagged')
+  $('dismiss').onclick=decide('Dismissed')
+  $('export').onclick=()=>{const {searchText,...record}=r;save('kaval-'+r.id.replace(/[^\w-]+/g,'_')+'.json',JSON.stringify({demo:true,ruleVersion:1,record,reason:reasonFor(r),decision:decisionOf(r)},null,2))}
+  $('print').onclick=()=>window.print()
+  $('next').onclick=()=>{const i=visible.findIndex(x=>x.id===r.id),n=[...visible.slice(i+1),...visible.slice(0,i+1)].find(x=>x.id!==r.id&&!decisionOf(x));if(n)choose(n.id)}
+ }
+ // Rebuilding the page must not lose a keyboard user's place.
+ if(fromQueue)focusRow();else if(keep&&$(keep)!==active)($(keep)&&!$(keep).disabled?$(keep):$('detail')).focus?.()
+}
+function focusRow(){const row=$('queue').querySelector?.('[aria-selected=true]');row?.focus();row?.scrollIntoView({block:'nearest'})}
+
+// ---- Events ----
+$('filter').onchange=$('search').oninput=()=>{note('');refilter()}
+$('clear').onclick=()=>{$('search').value='';$('filter').selectedIndex=0;refilter();$('search').focus()}
+$('queue').onclick=ev=>{
+ const row=ev.target.closest('.row')
+ if(!row)return
+ choose(row.dataset.id)
+ if(innerWidth<900)$('detail').scrollIntoView()
+}
+$('queue').onkeydown=ev=>{
+ const i=visible.findIndex(r=>r.id===state.selected),to={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:visible.length-1}[ev.key]
+ if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();$('detail').focus()}
+ if(to===undefined)return
+ ev.preventDefault()
+ if(visible[to])choose(visible[to].id)
+}
+$('detail').onclick=ev=>{
+ const b=ev.target.closest('button')
+ if(!b)return
+ if(b.dataset.peer){choose(b.dataset.peer,state.selected);$('detail').focus()}
+ else if(b.id==='back'){choose(cameFrom);$('detail').focus()}
+ else if(b.id==='more'||b.className==='more'){showAll=true;render()}
+ else if(b.id==='undecide'){state.decisions.delete(state.selected);render()}
+}
+$('undo').onclick=()=>{state=previous;previous=null;cameFrom='';note('Restored '+state.source+' with '+plural(state.decisions.size,'decision')+'.');refilter()}
+$('reset').onclick=()=>load(sample,'Sample data')
+$('examples').onclick=()=>load(siteExamples,'Site examples')
 $('template').onclick=()=>save('cases.csv',sample)
 $('importer').onclick=()=>$('file').click()
-$('file').onchange=async ev=>{let f=ev.target.files[0];if(!f)return;try{if(f.size>1048576)throw Error('Maximum size 1 MiB');load(await f.text())}catch(err){$('msg').textContent=err.message}finally{ev.target.value=''}}
-load(sample)
+$('file').onchange=async ev=>{let f=ev.target.files[0];if(!f)return;try{if(f.size>1048576)throw Error('Maximum size 1 MiB.');load(await f.text(),f.name||'Imported file','Import complete.')}catch(err){note('');$('msg').textContent='Import failed. Nothing was changed. '+err.message}finally{ev.target.value=''}}
+window.onbeforeunload=ev=>{if(state.decisions.size)ev.preventDefault()}
+load(sample,'Sample data')
 </script></html>
