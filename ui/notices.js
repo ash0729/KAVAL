@@ -9,7 +9,7 @@ function gatesHTML(){
  return `<div class="lock"><b>${ok} of ${n} checks passed</b></div><div class="meter" aria-hidden="true"><i style="width:${ok/n*100}%"></i></div><ul class="gates" style="margin-top:14px">${gateResult.items.map(i=>`<li data-check="${e(i.id)}" data-status="${e(i.status)}">${ICON[i.status]}<div><b>${e(i.label)}</b><p>${e(i.reason)}</p>${(i.id==='fresh'||i.id==='live')&&i.status!=='pass'&&i.id==='fresh'?'<button data-lab type="button">Check it now</button>':''}</div></li>`).join('')}</ul>`
 }
 function ticketHTML(){
- return ticket?`<section class="ticket" id="ticket"><div>${ticket.qr}</div><div><h2>Draft ${e(ticket.ref)} is ready</h2><p>It is marked as a draft and has not been sent to anyone. The code proves that the page came from this KAVAL and was not changed.</p><p class="code">${e(ticket.code)}</p><a class="button" href="${e(Api.docUrl(ticket.ref))}" download id="docx">Download Word file</a></div></section>`:''
+ return ticket?`<section class="ticket" id="ticket"><div>${ticket.qr}</div><div><h2>Draft ${e(ticket.ref)} is ready</h2><p>It is marked as a draft and has not been sent to anyone. The code shows that this KAVAL made it. Checking the code brings up the true address and officer, so an edited copy is easy to spot.</p><p class="code">${e(ticket.code)}</p><a class="button" href="${e(Api.docUrl(ticket.ref))}" download id="docx">Download Word file</a></div></section>`:''
 }
 function verifyHTML(){
  return `<section class="panel"><h2>Is this notice real?</h2><p>A web company can phone the office, read out these two lines and get a clear answer.</p>${Api.app?`<form class="ask" id="verifyForm"><input id="vRef" aria-label="Reference" placeholder="KVL-20261222-ABC123" value="${e(ticket?.ref||'')}" autocomplete="off"><input id="vCode" aria-label="Code" placeholder="ABCD-EFGH-JKLM" autocomplete="off"><button>Check</button></form><p id="vOut" role="status" style="margin-top:12px;font-size:17px"></p>`:'<p>Checking a code needs the KAVAL app, because the secret key stays on that computer.</p>'}</section>`
@@ -47,5 +47,5 @@ box.onclick=async ev=>{
 }
 box.onsubmit=async ev=>{
  ev.preventDefault()
- try{const v=await Api.verify($('vRef').value,$('vCode').value);$('vOut').innerHTML=v.genuine?`<b class="teal">✓ Real draft.</b> Made on ${ist(v.at)} for <span class="id">${e(v.url)}</span>, approved by ${e(v.approver)}, ${e(v.rank)}.`:'<b class="red">✕ Not real, or it was changed.</b> Do not act on it.'}catch(err){fail(err)}
+ try{const v=await Api.verify($('vRef').value,$('vCode').value);$('vOut').innerHTML=v.genuine?`<b class="teal">✓ Real draft.</b> Made on ${ist(v.at)} for <span class="id">${e(v.url)}</span>, approved by ${e(v.approver)}, ${e(v.rank)}. If the paper says anything else, do not act on it.`:'<b class="red">✕ Not real, or it was changed.</b> Do not act on it.'}catch(err){fail(err)}
 }}

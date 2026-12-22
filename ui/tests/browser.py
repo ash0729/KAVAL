@@ -268,6 +268,17 @@ def every_screen_fits_and_escapes(page):
                 view(page,n); page.wait_for_timeout(20)
                 over=page.evaluate("n=>{const v=document.querySelector('#view-'+n);return [document.documentElement.scrollWidth-innerWidth,v.scrollWidth-v.clientWidth]}",n); assert max(over)<=1,(w,n,over)
         assert page.evaluate("typeof hacked")=='undefined' and page.locator('main img[src=x],main b b,#rail img').count()==0
+def ai_misses_are_shown(page):
+    view(page,'lab'); page.wait_for_selector('#labSites button'); hosts=page.eval_on_selector_all('#labSites button','b=>b.map(x=>x.dataset.site)'); shown=0
+    for h in hosts:
+        page.click(f'[data-site="{h}"]'); page.wait_for_selector('#verdict'); pays,ai=page.evaluate("()=>{const c=labCapture;return [c.views.phone.payments||[],c.ai?.fields?.payment_id||null]}")
+        if not page.locator('#readPage').count(): continue
+        page.click('#readPage'); page.wait_for_selector('#aiForm :is(table,p)'); t=text(page,'#aiForm')
+        if not page.locator('#aiForm table').count(): assert 'record' in t.lower(),(h,t); continue
+        found='Nothing given' not in t.split('Payment ID shown')[1].split('Words that')[0]
+        if pays: shown+=1; assert found and ('AI missed it' not in t or pays[0] in t),(h,pays,t)
+        else: assert 'AI missed it' not in t,(h,t)
+    assert shown>=1,'no recorded site with a payment ID was checked'
 def phone_and_projector_look_right(page):
     names=['home','complaints','groups','lab','check','notices','proof','guide']
     use(page,'demo'); view(page,'lab'); page.wait_for_selector('#labSites button'); page.click('[data-site="neithal-lnvest.example"]'); page.wait_for_selector('#verdict')
@@ -302,7 +313,7 @@ CONTRAST="""()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),lum=c=>{cons
 
 FULL=[sample_is_unchanged,keyboard_only,findings_match_the_text,site_check_shows_the_difference,key_evidence_fits_a_laptop_screen,links_explain_and_navigate,search_and_filters,
  replacing_reviewed_data_can_be_undone,export_is_complete,hostile_text_stays_text,layout_holds,large_batches_stay_quick,print_is_one_page,
- today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,every_screen_fits_and_escapes,text_is_readable]
+ today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,ai_misses_are_shown,every_screen_fits_and_escapes,text_is_readable]
 failed=0
 with sync_playwright() as p:
     browser=p.chromium.launch()

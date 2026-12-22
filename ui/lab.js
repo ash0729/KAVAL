@@ -8,11 +8,12 @@ function eyesHTML(c){
  return `<div class="eyes">${f('scanner',c?.views.scanner,'screen','What a scanner sees','A desktop computer that says it is a scanner')}${f('phone',c?.views.phone,'phone','What a person sees','The same address on an Android phone')}</div>`
 }
 function formHTML(){
+ const pays=labCapture?.views.phone.payments
  if(!labForm)return `<button id="readPage">${Api.app?'Fill the form with local AI':'Show the recorded AI answer'}</button>`
  if(labForm.busy)return '<p>Reading the page. This takes about ten seconds on a normal laptop.</p>'
  if(labForm.status!=='ok')return `<p>${e(labForm.reason)}</p>`
  const S={found:['good','On the page'],rejected:['bad','Thrown away'],empty:['','Nothing given']}
- return `<div class="scroll"><table class="form"><tr><th>Question</th><th>AI's answer</th><th>Checked</th></tr>${Object.values(labForm.fields).map(f=>`<tr><td>${e(f.label)}</td><td>${f.status==='rejected'?'<s>'+e(f.value)+'</s>':e(f.value)||'<span class="soft">Empty</span>'}</td><td><em class="${S[f.status][0]}">${S[f.status][1]}</em></td></tr>`).join('')}</table></div>`
+ return `<div class="scroll"><table class="form"><tr><th>Question</th><th>AI's answer</th><th>Checked</th></tr>${Object.entries(labForm.fields).map(([k,f])=>k==='payment_id'&&f.status!=='found'&&pays?.length?`<tr><td>${e(f.label)}</td><td>${e(f.value)||'<span class="soft">Empty</span>'}</td><td><em class="bad">AI missed it</em><br><span class="soft">The fixed rules found ${e(pays.join(', '))}</span></td></tr>`:`<tr><td>${e(f.label)}</td><td>${f.status==='rejected'?'<s>'+e(f.value)+'</s>':e(f.value)||'<span class="soft">Empty</span>'}</td><td><em class="${S[f.status][0]}">${S[f.status][1]}</em></td></tr>`).join('')}</table></div>`
 }
 function resultHTML(c){
  const r=c.result,flag=r.flags[0],p=c.views.phone,signs=p.signs||[]

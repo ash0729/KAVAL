@@ -13,7 +13,7 @@ if '--ai' in sys.argv: jobs.append([py,'qa/app_browser.py','--ai'])
 def run(cmd):
     t=time.time();r=sp.run(cmd,cwd=root,capture_output=True,text=True,encoding='utf8',errors='replace',env={**__import__('os').environ,'PYTHONIOENCODING':'utf8'});return cmd,r,time.time()-t
 bad=0;t=time.time()
-with ThreadPoolExecutor(6) as x:
+with ThreadPoolExecutor(5) as x:
     for cmd,r,s in x.map(run,jobs):
         name=' '.join(cmd[1:]);bad+=r.returncode!=0;print(('ok   ' if not r.returncode else 'FAIL ')+f'{name:52}{s:5.0f} s',flush=True)
         if r.returncode: print((r.stdout+r.stderr)[-1800:])
