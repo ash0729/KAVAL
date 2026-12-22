@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none'">
+<title>KAVAL · Complaint review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#152e41;font:15px/1.55 system-ui,sans-serif}header,.line,.tools,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#102c40;color:white;padding:18px 5%}header b{font-size:20px;letter-spacing:4px}header span{color:#a7c7d4}.push{margin-left:auto}main{max-width:1340px;margin:auto;padding:30px 4%}h1,h2,p{margin:0}h1{font-size:32px;letter-spacing:-1px}h2{font-size:20px}small,.muted{color:#526b7a}small{display:block;font-size:12px;font-weight:650;letter-spacing:.3px}button,select,input{font:inherit;border:1px solid #ccd9df;border-radius:8px;padding:9px 13px;background:white;color:inherit}button,select{cursor:pointer}button:hover,button.active{background:#e4f4ef;color:#006453}.primary,.primary:hover{background:#08685d;color:white}section,article{background:white;border:1px solid #dae3e7;border-radius:14px;padding:21px}nav{margin:24px 0}nav article{flex:1;min-width:130px}nav strong{display:block;font-size:28px;line-height:1.3}nav article:first-child{background:#11394b;color:white}nav article:first-child small{color:#c0d7df}.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:20px}section{min-width:0}#queue{max-height:530px;overflow:auto}.row{width:100%;border:0;border-radius:0;border-top:1px solid #e3e9ed;display:grid;grid-template-columns:1fr 1.2fr 1fr;align-items:center;text-align:left;padding:15px 8px;gap:5px}.row.active{box-shadow:inset 3px 0 #088879}em{font-size:12px;font-style:normal;font-weight:650;padding:4px 10px;border-radius:6px;background:#eaf0f3;justify-self:end}.High{color:#a03a20;background:#ffebe3}.Review{color:#885900;background:#fff2d4}.box{background:#f4f7fa;border-radius:9px;padding:15px;margin:16px 0;overflow-wrap:anywhere}.green{background:#e8f6ef;color:#145f51}#detail{overflow-wrap:anywhere}hr{border:0;border-top:1px solid #dce5e9;margin:18px 0}input{min-width:0;width:100%}footer{margin:20px 0;font-size:13px;color:#526b7a}#msg{color:#91371e}#detail small{margin-top:12px}button:disabled{opacity:.5;cursor:default}@media(max-width:900px){.grid{grid-template-columns:1fr}.push{margin-left:0}.row{font-size:13px}main{padding:18px 3%}}@media print{header,nav,#left,button,.tools,#msg{display:none}.grid{display:block}body{background:white}}
+</style>
+<header><svg width="33" height="36" viewBox="0 0 32 36" fill="none" stroke="#6de1c5" stroke-width="2.5"><path d="M16 2L29 7V18Q28 27 16 34Q4 27 3 18V7Z"/><path d="M9 17l5 5 10-11"/></svg><b>KAVAL</b><span> / &nbsp; Digital intelligence</span><span class="push">● &nbsp; Offline &nbsp; · &nbsp; Synthetic demo</span></header>
+<main><div class="line"><div><h1>Complaint review</h1><p class="muted">Inspect shared identifiers and record a decision.</p></div><div class="tools push"><button id="reset">Reset sample</button><button id="template">Sample CSV ↓</button><button class="primary" id="importer">Import CSV</button><input type="file" hidden id="file" accept=".csv"></div></div>
+<div id="msg" role="status"></div><nav id="stats"></nav>
+<div class="grid"><section id="left"><div class="line"><h2>Review queue</h2><select class="push" id="filter" aria-label="Priority"><option>All priorities</option><option>High</option><option>Review</option><option>Routine</option></select></div><div style="margin:16px 0"><input id="search" aria-label="Search" placeholder="Search district, ID or identifier"></div><div id="queue"></div></section><section id="detail"></section></div>
+<footer>Training data only · Payee and contact roles come from CSV fields. Rules suggest leads only. Decisions stay in memory until reload, reset or import. Export before leaving.</footer></main>
+<script>(function(root){
+function parseCSV(s){
+ const rows=[], h='id,district,language,story,payee,contact,role'.split(',')
+ let row=[],f='',q=false,closed=false
+ for(let i=0;i<=s.length;i++){
+ let c=i===s.length?'\n':s[i]
+ if(q){if(c==='"'){if(s[i+1]==='"'){f+='"';i++}else{q=false;closed=true}}else f+=c;continue}
+ if(c===','||c==='\n'||c==='\r'){row.push(f.trim());f='';closed=false
+ if(c!==','){if(row.some(Boolean))rows.push(row);row=[]}continue}
+ if(closed)throw Error('Unexpected character after quote')
+ if(c==='"'){if(f)throw Error('Invalid quote');q=true}else f+=c
+ }
+ if(q||!rows.length||JSON.stringify(rows.shift())!==JSON.stringify(h)||!rows.length||rows.length>500)throw Error('Use the sample CSV header and 1–500 complete records.')
+ const seen=new Set()
+ return rows.map((r,i)=>{
+ if(r.length!==7||!r[0]||!r[1]||!r[3]||seen.has(r[0])||!['victim','support','reported','unknown'].includes(r[6]))throw Error('Check record '+(i+1)+' for missing fields, duplicate ID or invalid role.')
+ seen.add(r[0]);return Object.fromEntries(h.map((k,j)=>[k,r[j]]))})
+}
+function analyze(rows){
+ const groups=new Map()
+ for(let r of rows)if(r.payee){let k=r.payee.toLowerCase();if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+ return rows.map(r=>{
+ const peers=(groups.get(r.payee.toLowerCase())||[]).filter(p=>p.id!==r.id)
+ const corroborated=peers.some(p=>r.contact&&r.role==='reported'&&p.role==='reported'&&p.contact===r.contact)
+ const excluded=rows.filter(p=>r.contact&&p.id!==r.id&&p.contact===r.contact&&(r.role!=='reported'||p.role!=='reported')).map(p=>p.id)
+ return {...r,peers:peers.map(p=>p.id),excluded,priority:corroborated?'High':peers.length?'Review':'Routine'}
+ }).sort((a,b)=>['High','Review','Routine'].indexOf(a.priority)-['High','Review','Routine'].indexOf(b.priority))
+}
+root.Kaval={analyze,parseCSV}
+})(globalThis)
+</script><script>window.sample="id,district,language,story,payee,contact,role\nTN-041,Chennai,English,Trading group requested a deposit. Withdrawal requires another fee.,desk@demo,HELP-01,support\nTN-042,Madurai,Tanglish,Profit edukka extra fee katta sonnanga.,desk@demo,CHAT-A,reported\nTN-043,Salem,Tamil,\u0baa\u0ba3\u0bae\u0bcd \u0b8e\u0b9f\u0bc1\u0b95\u0bcd\u0b95 \u0bae\u0bc7\u0bb2\u0bc1\u0bae\u0bcd \u0b95\u0b9f\u0bcd\u0b9f\u0ba3\u0bae\u0bcd \u0b95\u0bc7\u0b9f\u0bcd\u0b9f\u0bbe\u0bb0\u0bcd\u0b95\u0bb3\u0bcd.,,HELP-01,support\nTN-044,Coimbatore,English,Recruiter demanded a processing fee for a job.,jobs@demo,CHAT-B,reported\nTN-045,Erode,English,Asked to pay before receiving the offer letter.,jobs@demo,CHAT-B,reported\nTN-046,Chennai,Tanglish,En number idhu. Refund varala.,,CHAT-A,victim\n";</script><script>const $=id=>document.getElementById(id), e=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+let data,selected,decisions
+function load(s){data=Kaval.analyze(Kaval.parseCSV(s));decisions=new Map;selected=data[0].id;$('search').value='';$('filter').selectedIndex=0;$('msg').textContent='';render()}
+function save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function render(){
+ $('stats').innerHTML=[['Complaints',data.length],['Shared payees',new Set(data.filter(r=>r.peers.length).map(r=>r.payee.toLowerCase())).size],['High priority',data.filter(r=>r.priority==='High').length],['Reviewed',decisions.size+' / '+data.length]].map(([k,v])=>'<article><small>'+k+'</small><strong>'+v+'</strong></article>').join('')
+ const list=data.filter(r=>(!$('filter').selectedIndex||r.priority===$('filter').value)&&[r.id,r.district,r.payee,r.contact].join(' ').toLowerCase().includes($('search').value.trim().toLowerCase()))
+ if(!list.some(r=>r.id===selected))selected=list[0]?.id
+ $('queue').innerHTML=list.map(r=>`<button class="row ${selected===r.id?'active':''}"><b>${e(r.id)}<small>${decisions.has(r.id)?'✓ Reviewed':e(r.language)}</small></b><span>${e(r.district)}<small>${e(r.payee||'No payee')}</small></span><em class="${r.priority}">${r.priority}</em></button>`).join('')||'No matches. Clear search or change priority.'
+ Array.from($('queue').children).forEach((b,i)=>b.onclick=()=>{selected=list[i].id;render()})
+ const r=list.find(r=>r.id===selected),d=$('detail')
+ if(!r){d.textContent='Select a complaint to inspect the evidence.';return}
+ const reason=r.priority==='High'?'Same payee and reported contact.':r.peers.length?'Same payee only. Verify independently.':'No repeated payee. This does not establish safety.'
+ d.innerHTML=`<div class="line"><h2>${e(r.id)} · ${e(r.district)}</h2><em class="push ${r.priority}">${r.priority}</em></div>
+ <div class="box"><small>Complaint narrative · ${e(r.language)}</small>${e(r.story)}</div>
+ <small>Payment recipient</small>${e(r.payee||'Unknown')}
+ <small>Contact · ${e(r.role)}</small>${e(r.contact||'Unknown')}
+ <div class="box green"><b>${e(reason)}</b><p>${r.peers.length?'Related records · '+e(r.peers.join(', ')):''}</p></div>
+ ${r.excluded.length?'<b>Contact match excluded</b><p>'+e(r.excluded.join(', '))+' · At least one role is victim, support or unknown. No contact link created.</p>':''}
+ <hr><p>Decision · <b>${e(decisions.get(r.id)?.state||'Pending')}</b></p>
+ <div class="line" style="margin:12px 0"><button id="review" class="primary">Flag for review</button><button id="dismiss">Dismiss lead</button></div>
+ <div class="line"><button id="export" ${decisions.has(r.id)?'':'disabled'}>Export record ↓</button><button id="print">Print / PDF</button></div>`
+ for(const [id,state] of [['review','Flagged'],['dismiss','Dismissed']])$(id).onclick=()=>{decisions.set(r.id,{state,at:new Date().toISOString()});render()}
+ $('export').onclick=()=>save('kaval-record.json',JSON.stringify({demo:true,ruleVersion:1,record:r,reason,decision:decisions.get(r.id)},null,2))
+ $('print').onclick=()=>window.print()
+}
+$('filter').onchange=$('search').oninput=render
+$('reset').onclick=()=>load(sample)
+$('template').onclick=()=>save('cases.csv',sample)
+$('importer').onclick=()=>$('file').click()
+$('file').onchange=async ev=>{let f=ev.target.files[0];if(!f)return;try{if(f.size>1048576)throw Error('Maximum size 1 MiB');load(await f.text())}catch(err){$('msg').textContent=err.message}finally{ev.target.value=''}}
+load(sample)
+</script></html>

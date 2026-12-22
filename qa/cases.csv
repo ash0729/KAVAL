@@ -1,0 +1,7 @@
+id,district,language,story,payee,contact,role
+TN-041,Chennai,English,Trading group requested a deposit. Withdrawal requires another fee.,desk@demo,HELP-01,support
+TN-042,Madurai,Tanglish,Profit edukka extra fee katta sonnanga.,desk@demo,CHAT-A,reported
+TN-043,Salem,Tamil,பணம் எடுக்க மேலும் கட்டணம் கேட்டார்கள்.,,HELP-01,support
+TN-044,Coimbatore,English,Recruiter demanded a processing fee for a job.,jobs@demo,CHAT-B,reported
+TN-045,Erode,English,Asked to pay before receiving the offer letter.,jobs@demo,CHAT-B,reported
+TN-046,Chennai,Tanglish,En number idhu. Refund varala.,,CHAT-A,victim
