@@ -90,6 +90,10 @@ def site_check_shows_the_difference(page):
     assert 'Previously reported site' in text(page,'#queue')
 
 def key_evidence_fits_a_laptop_screen(page):
+    for w in (1280,1366,1920):
+        page.set_viewport_size({'width':w,'height':768}); assert page.locator('.decision').bounding_box()['height']<70,(w,'wraps before a decision')
+        page.click('#review'); assert page.locator('.decision').bounding_box()['height']<70,(w,'wraps after a decision'); page.click('#undecide')
+    page.set_viewport_size({'width':1366,'height':768})
     use(page,'examples'); page.click('#review'); pick(page,'KV-102'); page.click('#review')
     bar=page.locator('.decision').bounding_box(); compare=page.locator('.compare').bounding_box()
     assert bar['height']<70,'decision buttons wrap'
@@ -237,6 +241,14 @@ def notices_need_every_check(page):
     page.click('#example'); page.wait_for_selector('[data-check=rank][data-status=pass]'); left=page.eval_on_selector_all('.gates li:not([data-status=pass])','x=>x.map(i=>i.dataset.check)'); assert set(left)<={'fresh'},left
     page.select_option('#n-rank','Inspector'); page.wait_for_selector('[data-check=rank][data-status=block]')
     page.fill('#n-url','https://neithal-invest.example/login'); page.wait_for_selector('[data-check=innocent][data-status=block]'); assert page.locator('#makeDraft').count()==0
+def tamil_menu_and_guide(page):
+    page.click('#tongue'); assert page.eval_on_selector_all('#rail .name',"n=>n.every(x=>/[\u0b80-\u0bff]/.test(x.textContent)&&x.lang==='ta')") and 'ஒரு நிமிடத்தில்' in text(page,'#view-guide')
+    page.click('#tongue'); assert page.eval_on_selector_all('#rail .name','n=>n.map(x=>x.textContent)')[0]=='Today' and 'KAVAL in one minute' in text(page,'#view-guide')
+def names_on_the_map_do_not_collide(page):
+    use(page,'demo'); view(page,'home')
+    for i in range(5):
+        page.click(f'.pick button >> nth={i}'); page.wait_for_timeout(60)
+        hit=page.evaluate("()=>{const B=n=>n.getBoundingClientRect(),t=[...document.querySelectorAll('#mapBox text')],d=[...document.querySelectorAll('#mapBox .d')],o=(a,b)=>a.left<b.right-2&&a.right-2>b.left&&a.top+3<b.bottom&&a.bottom-3>b.top;return t.flatMap((x,i)=>[...t.slice(i+1).filter(y=>o(B(x),B(y))).map(y=>x.textContent+'/'+y.textContent),...d.filter(y=>o(B(x),B(y))).map(y=>x.textContent+' on dot '+y.dataset.d)])}"); assert not hit,hit
 def tour_visits_every_stop(page):
     page.click('#startTour'); seen=[]
     for i in range(8):
@@ -270,7 +282,7 @@ CONTRAST="""()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),lum=c=>{cons
 
 FULL=[sample_is_unchanged,keyboard_only,findings_match_the_text,site_check_shows_the_difference,key_evidence_fits_a_laptop_screen,links_explain_and_navigate,search_and_filters,
  replacing_reviewed_data_can_be_undone,export_is_complete,hostile_text_stays_text,layout_holds,large_batches_stay_quick,print_is_one_page,
- today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,tour_visits_every_stop,every_screen_fits_and_escapes,text_is_readable]
+ today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,every_screen_fits_and_escapes,text_is_readable]
 failed=0
 with sync_playwright() as p:
     browser=p.chromium.launch()

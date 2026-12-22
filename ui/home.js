@@ -16,10 +16,15 @@ function mapHTML(c,until=''){
  const arcs=(here[hub]?mine.slice(1):[]).map(d=>{const i=total.indexOf(d),old=until&&drawnArcs.has(d);const [a,b]=XY(PLACE[hub]),[x,y]=XY(PLACE[d]),l=Math.hypot(x-a,y-b),k=(i%2?1:-1)*Math.min(.26,24/l+.12);return `<path class="arc" pathLength="1" style="${old?'animation:none':until?'':'animation-delay:'+i*60+'ms'}" d="M${a.toFixed(1)} ${b.toFixed(1)}Q${((a+x)/2+(y-b)*k).toFixed(1)} ${((b+y)/2-(x-a)*k).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}"/>`}).join('')
  drawnArcs=new Set(mine)
  // Name the busiest places in this group, skipping any that would sit on top of another name.
- const placed=[],names=mine.slice(0,9).filter(d=>{const [x,y]=XY(PLACE[d]);if(placed.some(p=>Math.abs(p[1]-y)<17&&Math.abs(p[0]-x)<100))return false;placed.push([x,y]);return true})
+ const boxes=known.map(d=>{const [x,y]=XY(PLACE[d]),r=size(count[d]);return [x-r,y-r,x+r,y+r,d]}),names=[]
+ for(const d of mine)for(const side of [1,-1]){
+  const [x,y]=XY(PLACE[d]),gap=size(count[d])+5,w=d.length*7.4,a=side>0?x+gap:x-gap-w,box=[a,y-9,a+w,y+9,d]
+  if(a<2||a+w>508||boxes.some(b=>b[4]!==d&&b[0]<box[2]&&b[2]>box[0]&&b[1]<box[3]&&b[3]>box[1]))continue
+  boxes.push([...box.slice(0,4),d+' name']);names.push({d,x:x+side*gap,y:y+4.5,end:side<0});break
+ }
  return `<svg viewBox="0 0 510 620" role="img" aria-label="Map of Tamil Nadu. ${e(mine.length?'This group reaches '+list(mine.map(d=>d+' ('+here[d]+')')):'No linked group')}.">
  <path class="lattice" d="${lattice}"/>${arcs}${known.sort((a,b)=>!!here[a]-!!here[b]).map(d=>{const [x,y]=XY(PLACE[d]);return `<circle class="d ${d===hub?'hub':here[d]?'on':''}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${size(count[d]).toFixed(1)}" data-d="${e(d)}"><title>${e(d)}: ${plural(count[d],'complaint')}${here[d]?', '+here[d]+' in this group':''}</title></circle>`}).join('')}
- ${names.map(d=>{const [x,y]=XY(PLACE[d]),left=x>395;return `<text x="${(x+(left?-1:1)*(size(count[d])+5)).toFixed(1)}" y="${(y+4.5).toFixed(1)}" text-anchor="${left?'end':'start'}">${e(d)}</text>`}).join('')}</svg>
+ ${names.map(n=>`<text x="${n.x.toFixed(1)}" y="${n.y.toFixed(1)}" text-anchor="${n.end?'end':'start'}">${e(n.d)}</text>`).join('')}</svg>
  <figcaption><span id="mapNote">Bigger dot, more complaints.</span><br>Simple map, not to scale.${unknown.length?'<br>'+plural(unknown.length,'place')+' not shown.':''}</figcaption>`
 }
 // Districts of one group, busiest first. The order stays the same while the days play.

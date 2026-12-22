@@ -3,18 +3,18 @@
 <title>KAVAL</title>
 <link rel="stylesheet" href="style.css">
 <nav id="rail" aria-label="Main"><div class="brand"><b>KAVAL</b><span lang="ta">காவல்</span></div>
-<a href="#home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Today</a>
-<a href="#complaints"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/></svg>Complaints<span class="count" id="navOpen"></span></a>
-<a href="#groups"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="10" cy="18" r="2.5"/><path d="M8.4 6.4l7.2 1.2M7 8.300l2.200 7.300M16.600 10.200l-5 5.800"/></svg>Linked groups<span class="count" id="navGroups"></span></a>
-<a href="#lab"><svg viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg>Site lab</a>
-<a href="#check"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12.200h5"/></svg>Check a message</a>
-<a href="#notices"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 14l2 2 4-4"/></svg>Notices</a>
-<a href="#proof"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/></svg>Proof</a>
-<a href="#guide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.300-1 .900-1 1.700M12 16.800v.100"/></svg>Guide</a>
-<div class="railfoot"><b id="mode"></b><span id="modeText"></span><button id="startTour">Show me around</button></div></nav>
+<a href="#home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span class="name">Today</span></a>
+<a href="#complaints"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/></svg><span class="name">Complaints</span><span class="count" id="navOpen"></span></a>
+<a href="#groups"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="10" cy="18" r="2.5"/><path d="M8.4 6.4l7.2 1.2M7 8.300l2.200 7.300M16.600 10.200l-5 5.800"/></svg><span class="name">Linked groups</span><span class="count" id="navGroups"></span></a>
+<a href="#lab"><svg viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="name">Site lab</span></a>
+<a href="#check"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12.200h5"/></svg><span class="name">Check a message</span></a>
+<a href="#notices"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 14l2 2 4-4"/></svg><span class="name">Notices</span></a>
+<a href="#proof"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/></svg><span class="name">Proof</span></a>
+<a href="#guide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.300-1 .900-1 1.700M12 16.800v.100"/></svg><span class="name">Guide</span></a>
+<div class="railfoot"><b id="mode"></b><span id="modeText"></span><button id="startTour">Show me around</button><button id="tongue" lang="ta">தமிழ்</button></div></nav>
 <div id="shell">
 <div class="bar"><h1 id="title" tabindex="-1">Today</h1><div id="stats"></div><div class="tools"><button id="openSets" popovertarget="sets">Open complaints</button></div></div>
-<div id="sets" popover><h3>Your own file</h3><button id="importer">Import Excel or CSV<small id="importHint"></small></button><button id="template">Download a sample CSV<small>The columns KAVAL understands</small></button><h3>Practice sets, all invented</h3><button id="demo">Practice complaints<small>62 complaints over two weeks</small></button><button id="reset">Six linked complaints<small>The simplest example</small></button><button id="examples">Site examples<small>Seven complaints with look-alike sites</small></button><div id="saved"></div></div>
+<div id="sets" popover><h3>Your own file</h3><button id="importer">Import Excel or CSV<small id="importHint"></small></button><button id="template">Download a sample CSV<small>The columns KAVAL understands</small></button><h3>Practice sets, all invented</h3><button id="demo">Practice complaints<small>62 complaints over two weeks</small></button><button id="reset">Six linked complaints<small>The simplest example</small></button><button id="examples">Site examples<small>Seven complaints with look-alike sites</small></button><button id="big" hidden>500 complaints<small>To see that it stays quick</small></button><div id="saved"></div></div>
 <input type="file" hidden id="file" aria-label="Complaint file">
 <div id="msg" role="alert"></div>
 <div class="notes"><span id="noteText" role="status"></span><button id="undo" hidden>Undo</button></div>

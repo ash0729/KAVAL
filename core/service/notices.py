@@ -1,10 +1,12 @@
 """Draft notices, verification codes and evidence packs. Nothing here sends anything anywhere."""
 import base64,hashlib,hmac,io,json,platform,zipfile
+from datetime import datetime,timedelta,timezone
 from pathlib import Path
 import segno
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Cm,Pt,RGBColor
+def when(at): return datetime.fromisoformat(at.replace('Z','+00:00')).astimezone(timezone(timedelta(hours=5,minutes=30))).strftime('%d %B %Y, %H:%M India time')
 canonical=lambda d:json.dumps(d,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()
 fingerprint=lambda d:hashlib.sha256(canonical(d)).hexdigest()
 def make_code(key,ref,print_):
@@ -26,21 +28,23 @@ def docx(n,code,shots):
     st=d.styles['Normal'];st.font.name='Segoe UI';st.font.size=Pt(10.5)
     d.add_heading('Draft request to remove a web page',1)
     d.add_paragraph('The legal wording on this page is a placeholder. It must be approved by the police legal team before any use.')
-    _facts(d,[('Reference',n['ref']),('Exact address',n['url']),('Reason chosen',n['ground']),('Complaint',n['id']+', '+n['district']),('Reviewed by',n['reviewer']),('Approving officer',n['approver']+', '+n['rank']),('Approval file number',n['reference']),('Prepared',n['at'])])
+    _facts(d,[('Reference',n['ref']),('Exact address',n['url']),('Reason chosen',n['ground']),('Complaint',n['id']+', '+n['district']),('Reviewed by',n['reviewer']),('Approving officer',n['approver']+', '+n['rank']),('Approval file number',n['reference']),('Prepared',when(n['at']))])
     d.add_heading('What KAVAL recorded',2)
     d.add_paragraph(n['capture']['title']+'. '+' '.join(n['capture']['reasons']))
     for f in n['capture']['flags']: d.add_paragraph(f'{f["label"]} ({f["how"]}): “{f["text"]}”',style='List Bullet')
-    for who,v in n['capture']['files'].items():
-        p=Path(shots)/(v['sha256']+'.png')
-        if p.exists():
-            d.add_paragraph('What the '+who+' was shown, '+n['capture']['at']);d.add_picture(str(p),height=Cm(6.2))
+    pics=[(w,Path(shots)/(v['sha256']+'.png')) for w,v in n['capture']['files'].items()];pics=[x for x in pics if x[1].exists()]
+    if pics:
+        t=d.add_table(rows=1,cols=len(pics))
+        for cell,(who,p) in zip(t.rows[0].cells,pics):
+            cell.paragraphs[0].add_run('What the '+who+' was shown').bold=True;cell.add_paragraph().add_run().add_picture(str(p),height=Cm(6.6))
+        d.add_paragraph('Both pictures were taken on '+when(n['capture']['at'])+'.')
     d.add_heading('How to check this draft is real',2)
     d.add_paragraph('Contact the issuing office using a number you already have, not one from this page. Give them the reference and this code:')
     p=d.add_paragraph();r=p.add_run(code);r.bold=True;r.font.size=Pt(18)
     img=io.BytesIO();segno.make(f'KAVAL {n["ref"]} {code}',error='m').save(img,kind='png',scale=5,border=2);img.seek(0);d.add_picture(img,width=Cm(3))
     d.add_page_break();d.add_heading('Details to help prepare the Section 63 certificate',1)
     d.add_paragraph('This page only fills in technical details. The person responsible for the device and an expert must check, complete and sign the certificate themselves.')
-    _facts(d,[('Device',platform.node()+', '+platform.system()+' '+platform.release()),('Program','KAVAL prototype'),('Fingerprint method','SHA-256'),('Site checked at',n['capture']['at'])]+[(f'Screenshot, {w}',v['sha256']) for w,v in n['capture']['files'].items()]+[('This notice',n['fingerprint'])])
+    _facts(d,[('Device',platform.node()+', '+platform.system()+' '+platform.release()),('Program','KAVAL prototype'),('Fingerprint method','SHA-256'),('Site checked at',when(n['capture']['at'])+' ('+n['capture']['at']+')')]+[(f'Screenshot, {w}',v['sha256']) for w,v in n['capture']['files'].items()]+[('This notice',n['fingerprint'])])
     d.add_paragraph('\nName and signature of person responsible: ______________________________\n\nName and signature of expert: ______________________________')
     f=io.BytesIO();d.save(f);return f.getvalue()
 def pack(record,captures,history,shots):

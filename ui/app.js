@@ -75,7 +75,7 @@ async function decide(ids,value,reason=''){
 // ---- Open menu ----
 const close=()=>$('sets').hidePopover?.()
 const pick=(id,name)=>{$(id).onclick=()=>{close();open(()=>Api.set(name))}}
-pick('demo','demo');pick('reset','six');pick('examples','sites')
+pick('demo','demo');pick('reset','six');pick('examples','sites');pick('big','big');$('big').hidden=!Api.app
 $('importer').onclick=()=>{close();$('file').click()}
 $('template').onclick=()=>{close();save('cases.csv',sample)}
 $('undo').onclick=()=>{state=previous;previous=null;cameFrom='';note('Restored '+state.source+' with '+plural(decidedCount(state),'decision')+'.');redraw()}
