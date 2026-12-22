@@ -1,0 +1,8 @@
+id,district,language,story,payee,contact,role
+KV-101,Chennai,English,"Joined a WhatsApp group and was told to register at https://neithal-lnvest.example/login. Paid Rs. 25,000 to kaval.demo1@ybl on 12-12-2026.",kaval.demo1@ybl,9000000001,reported
+KV-102,Madurai,Tanglish,"WhatsApp-la 90000 00001 nu oru number message pannanga. neithal-lnvest.example-la profit kaatti, extra fee katta sonnanga. En number 90000 00009.",kaval.demo1@ybl,9000000001,reported
+KV-103,Salem,Tamil,"marudham-bank-kyc.example என்ற இணையதளத்தில் விவரம் கேட்டார்கள். kaval.demo2@okaxis க்கு பணம் அனுப்பினேன். எனது எண் 90000 00008.",kaval.demo2@okaxis,,unknown
+KV-104,Coimbatore,English,"Recruiter on Telegram @kaval_demo_jobs sent t.me/+KavalDemo01 and asked for a processing fee to jobs@demo.",jobs@demo,,unknown
+KV-105,Erode,English,"The real site marudham-bank.example says it never asks for a PIN. I called their help line 1800 000 0000.",,18000000000,support
+KV-106,Tiruchirappalli,Tanglish,"Insta page @kaval.demo.shop la order potten. Kaasu anuppinen shop@demo. Txn ID 9000000007.",shop@demo,,unknown
+KV-107,Vellore,English,"Lost money online. The caller did not give a name, number or site.",,,unknown

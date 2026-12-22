@@ -2,7 +2,7 @@
 // All identifiers are invented. Sites use the reserved .example ending.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 require('../engine.js')
-const {parseCSV,analyze,extractFindings}=globalThis.Kaval
+const {parseCSV,analyze,extractFindings,indexWatchlist,checkHost,demoWatchlist}=globalThis.Kaval
 const sample=fs.readFileSync(path.join(__dirname,'../../qa/cases.csv'),'utf8')
 const row=(story,extra={})=>({id:'T-1',district:'Chennai',language:'English',story,payee:'',contact:'',role:'unknown',...extra})
 
@@ -138,3 +138,104 @@ for(const [name,unit] of Object.entries({letters:'a',dots:'.',dotted:'a.',digits
   assert.ok(ms<5000,Math.round(ms)+' ms')
  })
 }
+
+// ---- C2: reasons for links ----
+test('every accepted and excluded link says why',()=>{
+ const by=Object.fromEntries(analyze(parseCSV(sample)).map(r=>[r.id,r.links.map(l=>[l.otherId,l.status,l.basis.join('+'),l.reason])]))
+ assert.deepEqual(by['TN-044'],[['TN-045','candidate','payee+contact','Same payment recipient (jobs@demo) and same reported contact (CHAT-B).']])
+ assert.deepEqual(by['TN-041'],[['TN-042','candidate','payee','Same payment recipient (desk@demo) only. Verify independently.'],['TN-043','excluded','contact','Both list HELP-01, but it is a support contact in TN-041 and a support contact in TN-043.']])
+ assert.deepEqual(by['TN-046'],[['TN-042','excluded','contact',"Both list CHAT-A, but it is the complainant's own contact in TN-046 and a reported contact in TN-042."]])
+})
+test('links agree with peers and exclusions on random batches',()=>{
+ for(let seed=50;seed<70;seed++)for(const r of analyze(batch(60,seed))){
+  const ids=s=>r.links.filter(l=>l.status===s).map(l=>l.otherId)
+  assert.deepEqual([ids('candidate'),ids('excluded')],[r.peers,r.excluded])
+ }
+})
+
+// ---- C2: watchlist ----
+const index=indexWatchlist(demoWatchlist)
+function site(host,status,...expected){
+ test(`watchlist: ${host} is ${status}`,()=>{
+  const r=checkHost(host,index)
+  assert.deepEqual([r.status,...r.matches.map(m=>`${m.type} ${m.reference}${m.differences.length?' '+m.differences.map(d=>`${d.expected||'-'}>${d.found||'-'}@${d.at}`).join(' '):''}`)],[status,...expected])
+ })
+}
+site('www.Marudham-Bank.example','match','exact marudham-bank.example')
+site('login.marudham-bank.example','match','exact marudham-bank.example')
+site('quickprofit-desk.example','match','exact quickprofit-desk.example')
+site('marudham-bamk.example','lookalike','similar-spelling marudham-bank.example n>m@11')
+site('marudam-bank.example','lookalike','similar-spelling marudham-bank.example h>-@5')
+site('marduham-bank.example','lookalike','similar-spelling marudham-bank.example ud>du@3')
+site('kur1nji-j0bs.example','lookalike','similar-spelling kurinji-jobs.example i>1@3 o>0@9')
+site('kurinji-j0bs.example','lookalike','similar-characters kurinji-jobs.example o>0@9')
+site('m\u0430rudham-bank.example','lookalike','similar-characters marudham-bank.example a>\u0430@1')
+site('marudhambank.example','lookalike','similar-characters marudham-bank.example ->-@8')
+site('marudham-bank.test','lookalike','other-ending marudham-bank.example')
+site('marudham-bank.example.login.test','lookalike','name-inside marudham-bank.example')
+site('marudham-bank-kyc.example','lookalike','extra-words marudham-bank.example')
+site('marudhambankkyc.example','lookalike','extra-words marudham-bank.example')
+site('quickprofit-desk2.example','lookalike','similar-spelling quickprofit-desk.example ->2@16')
+site('unrelated-shop.example','no-match')
+site('bank.example','no-match')
+site('jobs.example','no-match')
+site('xn--mrudham-bank-9cg.example','unknown')
+test('lookalike reasons name the changed characters',()=>{
+ const why=h=>checkHost(h,index).matches[0].reason
+ assert.equal(why('marudham-bamk.example'),'Close to marudham-bank.example: “m” instead of “n”.')
+ assert.equal(why('m\u0430rudham-bank.example'),'Reads like marudham-bank.example: “\u0430” (U+0430) instead of “a”.')
+})
+test('a missing or empty watchlist, no site, or a cut-off address is unknown, never clean',()=>{
+ const rows=[row('See unrelated-shop.example')],status=(r,o)=>analyze(r,o)[0].watchlist.status
+ assert.equal(status(rows),'unknown')
+ assert.equal(status(rows,{watchlist:[]}),'unknown')
+ assert.equal(status([row('No site here')],{watchlist:demoWatchlist}),'unknown')
+ assert.equal(status([row('Opened bank.co.in.pay.zz today')],{watchlist:demoWatchlist}),'unknown')
+ const [r]=analyze(rows,{watchlist:demoWatchlist})
+ assert.equal(r.watchlist.status,'no-match');assert.match(r.watchlist.reason,/does not establish safety/)
+})
+test('the worst result in a complaint is the one reported',()=>{
+ const [r]=analyze([row('unrelated-shop.example then marudham-bamk.example')],{watchlist:demoWatchlist})
+ assert.deepEqual([r.watchlist.status,r.watchlist.checks.map(c=>c.host)],['lookalike',['marudham-bamk.example','unrelated-shop.example']])
+})
+test('watchlist results never link complaints or change priority',()=>{
+ const rows=batch(80,7,i=>i%2?'Used marudham-bamk.example':'Used quickprofit-desk.example')
+ assert.deepEqual(analyze(rows,{watchlist:demoWatchlist}).map(v1Fields),v0(rows))
+})
+test('bad watchlist entries are rejected',()=>{
+ for(const bad of [{},{host:'nodot',name:'x',list:'genuine'},{host:'https://a.example',name:'x',list:'genuine'},{host:'a.example',name:'',list:'genuine'},{host:'a.example',name:'x',list:'bad'}])assert.throws(()=>indexWatchlist([bad]),/entry 1/)
+})
+test('indexed lookup finds the same close spellings as comparing every pair',()=>{
+ // Independent reference: plain optimal-string-alignment distance.
+ const osa=(a,b)=>{const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=0;j<=b.length;j++)d[0][j]=j
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++){d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]!==b[j-1]));if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1)}
+  return d[a.length][b.length]}
+ const rnd=seeded(99),name=()=>Array.from({length:4+Math.floor(rnd()*7)},()=>'abc'[Math.floor(rnd()*3)]).join('')
+ const names=[...new Set(Array.from({length:120},name))],list=indexWatchlist(names.map(n=>({host:n+'.example',name:n,list:'genuine'})))
+ let hits=0
+ for(let i=0;i<300;i++){
+  const q=name(),got=new Set(checkHost(q+'.example',list).matches.map(m=>m.reference))
+  if(names.includes(q))continue
+  for(const n of names)if(osa(n,q)<=(n.length<5?0:n.length<9?1:2)){hits++;assert.ok(got.has(n+'.example'),`${q} should find ${n}`)}
+ }
+ assert.ok(hits>100,'too few cases to be meaningful: '+hits)
+})
+
+test('synthetic complaints give the expected summary',()=>{
+ const rows=parseCSV(fs.readFileSync(path.join(__dirname,'narratives.csv'),'utf8'))
+ const got=analyze(rows,{watchlist:demoWatchlist}).map(r=>[r.id,r.priority,r.watchlist.status,r.findings.length,r.findings.filter(f=>f.status==='excluded').length])
+ assert.deepEqual(got,[
+  ['KV-101','High','lookalike',3,0],['KV-102','High','lookalike',4,1],['KV-103','Routine','lookalike',3,1],['KV-104','Routine','unknown',4,0],
+  ['KV-105','Routine','match',2,1],['KV-106','Routine','unknown',3,0],['KV-107','Routine','unknown',0,0]])
+})
+
+// ---- Timing (reported, with a loose ceiling so a slow laptop does not fail) ----
+test('timing: 500 complaints against 1,000 listed sites',t=>{
+ const rnd=seeded(5),word=()=>Array.from({length:9+Math.floor(rnd()*8)},()=>String.fromCharCode(97+Math.floor(rnd()*26))).join('')
+ const list=Array.from({length:1000},()=>({host:word()+'.example',name:'Listed',list:'genuine'}))
+ const rows=batch(500,3,i=>`Paid kaval${i}@ybl after a WhatsApp call from 98765 43210. Opened https://${list[i].host.replace('.','x.')}/pay and ${word()}.example. ${'Asked for a further fee. '.repeat(20)}`)
+ const start=performance.now(),out=analyze(rows,{watchlist:list}),ms=performance.now()-start
+ t.diagnostic(`TIMING ${Math.round(ms)} ms`)
+ assert.ok(out.every(r=>r.findings.length===6&&r.watchlist.status==='lookalike'))
+ assert.ok(ms<2000,Math.round(ms)+' ms')
+})

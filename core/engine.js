@@ -235,15 +235,137 @@ function extractFindings(row){
  return [...found.values()].sort((a,b)=>a.start-b.start||a.end-b.end||(a.kind<b.kind?-1:1))
 }
 
-function analyze(rows){
- const groups=new Map()
- for(let r of rows)if(r.payee){let k=r.payee.toLowerCase();if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+// ---- C2: watchlist ----
+// Suggestions only. A watchlist result never links complaints or changes priority.
+const SECOND_LEVEL=words('co com gov org net ac edu nic res gen firm ind')
+const LOOKALIKES={'0':'o','1':'l','3':'e','5':'s','\u0430':'a','\u0435':'e','\u043e':'o','\u0440':'p','\u0441':'c','\u0443':'y','\u0445':'x','\u0456':'i','\u0455':'s','\u0458':'j','\u043a':'k','\u043c':'m','\u0442':'t','\u03bf':'o','\u03b1':'a','\u03c1':'p','\u03bd':'v','\u0131':'i'}
+const fold=s=>[...s.normalize('NFKD').replace(/\p{M}/gu,'')].map(c=>LOOKALIKES[c]||c).join('').replace(/-/g,'').replace(/rn/g,'m').replace(/vv/g,'w')
+const editLimit=n=>n<5?0:n<9?1:2
+const cleanHost=h=>String(h).trim().toLowerCase().replace(/^www\./,'')
+// "pay.shop.co.in" has the names pay and shop; shop is the one that was registered.
+function hostNames(host){
+ const labels=host.split('.'),n=labels.length
+ return labels.slice(0,n>2&&labels[n-1].length===2&&SECOND_LEVEL.has(labels[n-2])?-2:-1)
+}
+function group(items,key){
+ const map=new Map()
+ for(const x of items){const k=key(x);if(!map.has(k))map.set(k,[]);map.get(k).push(x)}
+ return map
+}
+// Every spelling of s with up to n characters removed. Two names within n edits share one.
+function deletions(s,n){
+ const all=new Set([s])
+ let last=[s]
+ for(;n>0;n--){
+  const next=new Set()
+  for(const x of last)for(let i=0;i<x.length;i++)next.add(x.slice(0,i)+x.slice(i+1))
+  for(const x of next)all.add(x)
+  last=next
+ }
+ return all
+}
+// Smallest set of character changes that turns the listed name into the found one.
+function differences(expected,found){
+ const a=[...expected],b=[...found],d=Array.from({length:a.length+1},(_,i)=>[i])
+ for(let j=0;j<=b.length;j++)d[0][j]=j
+ const swapped=(i,j)=>i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]&&a[i-1]!==a[i-2]
+ for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++){
+  d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1))
+  if(swapped(i,j))d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1)
+ }
+ const out=[]
+ for(let i=a.length,j=b.length;i||j;){
+  if(i&&j&&a[i-1]===b[j-1]&&d[i][j]===d[i-1][j-1]){i--;j--}
+  else if(swapped(i,j)&&d[i][j]===d[i-2][j-2]+1){out.unshift({at:j-2,expected:a[i-2]+a[i-1],found:b[j-2]+b[j-1]});i-=2;j-=2}
+  else if(i&&j&&d[i][j]===d[i-1][j-1]+1){out.unshift({at:j-1,expected:a[i-1],found:b[j-1]});i--;j--}
+  else if(j&&d[i][j]===d[i][j-1]+1){out.unshift({at:j-1,expected:'',found:b[j-1]});j--}
+  else{out.unshift({at:j,expected:a[i-1],found:''});i--}
+ }
+ return out
+}
+const shown=c=>'“'+c+'”'+(/[^\x00-\x7f]/.test(c)?' ('+[...c].map(x=>'U+'+x.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' ')+')':'')
+const explain=list=>list.map(d=>!d.expected?'extra '+shown(d.found):!d.found?'missing '+shown(d.expected):shown(d.found)+' instead of '+shown(d.expected)).join(', ')
+
+// entries: {host,name,list} where list is 'genuine' (real sites that get imitated) or 'reported'.
+function indexWatchlist(entries){
+ const items=entries.map((e,i)=>{
+  const host=cleanHost(e?.host??''),names=hostNames(host)
+  if(!names.length||!host.split('.').every(l=>LABEL.test(l))||!e.name||!['genuine','reported'].includes(e.list))throw Error('Check watchlist entry '+(i+1)+' for an invalid site, missing name or unknown list.')
+  const label=names[names.length-1]
+  return {host,name:String(e.name),list:e.list,label,folded:fold(label)}
+ })
+ const near=new Map()
+ for(const x of items)for(const v of deletions(x.label,editLimit(x.label.length))){if(!near.has(v))near.set(v,[]);near.get(v).push(x)}
+ return {size:items.length,hosts:group(items,x=>x.host),folded:group(items,x=>x.folded),near,longest:Math.max(0,...items.map(x=>x.label.length)),lengths:[...new Set(items.map(x=>x.folded.length))]}
+}
+function checkHost(value,index){
+ const host=cleanHost(value),result=(status,reason,matches=[])=>({host,status,reason,matches})
+ if(!index?.size)return result('unknown','No watchlist loaded.')
+ if(host.split('.').some(l=>l.startsWith('xn--')))return result('unknown','Encoded international name. Not compared in this version.')
+ const matches=[],seen=new Set()
+ const note=(x,type,label,diff,reason)=>{if(!seen.has(x)){seen.add(x);matches.push({reference:x.host,name:x.name,list:x.list,type,label,differences:diff,reason})}}
+ for(let h=host;h.includes('.');h=h.slice(h.indexOf('.')+1))for(const x of index.hosts.get(h)||[]){
+  note(x,'exact',x.label,[],(h===host?'Same as ':'Part of ')+x.host+', listed as '+(x.list==='genuine'?'the genuine site of ':'previously reported: ')+x.name+'.')
+ }
+ if(matches.some(m=>m.list==='genuine'))return result('match','This is a listed genuine site. Being named in a complaint does not make it fraudulent.',matches)
+ const names=hostNames(host)
+ names.forEach((label,i)=>{
+  const main=i===names.length-1,folded=fold(label)
+  for(const x of index.folded.get(folded)||[]){
+   if(x.label!==label)note(x,'similar-characters',label,differences(x.label,label),'Reads like '+x.host+': '+explain(differences(x.label,label))+'.')
+   else if(main)note(x,'other-ending',label,[],'Same name as '+x.host+' with a different ending.')
+   else note(x,'name-inside',label,[],'Uses the name of '+x.host+' in front of a different site.')
+  }
+  if(label.length>3&&label.length<=index.longest+2)for(const v of deletions(label,label.length<7?1:2))for(const x of index.near.get(v)||[]){
+   if(seen.has(x))continue
+   const diff=differences(x.label,label)
+   if(diff.length<=editLimit(x.label.length))note(x,'similar-spelling',label,diff,'Close to '+x.host+': '+explain(diff)+'.')
+  }
+  const parts=new Set(label.split('-').map(fold))
+  for(const n of index.lengths)if(n>=6&&n<folded.length)for(let at=0;at+n<=folded.length;at++)parts.add(folded.slice(at,at+n))
+  for(const part of parts)for(const x of part.length>2&&index.folded.get(part)||[])note(x,'extra-words',label,[],'Contains the name of '+x.host+' with extra words.')
+ })
+ if(matches.some(m=>m.type==='exact'))return result('match','On the loaded list as previously reported.',matches)
+ if(matches.length)return result('lookalike','Similar to a listed name. Similarity alone is not proof.',matches)
+ return result('no-match','Not on the loaded list. This does not establish safety.')
+}
+const WATCH_ORDER=['match','lookalike','unknown','no-match']
+function checkFindings(findings,index,cache){
+ if(!index?.size)return {status:'unknown',reason:'No watchlist loaded.',checks:[]}
+ const checks=new Map()
+ for(const f of findings)if(f.kind==='domain'&&!checks.has(f.value)){
+  if(!cache.has(f.value))cache.set(f.value,checkHost(f.value,index))
+  checks.set(f.value,f.status==='unknown'?{host:f.value,status:'unknown',reason:'The full address is unclear, so it was not compared.',matches:[]}:cache.get(f.value))
+ }
+ if(!checks.size)return {status:'unknown',reason:'No site name found in the complaint text.',checks:[]}
+ const list=[...checks.values()].sort((a,b)=>WATCH_ORDER.indexOf(a.status)-WATCH_ORDER.indexOf(b.status))
+ return {status:list[0].status,reason:list[0].reason,checks:list}
+}
+// Invented names on the reserved .example ending, for demonstration only.
+const demoWatchlist=[
+ {host:'marudham-bank.example',name:'Marudham Bank (invented)',list:'genuine'},
+ {host:'neithal-invest.example',name:'Neithal Investments (invented)',list:'genuine'},
+ {host:'kurinji-jobs.example',name:'Kurinji Jobs (invented)',list:'genuine'},
+ {host:'quickprofit-desk.example',name:'Quick Profit Desk (invented)',list:'reported'}
+]
+
+// ---- Complaint links ----
+const ROLE={victim:"the complainant's own contact",support:'a support contact',reported:'a reported contact',unknown:'a contact with no stated role'}
+function analyze(rows,options={}){
+ const payees=group(rows.filter(r=>r.payee),r=>r.payee.toLowerCase()),contacts=group(rows.filter(r=>r.contact),r=>r.contact)
+ const index=options.watchlist&&indexWatchlist(options.watchlist),cache=new Map()
  return rows.map(r=>{
- const peers=(groups.get(r.payee.toLowerCase())||[]).filter(p=>p.id!==r.id)
- const corroborated=peers.some(p=>r.contact&&r.role==='reported'&&p.role==='reported'&&p.contact===r.contact)
- const excluded=rows.filter(p=>r.contact&&p.id!==r.id&&p.contact===r.contact&&(r.role!=='reported'||p.role!=='reported')).map(p=>p.id)
- return {...r,peers:peers.map(p=>p.id),excluded,priority:corroborated?'High':peers.length?'Review':'Routine',findings:extractFindings(r)}
+  const others=(map,key)=>(map.get(key)||[]).filter(p=>p.id!==r.id)
+  const peers=others(payees,r.payee.toLowerCase()),sameContact=others(contacts,r.contact)
+  const bothReported=p=>r.role==='reported'&&p.role==='reported'
+  const excluded=sameContact.filter(p=>!bothReported(p))
+  const links=peers.map(p=>{
+   const strong=bothReported(p)&&r.contact&&p.contact===r.contact
+   return {otherId:p.id,status:'candidate',basis:strong?['payee','contact']:['payee'],reason:strong?`Same payment recipient (${r.payee}) and same reported contact (${r.contact}).`:`Same payment recipient (${r.payee}) only. Verify independently.`}
+  }).concat(excluded.map(p=>({otherId:p.id,status:'excluded',basis:['contact'],reason:`Both list ${r.contact}, but it is ${ROLE[r.role]} in ${r.id} and ${ROLE[p.role]} in ${p.id}.`})))
+  const findings=extractFindings(r)
+  return {...r,peers:peers.map(p=>p.id),excluded:excluded.map(p=>p.id),priority:links.some(l=>l.basis.length>1)?'High':peers.length?'Review':'Routine',findings,links,watchlist:checkFindings(findings,index,cache)}
  }).sort((a,b)=>['High','Review','Routine'].indexOf(a.priority)-['High','Review','Routine'].indexOf(b.priority))
 }
-root.Kaval={analyze,parseCSV,extractFindings}
+root.Kaval={analyze,parseCSV,extractFindings,indexWatchlist,checkHost,demoWatchlist}
 })(globalThis)

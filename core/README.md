@@ -1,0 +1,41 @@
+# Core rules: what the interface and QA can use
+
+`core/engine.js` runs offline in the browser. It opens no links and uses no model. The v1 fields (`peers`, `excluded`, `priority`) behave exactly as in `demo-v0`. Everything below is additional.
+
+    Kaval.parseCSV(text)                                    // unchanged, throws on bad input
+    Kaval.analyze(rows)                                     // watchlist.status is "unknown"
+    Kaval.analyze(rows, {watchlist: Kaval.demoWatchlist})   // invented .example list
+
+Each result also carries:
+
+    findings: [{kind, value, sourceField:"story", start, end, status, reason}]
+    links:    [{otherId, status:"candidate"|"excluded", basis:["payee","contact"], reason}]
+    watchlist: {status, reason, checks:[{host, status, reason, matches:[
+                {reference, name, list, type, label, differences:[{at, expected, found}], reason}]}]}
+
+**findings**
+- `kind`: `url`, `domain`, `phone`, `whatsapp`, `telegram`, `upi`, `email`, `handle`.
+- `story.slice(start, end)` is the original text. `value` is the tidied form. Two findings can cover the same text, such as a phone that is also a WhatsApp number.
+- `observed`: written plainly. `inferred`: depends on nearby words. `unknown`: ambiguous, the officer decides. `excluded`: the complainant's own detail or a support contact.
+- Never copy a finding into `payee`. The rules do not either.
+
+**watchlist**
+- `status`: `match`, `lookalike`, `unknown`, `no-match`. Never show `no-match` or `unknown` as safe.
+- A `match` with `list: "genuine"` is the real site. Do not colour it as a threat. Only `list: "reported"` means previously reported.
+- `differences[].at` counts characters in `label`. An empty `expected` means an extra character and an empty `found` means a missing one.
+- A bad watchlist entry throws, like a bad CSV.
+
+## Requests
+- **UI:** show the findings, link reasons and watchlist, and pass a watchlist to `analyze`. Print `reason` as text. Do not turn values into links.
+- **QA:** the shared sample has no sites, phones or UPI IDs in its stories, so the demo has no findings to show. `core/tests/narratives.csv` has seven invented complaints that do. Proposal: add some to `qa/cases.csv` and `ui/sample.js` together.
+
+## Tests
+    node qa/test.cjs
+    node core/tests/run.cjs
+
+## Known limits
+- The tests were written alongside the rules, so they do not measure accuracy. That needs QA's separate labelled set, with Tamil labels checked by a speaker.
+- "Call my number 98765 43210", quoted from a scammer, is wrongly excluded as the complainant's own. It stays visible with its reason.
+- Not read: `hxxp://` or `example[.]com`, Tamil digits, numbers in words, handles without `@`, text inside images.
+- Encoded names (`xn--`) are reported as `unknown`, not compared.
+- The UPI suffix list was written from memory. Check it against the NPCI list before relying on it.
