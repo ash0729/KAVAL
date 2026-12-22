@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+python-multipart
+openpyxl
+python-docx
+pillow
+segno
+playwright==1.66.1

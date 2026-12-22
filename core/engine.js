@@ -13,10 +13,12 @@ function parseCSV(s){
  if(closed)throw Error('Unexpected character after quote')
  if(c==='"'){if(f)throw Error('Invalid quote');q=true}else f+=c
  }
+ // An eighth column, date, is optional. Trends need it.
+ if(rows[0]?.length===8&&rows[0][7]==='date')h.push('date')
  if(q||!rows.length||JSON.stringify(rows.shift())!==JSON.stringify(h)||!rows.length||rows.length>500)throw Error('Use the sample CSV header and 1–500 complete records.')
  const seen=new Set()
  return rows.map((r,i)=>{
- if(r.length!==7||!r[0]||!r[1]||!r[3]||seen.has(r[0])||!['victim','support','reported','unknown'].includes(r[6]))throw Error('Check record '+(i+1)+' for missing fields, duplicate ID or invalid role.')
+ if(r.length!==h.length||h.length===8&&r[7]&&!(/^\d{4}-\d\d-\d\d$/.test(r[7])&&!isNaN(Date.parse(r[7])))||!r[0]||!r[1]||!r[3]||seen.has(r[0])||!['victim','support','reported','unknown'].includes(r[6]))throw Error('Check record '+(i+1)+' for missing fields, duplicate ID, invalid role or date.')
  seen.add(r[0]);return Object.fromEntries(h.map((k,j)=>[k,r[j]]))})
 }
 
