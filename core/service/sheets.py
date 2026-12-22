@@ -3,8 +3,12 @@ import csv,datetime,io,re,zipfile
 from xml.etree.ElementTree import ParseError
 FIELDS=['id','district','language','story','payee','contact','role','date']
 REQUIRED=['id','district','story']
-MAX_BYTES,MAX_UNPACKED,MAX_ROWS,MAX_COLS=5*2**20,40*2**20,500,60
-GUESS={'id':r'\bid\b|ack|complaint no|number|sl','district':r'district|city|place|location','language':r'lang','story':r'story|narrat|descri|detail|brief|incident','payee':r'payee|upi|beneficiar|paid to|recipient','contact':r'contact|phone|mobile|suspect no','role':r'role|whose','date':r'date|reported on|day'}
+MAX_BYTES,MAX_UNPACKED,MAX_ROWS,MAX_COLS,MAX_SCAN,TITLES=5*2**20,40*2**20,500,60,20000,10
+# In order of preference. Tamil headings are common in station files.
+GUESS={'id':r'\bid\b|ack|complaint no|complaint number|case no|fir no|புகார் எண்|number|எண்|sl','district':r'district|dist\b|மாவட்டம்|city|place|location|ஊர்','language':r'lang|மொழி','story':r'story|narrat|descri|detail|brief|incident|விவரம்|சம்பவம்','payee':r'payee|upi|beneficiar|paid to|recipient|பெறுநர்','contact':r'contact|phone|mobile|suspect no|தொலைபேசி|கைபேசி|செல்','role':r'role|whose','date':r'date|reported on|தேதி|நாள்|day'}
+class Table(list):
+    '''Heading row first, then the complaints. nums holds the row number each line has in the file.'''
+    def __init__(self,rows,nums,skipped=0): super().__init__(rows);self.nums=nums;self.skipped=skipped
 class SheetError(ValueError): pass
 def _text(v):
     if v is None: return ''
@@ -16,8 +20,9 @@ def _csv(data):
     except UnicodeDecodeError: raise SheetError('This CSV is not saved as UTF-8. In Excel choose “CSV UTF-8”.')
     if '\0' in text: raise SheetError('This does not look like a CSV file.')
     csv.field_size_limit(2**20)
-    try: return {'CSV':[[c.strip() for c in r] for r in csv.reader(io.StringIO(text),strict=True) if any(c.strip() for c in r)]}
+    try: found=[(n,[c.strip() for c in r]) for n,r in enumerate(csv.reader(io.StringIO(text),strict=True),1) if any(c.strip() for c in r)]
     except csv.Error: raise SheetError('This CSV has a broken quote or row. Open it in Excel and save it again.')
+    return {'CSV':found} if found else {}
 def _xlsx(data):
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -31,11 +36,13 @@ def _xlsx(data):
     try:
         for ws in book.worksheets:
             rows=[]
-            for row in ws.iter_rows(max_row=MAX_ROWS+2,max_col=MAX_COLS):
+            for n,row in enumerate(ws.iter_rows(max_col=MAX_COLS),1):
+                if n>MAX_SCAN: raise SheetError(f'“{ws.title}” has more than {MAX_SCAN} rows. Delete the empty rows at the bottom and try again.')
+                if len(rows)>MAX_ROWS+TITLES+1: break
                 for c in row:
                     if c.data_type=='f': raise SheetError(f'Cell {c.coordinate} in “{ws.title}” is a formula. Copy the sheet and paste as values.')
                 cells=[_text(c.value) for c in row]
-                if any(cells): rows.append(cells)
+                if any(cells): rows.append((n,cells))
             if rows: out[ws.title]=rows
     finally: book.close()
     return out
@@ -47,20 +54,25 @@ def read(name,data):
     elif name.lower().endswith('.csv'): sheets=_csv(data)
     else: raise SheetError('Use a .csv or .xlsx file.')
     if not sheets: raise SheetError('No rows were found in this file.')
-    return sheets
+    return {name:_table(rows) for name,rows in sheets.items()}
+def _table(found):
+    '''Office files often have a title above the headings. The headings are the first row that matches the most column names.'''
+    score=[sum(v is not None for v in guess([c if len(c)<=40 else '' for c in r]).values()) for _,r in found[:TITLES]];best=max(score)
+    at=score.index(best) if best>=2 else 0
+    return Table([r for _,r in found[at:]],[n for n,_ in found[at:]],at)
 def guess(header):
     used,out=set(),{}
     for field in ['story','payee','role','language','district','date','id','contact']:
         exact=[i for i,h in enumerate(header) if h.strip().lower()==field and i not in used]
-        near=[i for i,h in enumerate(header) if re.search(GUESS[field],h.strip().lower()) and i not in used]
+        near=[i for word in GUESS[field].split('|') for i,h in enumerate(header) if i not in used and re.search(word,h.strip().lower()) and not (field=='id' and re.search(GUESS['contact'],h.strip().lower()))]
         pick=(exact or near or [None])[0]
         out[field]=pick
         if pick is not None: used.add(pick)
     return out
 def _date(v):
-    v=v.strip()
+    v=re.sub(r'[ T]\d{1,2}:\d{2}.*$','',v.strip())
     if not v: return ''
-    for f in ('%Y-%m-%d','%d-%m-%Y','%d/%m/%Y','%d.%m.%Y','%d %b %Y','%d %B %Y','%Y-%m-%d %H:%M:%S'):
+    for f in ('%Y-%m-%d','%d-%m-%Y','%d/%m/%Y','%d.%m.%Y','%d %b %Y','%d-%b-%Y','%d %B %Y','%d-%m-%y','%d/%m/%y','%d.%m.%y'):
         try: return datetime.datetime.strptime(v,f).strftime('%Y-%m-%d')
         except ValueError: pass
     return None
@@ -73,7 +85,8 @@ def to_rows(table,mapping):
     if not body: raise SheetError('There are no complaints under the heading row.')
     if len(body)>MAX_ROWS: raise SheetError(f'This prototype takes up to {MAX_ROWS} complaints at a time.')
     rows,warnings,seen=[],[],{}
-    for n,cells in enumerate(body,2):
+    if table.skipped: warnings.append(f'The headings were found in row {table.nums[0]}. What is above them was left out.')
+    for n,cells in zip(table.nums[1:],body):
         get=lambda f:(cells[mapping[f]] if mapping.get(f) is not None and mapping[f]<len(cells) else '').strip()
         row={f:get(f) for f in FIELDS}
         for f in REQUIRED:

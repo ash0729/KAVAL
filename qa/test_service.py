@@ -28,6 +28,17 @@ def only_this_computer(a):
     assert a.get('/api/v1/batches',Host='evil.example').status==403
     assert a.post('/api/v1/samples/demo',Origin='https://evil.example').status==403 and a.post('/api/v1/samples/demo',Origin='null').status==403
     assert a.get('/api/v1/batches').json()==[] and a.post('/api/v1/samples/demo',Origin=a.url).status==201
+def office_files_are_understood(a):
+    title=[['Cyber Crime Cell, weekly list of complaints',None,None,None],[],['Sl. No','Mobile Number','Ack No','Dist.','Complaint details','Date of complaint']]
+    body=[[i,9000001100+i%7,f'A{i}','Erode' if i%2 else ' Salem ',f'He asked to pay shop{i}@ybl',('05/12/2026','5-12-26','05-12-2026 14:30','5-Dec-2026')[i%4]] for i in range(500)];rows=title+body[:200]+[[],[]]+body[200:]
+    data=xlsx(('Weekly',rows));p=a.upload('/api/v1/preview','office.xlsx',data).json()['sheets'][0];m=p['mapping']
+    assert p['headerRow']==3 and p['count']==500 and (m['id'],m['contact'],m['district'],m['story'],m['date'])==(2,1,3,4,5),p
+    x=a.upload('/api/v1/batches','office.xlsx',data,mapping=json.dumps(m));b=x.json();assert x.status==201 and len(b['rows'])==500 and b['rows'][-1]['id']=='A499','the last complaints must not vanish'
+    assert {r['date'] for r in b['rows']}=={'2026-12-05'} and b['rows'][0]['sourceRow']==4 and b['rows'][-1]['sourceRow']==505 and b['rows'][0]['contact']=='9000001100' and b['rows'][0]['district']=='Salem'
+    assert any('row 3' in w for w in b['warnings']),b['warnings']
+    x=a.upload('/api/v1/batches','more.xlsx',xlsx(('Weekly',rows+[[501,1,'A501','Erode','one more','']])),mapping=json.dumps(m));assert x.status==422 and '500' in x.json()['message'],x.body
+    x=a.upload('/api/v1/batches','twice.xlsx',xlsx(('W',title+[body[0],[],body[0]])),mapping=json.dumps(m));assert x.status==422 and 'Row 6' in x.json()['message'] and 'row 4' in x.json()['message'],x.body
+    m=a.upload('/api/v1/preview','ta.xlsx',xlsx(('த',[['புகார் எண்','மாவட்டம்','புகார் விவரம்','தொலைபேசி எண்','தேதி'],['P1','மதுரை','போன் வந்தது','9000001166','5.12.2026']]))).json()['sheets'][0]['mapping'];assert (m['id'],m['district'],m['story'],m['contact'],m['date'])==(0,1,2,3,4),m
 def excel_import(a):
     data=xlsx(('Complaints',GOOD));p=a.upload('/api/v1/preview','work.xlsx',data).json();m=p['sheets'][0]['mapping'];assert (m['id'],m['district'],m['story'],m['payee'],m['contact'])==(0,1,2,3,4),m
     r=a.upload('/api/v1/batches','work.xlsx',data,mapping=json.dumps(m));b=r.json();assert r.status==201 and [x['id'] for x in b['rows']]==['CC/1','CC/2'] and b['rows'][1]['story']==GOOD[2][2]
@@ -99,7 +110,7 @@ def bad_requests_are_explained(a):
     h=a.get('/api/v1/health').json();assert {'version','mode','localModelAvailable'}<=set(h)
 def big_set_is_quick(a):
     t=time.time();b=a.post('/api/v1/samples/big').json();s=time.time()-t;assert len(b['rows'])==500 and s<4,s;print(f'      500 complaints opened in {s:.2f} s')
-ALL=[notice_gate,lab_visits,saved_work_survives_a_restart,tampering_is_noticed,evidence_pack,bad_files_are_refused,excel_import,pages_and_headers,only_this_computer,decisions_are_safe,lab_never_leaves_this_computer,bad_requests_are_explained,big_set_is_quick]
+ALL=[notice_gate,lab_visits,saved_work_survives_a_restart,tampering_is_noticed,evidence_pack,bad_files_are_refused,excel_import,office_files_are_understood,pages_and_headers,only_this_computer,decisions_are_safe,lab_never_leaves_this_computer,bad_requests_are_explained,big_set_is_quick]
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);failed=0;todo=ALL[part-1::parts]
     for t in todo:

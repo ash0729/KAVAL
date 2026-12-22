@@ -47,12 +47,19 @@ def tour_in_the_app(pg,app):
     pg.click('#startTour')
     for i in range(8): pg.wait_for_selector(f'#tour:has-text("{i+1} of 8")'); pg.wait_for_selector('.spot',timeout=20000); pg.click('#tourNext')
     assert pg.is_hidden('#tour')
+def full_guide_opens(pg,app):
+    view(pg,'guide')
+    with pg.context.expect_page() as new: pg.click('.fullguide')
+    g=new.value;bad=[];g.on('console',lambda m:bad.append(m.text) if m.type=='error' else None);g.reload();g.wait_for_load_state()
+    broken=g.evaluate("()=>[...document.images].filter(i=>!i.naturalWidth).map(i=>i.src)")
+    assert 'simple guide' in g.title() and g.locator('img').count()==8 and not broken and not bad,(g.title(),broken,bad)
+    assert g.evaluate("()=>[...document.querySelectorAll('a[href^=\"#\"]')].every(a=>document.querySelector(a.getAttribute('href')))") and g.evaluate("()=>document.documentElement.scrollWidth<=innerWidth"); g.close()
 def local_ai(pg,app):
     from PIL import Image,ImageDraw,ImageFont
     im=Image.new('RGB',(620,300),'#e7f7dd');d=ImageDraw.Draw(im);f=ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf',27);d.multiline_text((26,40),'Your profit is ready.\nTo withdraw, pay the release fee\nto neithal.pay1@ybl\nCall 90000 01101 now.',fill='#111',font=f,spacing=14);b=io.BytesIO();im.save(b,'PNG')
     view(pg,'check'); pg.set_input_files('#tryFile',{'name':'chat.png','mimeType':'image/png','buffer':b.getvalue()}); pg.wait_for_selector('#tryNote:has-text("Check the words")',timeout=115000); t=pg.input_value('#tryBox'); print('      AI read:',t.replace('\n',' / ')); assert 'neithal.pay1@ybl' in t and '90000 01101' in t and 'Pay more to get money out' in text(pg,'#tryAnswer')
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('#readPage',timeout=20000); pg.click('#readPage'); pg.wait_for_selector('#aiForm table',timeout=60000); print('      AI form:',' | '.join(text(pg,'#aiForm').split('\n')[1:]))
-ALL=[whole_story,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app]
+ALL=[whole_story,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,full_guide_opens]
 if '--ai' in sys.argv: ALL=[local_ai]
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);failed=0;todo=ALL[part-1::parts]

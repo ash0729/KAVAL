@@ -71,7 +71,7 @@ def create(data):
     @app.post('/api/v1/preview')
     async def preview(file:UploadFile=File()):
         name,_,book=await opened(file)
-        return {'name':name,'sheets':[{'name':n,'header':t[0],'rows':t[1:4],'count':len(t)-1,'mapping':sheets.guess(t[0])} for n,t in book.items()],'fields':sheets.FIELDS,'required':sheets.REQUIRED}
+        return {'name':name,'sheets':[{'name':n,'headerRow':t.nums[0],'header':t[0],'rows':t[1:4],'count':len(t)-1,'mapping':sheets.guess(t[0])} for n,t in book.items()],'fields':sheets.FIELDS,'required':sheets.REQUIRED}
     @app.post('/api/v1/batches')
     async def import_batch(file:UploadFile=File(),mapping:str=Form(''),sheet:str=Form('')):
         name,data,book=await opened(file);sheet=sheet or next(iter(book))

@@ -104,7 +104,7 @@ function chooseColumns(file,p,at=0){
  const s=p.sheets[at],exact=s.header.every((h,i)=>h===p.fields[i])&&s.header.length>=7
  if(exact&&p.sheets.length===1)return Api.importFile(file,s.name,s.mapping).then(b=>show(b,b.repeat?'This file is already open here. Your earlier decisions are kept.':'Import complete.'))
  const d=$('mapping')
- d.innerHTML=`<form method="dialog"><h2 id="mapTitle">Match your columns</h2><p>KAVAL guessed these from ${e(p.name)}. Change any that are wrong.</p>
+ d.innerHTML=`<form method="dialog"><h2 id="mapTitle">Match your columns</h2><p>KAVAL guessed these from ${e(p.name)}. Change any that are wrong.${s.headerRow>1?` The headings were found in row ${s.headerRow}.`:''}</p>
  ${p.sheets.length>1?`<label>Sheet <select id="mapSheet">${p.sheets.map((x,i)=>`<option value="${i}" ${i===at?'selected':''}>${e(x.name)} (${x.count} rows)</option>`).join('')}</select></label>`:''}
  <div class="maps">${p.fields.map(f=>`<label>${FIELD[f]}${p.required.includes(f)?' *':''}<select name="${f}"><option value="">Not in this file</option>${s.header.map((h,i)=>`<option value="${i}" ${s.mapping[f]===i?'selected':''}>${e(h||'Column '+(i+1))}</option>`).join('')}</select></label>`).join('')}</div>
  <div class="scroll"><table><tr>${s.header.map(h=>`<th>${e(h)}</th>`).join('')}</tr>${s.rows.map(r=>`<tr>${s.header.map((_,i)=>`<td>${e(String(r[i]??'').slice(0,70))}</td>`).join('')}</tr>`).join('')}</table></div>
