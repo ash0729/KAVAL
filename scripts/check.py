@@ -1,7 +1,7 @@
 """Rebuilds the single page and runs every check, a few at a time. Add --ai to include the local AI.
 Name a file to run only its groups, for example: check.py ui/tests/browser.py"""
 import os,subprocess as sp,sys,threading,time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor,as_completed
 from pathlib import Path
 root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root));sys.stdout.reconfigure(encoding='utf8',errors='replace')
 from core.service.rules import _node
@@ -24,8 +24,8 @@ def room():
         m=M();m.size=ctypes.sizeof(M);ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m));return min(m.free,m.pagefree)/2**30
     except (AttributeError,OSError): return 2.5
 def need(cmd):
-    """About double the most each kind of group was measured to use (0.27 GB for server tests, 0.37 GB for screen tests)."""
-    return .15 if cmd[0]==node else .8 if 'browser' in cmd[1] or 'story' in cmd[1] else .55
+    """Half as much again as the most each kind of group was measured to use: 0.27 GB for server tests, 0.42 GB for screen tests."""
+    return .15 if cmd[0]==node else .65 if 'browser' in cmd[1] or 'story' in cmd[1] else .42
 left,at_once,turn=[room()*.85],[0],threading.Condition();most=min(5,max(2,(os.cpu_count() or 4)-3))
 def wait_then_run(cmd):
     with turn: turn.wait_for(lambda:not at_once[0] or at_once[0]<most and left[0]>=need(cmd));at_once[0]+=1;left[0]-=need(cmd)
@@ -35,7 +35,7 @@ def wait_then_run(cmd):
 print(f'{room():.1f} GB of memory is free, so up to {most} groups run together',flush=True)
 bad=0;t=time.time()
 with ThreadPoolExecutor(most) as x:
-    for cmd,r,s in x.map(wait_then_run,jobs):
-        name=' '.join(cmd[1:]);bad+=r.returncode!=0;print(('ok   ' if not r.returncode else 'FAIL ')+f'{name:52}{s:5.0f} s',flush=True)
+    for done in as_completed([x.submit(wait_then_run,j) for j in jobs]):
+        cmd,r,s=done.result();name=' '.join(cmd[1:]);bad+=r.returncode!=0;print(('ok   ' if not r.returncode else 'FAIL ')+f'{name:52}{s:5.0f} s',flush=True)
         if r.returncode: print((r.stdout+r.stderr)[-1800:])
 print(f'{len(jobs)-bad} of {len(jobs)} groups passed in {time.time()-t:.0f} s');sys.exit(bool(bad))

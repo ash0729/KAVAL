@@ -32,7 +32,7 @@ At the first start, choose **practice people** or make your own accounts. Practi
 The Python app runs the same JavaScript rules through the Node program that Playwright already installs. This differs from the plan, which was to rewrite the rules in Python. One copy cannot drift from the other.
 
 ## Checks
-`.venv\Scripts\python.exe scripts\check.py` runs everything. Add `--ai` to include the local AI. It runs as many groups at once as the computer has memory for, so it takes between two and seven minutes.
+`.venv\Scripts\python.exe scripts\check.py` runs everything. Add `--ai` to include the local AI. It runs as many groups at once as the computer has memory for, so it takes between three and seven minutes.
 
 `qa\story.py` clicks through the whole demo as two people. The app runs behind a wall that blocks every connection leaving the computer, and the test first proves that the wall works.
 
