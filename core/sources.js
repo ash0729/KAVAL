@@ -40,7 +40,7 @@ function readSource(id,rows,nums){
  const records=[],warnings=[],seen=new Set();let left=0
  body.forEach((cells,i)=>{
   const n=nums?.[at+1+i]??at+2+i,get=k=>map[k]===undefined?'':String(cells[map[k]]??'').trim().slice(0,200),skip=why=>{left++;warnings.push(`Row ${n} was left out: ${why}`)}
-  const value=TIDY[S.kind](get('value'));if(!value)return skip(`“${get('value').slice(0,40)}” is not a ${KINDS[S.kind].toLowerCase()}.`)
+  const value=TIDY[S.kind](get('value'));if(!value)return skip(`“${get('value').slice(0,40)}” is not a ${{payment:'payment ID',phone:'phone number',site:'site'}[S.kind]}.`)
   if(!get('ref'))return skip('it has no '+S.columns.ref[0].toLowerCase()+'.')
   const on=dateOf(get('on'));if(!on)return skip(`the date “${get('on').slice(0,20)}” was not understood.`)
   const word=get('state').toLowerCase(),state=S.states[word]||'unknown',r={source:id,label:S.label,kind:S.kind,value,word:S.states[word]?word:'unknown',state,on,ref:get('ref'),row:n}

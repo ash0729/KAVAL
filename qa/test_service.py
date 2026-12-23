@@ -17,7 +17,7 @@ GOOD=[['Complaint No','District','Details of complaint','Beneficiary UPI','Suspe
 def demo(a): return a.post('/api/v1/samples/demo').json()
 def case(b): return next(r for r in b['rows'] if any(f['kind']=='domain' and f['value']=='neithal-lnvest.example' for f in r['findings']))
 def flag(a,b,id,v=0,state='Flagged',**k): return a.post('/api/v1/decisions',{'batchId':b['batchId'],'id':id,'state':state,'reason':k.get('reason',''),'expectedVersion':v})
-def draft(b,r,**k): return {**dict(batchId=b['batchId'],id=r['id'],url=URL,ground='Cheating by a fake investment scheme',rank='Deputy Inspector General',reviewer='A',approver='B',reference='EX/2026/1'),**k}
+def draft(a,b,r,**k): return {**dict(batchId=b['batchId'],id=r['id'],url=URL,ground='Cheating by a fake investment scheme',approver=a.id('dig'),reference='EX/2026/1'),**k}
 
 def pages_and_headers(a):
     r=a.get('/ui/index.html');t=r.body.decode();assert r.status==200 and "connect-src 'self'" in t and "default-src 'none'" in t
@@ -85,12 +85,13 @@ def saved_work_survives_a_restart(a):
     assert a.get('/api/v1/batches/'+b['batchId']).json()['decisions'][id]['state']=='Flagged' and a.get('/api/v1/history').json()['check']['ok']
     assert a.post('/api/v1/verify',{'ref':code['ref'],'code':code['code']}).json()['genuine']
 def tampering_is_noticed(a):
-    b=demo(a);r=case(b);n=notice(a,b);a.stop();db=sqlite3.connect(a.data/'kaval.db')
-    db.execute("UPDATE events SET data=replace(data,'Flagged','Dismissed') WHERE kind='decision'");d=json.loads(db.execute('SELECT data FROM notices').fetchone()[0]);d['url']='https://innocent.example/';db.execute('UPDATE notices SET data=?',(json.dumps(d),));db.commit();db.close();a.start()
-    c=a.get('/api/v1/history').json()['check'];assert not c['ok'] and c['brokenAt']==2,c
+    b=demo(a);n=notice(a,b);a.stop();db=sqlite3.connect(a.data/'kaval.db')
+    db.execute("UPDATE events SET data=replace(data,'Flagged','Dismissed') WHERE kind='decision'");step=db.execute("SELECT n FROM events WHERE kind='decision'").fetchone()[0];d=json.loads(db.execute('SELECT data FROM papers').fetchone()[0]);d['url']='https://innocent.example/';db.execute('UPDATE papers SET data=?',(json.dumps(d),));db.commit();db.close();a.start()
+    c=a.get('/api/v1/history').json()['check'];assert not c['ok'] and c['brokenAt']==step,c
     assert not a.post('/api/v1/verify',{'ref':n['ref'],'code':n['code']}).json()['genuine'],'a changed notice still verified'
 def notice(a,b):
-    r=case(b);v=a.get('/api/v1/batches/'+b['batchId']).json()['decisions'].get(r['id'],{}).get('version',0);flag(a,b,r['id'],v);a.post('/api/v1/lab/visits',{'url':URL});x=a.post('/api/v1/drafts',draft(b,r));assert x.status==201,x.body;return x.json()
+    r=case(b);v=a.get('/api/v1/batches/'+b['batchId']).json()['decisions'].get(r['id'],{}).get('version',0);flag(a,b,r['id'],v);a.post('/api/v1/lab/visits',{'url':URL});x=a.post('/api/v1/drafts',draft(a,b,r));assert x.status==201 and x.json()['state']=='waiting' and 'code' not in x.json(),x.body
+    a.use('dig');y=a.post(f'/api/v1/papers/{x.json()["ref"]}/decide',{'answer':'approve','expectedVersion':1});a.use('officer');assert y.status==200,y.body;return y.json()
 def lab_visits(a):
     c=a.post('/api/v1/lab/visits',{'url':URL}).json();assert c['result']['status']=='hiding' and c['result']['flags'][0]['how']=='text too small to see'
     for v in c['views'].values():
@@ -103,24 +104,24 @@ def lab_never_leaves_this_computer(a):
         r=a.post('/api/v1/lab/visits',{'url':u});assert r.status==422,(u,r.status)
     assert a.get('/api/v1/lab/captures').json()==[] and a.get('/api/v1/lab/shots/../kaval.png').status==404
 def notice_gate(a):
-    b=demo(a);r=case(b);x=a.post('/api/v1/drafts',draft(b,r));assert x.status==422 and set(x.json()['fields'])=={'decision','fresh','live'}
+    b=demo(a);r=case(b);x=a.post('/api/v1/drafts',draft(a,b,r));assert x.status==422 and set(x.json()['fields'])=={'decision','fresh','live'}
     n=notice(a,b)
-    for k,v,want in (('rank','Inspector','rank'),('url','https://neithal-lnvest.example','url'),('url','https://neithal-invest.example/','innocent'),('approver','a','people'),('reference','','reference'),('ground','x','ground')):
-        x=a.post('/api/v1/drafts',draft(b,r,**{k:v}));assert x.status==422 and want in x.json()['fields'],(k,x.body)
+    for k,v,want in (('approver',a.id('sp'),'rank'),('approver',a.id('officer'),'people'),('approver','','people'),('url','https://neithal-lnvest.example','url'),('url','https://neithal-invest.example/','innocent'),('reference','','reference'),('ground','x','ground')):
+        x=a.post('/api/v1/drafts',draft(a,b,r,**{k:v}));assert x.status==422 and want in x.json()['fields'],(k,x.body)
     assert re.fullmatch(r'KVL-\d{8}-[0-9A-F]{6}',n['ref']) and re.fullmatch(r'[A-Z2-7]{4}(-[A-Z2-7]{4}){2}',n['code']) and '<svg' in n['qr']
     v=a.post('/api/v1/verify',{'ref':n['ref'].lower(),'code':n['code'].replace('-',' ').lower()}).json();assert v['genuine'] and v['url']==URL
     for ref,code in ((n['ref'],'AAAA-BBBB-CCCC'),('KVL-20200101-ABCDEF',n['code']),('',''),(n['ref'],'ஆஆஆ')): assert a.post('/api/v1/verify',{'ref':ref,'code':code}).json()=={'genuine':False}
-    d=Document(io.BytesIO(a.get(f'/api/v1/drafts/{n["ref"]}.docx').body));t='\n'.join([p.text for p in d.paragraphs]+[c.text for T in d.tables for w in T.rows for c in w.cells]);head=d.sections[0].header.paragraphs[0].text
+    d=Document(io.BytesIO(a.get(f'/api/v1/papers/{n["ref"]}.docx').body));t='\n'.join([p.text for p in d.paragraphs]+[c.text for T in d.tables for w in T.rows for c in w.cells]);head=d.sections[0].header.paragraphs[0].text
     assert round(d.sections[0].page_width.cm)==21 and round(d.sections[0].page_height.cm,1)==29.7,'not A4 paper'
     assert 'NOT ISSUED' in head and URL in t and n['code'] in t and 'must be approved by the police legal team' in t and 'sign the certificate themselves' in t and 'India time' in t and len(d.inline_shapes)+sum(len(c._element.xpath('.//pic:pic')) for T in d.tables for w in T.rows for c in w.cells)>=3
-    flag(a,b,r['id'],1,'Dismissed');assert 'decision' in a.post('/api/v1/drafts',draft(b,r)).json()['fields']
+    flag(a,b,r['id'],1,'Dismissed');assert 'decision' in a.post('/api/v1/drafts',draft(a,b,r)).json()['fields']
 def evidence_pack(a):
     b=demo(a);r=case(b);notice(a,b);z=zipfile.ZipFile(io.BytesIO(a.get(f'/api/v1/cases/{r["id"]}/pack.zip?batchId={b["batchId"]}').body));lines=z.read('fingerprints.txt').decode().split('\r\n')[:-1];assert len(lines)==len(z.namelist())-1>=7
     for l in lines: h,n=l.split('  ');assert hashlib.sha256(z.read(n)).hexdigest()==h,n
     assert json.loads(z.read('complaint.json'))['id']==r['id']
 def bad_requests_are_explained(a):
     for path,body in (('/api/v1/decisions',{}),('/api/v1/drafts',{}),('/api/v1/lab/visits',{'url':5}),('/api/v1/verify',[])): r=a.post(path,body);assert r.status==422 and {'code','message','fields'}<=set(r.json()),(path,r.body)
-    for path in ('/api/v1/batches/none','/api/v1/cases/x/evidence?batchId=none','/api/v1/drafts/none.docx','/api/v1/none'): assert a.get(path).status==404,path
+    for path in ('/api/v1/batches/none','/api/v1/cases/x/evidence?batchId=none','/api/v1/papers/none.docx','/api/v1/papers/none.zip','/api/v1/papers/none/details','/api/v1/none'): assert a.get(path).status==404,path
     r=a.request('POST','/api/v1/decisions',b'{',{'Content-Type':'application/json'});assert r.status==422
     r=a.upload('/api/v1/read-picture','a.png',b'not a picture');assert r.status==422
     h=a.get('/api/v1/health').json();assert {'version','mode','localModelAvailable'}<=set(h)

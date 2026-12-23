@@ -1,15 +1,26 @@
 """Starts the real app on a spare port with an empty data folder, and talks to it the way a browser does."""
-import json,os,socket,subprocess,sys,tempfile,time,urllib.error,urllib.request,uuid
+import json,os,shutil,socket,subprocess,sys,tempfile,time,urllib.error,urllib.request,uuid
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+PRACTICE=json.loads((ROOT/'core/practice-people.json').read_text(encoding='utf8'))['password']
 class Reply:
     def __init__(self,status,body,headers): self.status,self.body,self.headers=status,body,headers
     def json(self): return json.loads(self.body)
 class App:
-    def __init__(self,data=None):
+    def __init__(self,data=None,people=True):
         self.data=Path(data or tempfile.mkdtemp(prefix='kaval-test-'))
         with socket.socket() as s: s.bind(('127.0.0.1',0));self.port=s.getsockname()[1]
-        self.url=f'http://127.0.0.1:{self.port}';self.start()
+        self.url=f'http://127.0.0.1:{self.port}';self.cookies={};self.now='';self.start()
+        if people: self.request('POST','/api/v1/setup',b'{"mode":"practice"}',{'Content-Type':'application/json'});self.use('officer')
+    def use(self,name,password=PRACTICE):
+        """Signs in once and then acts as that person. use('') acts as a stranger."""
+        self.now=name
+        if name and name not in self.cookies:
+            r=self.request('POST','/api/v1/session',json.dumps({'username':name,'password':password}).encode(),{'Content-Type':'application/json','Cookie':''});assert r.status==200,r.body
+            self.cookies[name]=r.headers['Set-Cookie'].split(';')[0]
+        return self
+    def id(self,name):
+        before=self.now;self.use(name);i=self.get('/api/v1/session').json()['user']['id'];self.use(before);return i
     def start(self):
         self.log=open(self.data/'server.log','ab')
         self.p=subprocess.Popen([sys.executable,'-m','core.service','--no-browser'],cwd=ROOT,env={**os.environ,'KAVAL_PORT':str(self.port),'KAVAL_DATA':str(self.data),'PYTHONIOENCODING':'utf8'},stdout=self.log,stderr=self.log)
@@ -33,7 +44,7 @@ class App:
     def __enter__(self): return self
     def __exit__(self,*_): self.stop()
     def request(self,method,path,body=None,headers=None):
-        r=urllib.request.Request(self.url+path,body,headers or {},method=method)
+        r=urllib.request.Request(self.url+path,body,{'Cookie':self.cookies.get(self.now,''),**(headers or {})},method=method)
         try:
             with urllib.request.urlopen(r,timeout=90) as f: return Reply(f.status,f.read(),f.headers)
         except urllib.error.HTTPError as x: return Reply(x.code,x.read(),x.headers)

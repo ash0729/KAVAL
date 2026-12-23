@@ -30,7 +30,7 @@ class People:
         with self.store.lock: return [self.public(dict(r)) for r in self.store.db.execute('SELECT * FROM people ORDER BY role,name')]
     def get(self,id):
         p=self._row('SELECT * FROM people WHERE id=?',id);return p and self.public(p)
-    def add(self,name,username,role,rank,password,by,practice=False,must=True):
+    def add(self,name,username,role,rank,password,by,practice=False,must=True,ready=None):
         name,username=' '.join(name.split()),username.strip().lower()
         if not 2<=len(name)<=80: raise PeopleError('Type the name.',['name'])
         if not re.fullmatch(r'[a-z0-9][a-z0-9._-]{1,30}',username): raise PeopleError('Use 2 to 31 small letters or numbers for the sign-in name.',['username'])
@@ -38,14 +38,15 @@ class People:
         if rank and rank not in RANKS: raise PeopleError('Choose a rank from the list.',['rank'])
         if role=='supervisor' and not rank: raise PeopleError('A supervisor needs a rank, because some approvals depend on it.',['rank'])
         if self._row('SELECT 1 FROM people WHERE username=? COLLATE NOCASE',username): raise PeopleError('That sign-in name is taken.',['username'])
-        check_new_password(password,username);salt=secrets.token_hex(16);h=hashed(password,salt);id='P-'+secrets.token_hex(4)
+        check_new_password(password,username);salt,h=ready or self._lock(password);id='P-'+secrets.token_hex(4)
         with self.store.change() as db:
             at=self.store._event('person added',{'person':id,'name':name,'role':role,'rank':rank},by or {'id':id,'name':name})
             db.execute('INSERT INTO people VALUES(?,?,?,?,?,?,?,1,?,?,?)',(id,username,name,role,rank,salt,h,int(practice),int(must),at))
         return self.get(id)
+    def _lock(self,password): salt=secrets.token_hex(16);return salt,hashed(password,salt)
     def set_up_practice(self):
-        first=None
-        for p in PRACTICE['people']: x=self.add(p['name'],p['username'],p['role'],p['rank'],PRACTICE['password'],first,practice=True,must=False);first=first or x
+        first=None;ready=self._lock(PRACTICE['password'])  # one public password, so working it out once is enough
+        for p in PRACTICE['people']: x=self.add(p['name'],p['username'],p['role'],p['rank'],PRACTICE['password'],first,practice=True,must=False,ready=ready);first=first or x
     def sign_in(self,username,password):
         """The same answer for a wrong name and a wrong password, and a wait after five wrong tries."""
         name=username.strip().lower()[:60];t=time.time()
