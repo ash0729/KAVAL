@@ -75,6 +75,19 @@ def whole_story(pg,app):
     assert d.value.suggested_filename.endswith('-DRAFT.docx') and zipfile.is_zipfile(d.value.path())
     pg.fill('#vCode',code); pg.click('#verifyForm button'); pg.wait_for_selector('#vOut:has-text("Real draft")'); pg.fill('#vCode','AAAA-AAAA-AAAA'); pg.click('#verifyForm button'); pg.wait_for_selector('#vOut:has-text("Not real")')
     view(pg,'proof'); pg.click('#checkChain'); pg.wait_for_selector('#chain:has-text("Unbroken")'); assert 'Approved notice' in text(pg,'#chain') and 'DIG B (practice)' in text(pg,'#chain')
+def a_real_site_by_a_person(pg,app):
+    """On the pretend internet of fakeweb.py, so nobody outside is visited."""
+    web=lambda:app.get('/ui/pretend-web').json()
+    pg.fill('.askboard input','two-faces.in:8080'); pg.keyboard.press('Enter'); pg.wait_for_selector('#labYes'); t=text(pg,'#labYes'); assert "this computer's internet address" in t and 'never types' in t and web()==[],t
+    pg.click('#labOnly'); pg.wait_for_selector('#verdict'); assert web()==[] and pg.locator('.eyes img').count()==0 and 'not opened' in text(pg,'#labResult').lower().replace('was not opened','not opened'),text(pg,'#labResult')
+    pg.fill('#labUrl','http://two-faces.in:8080/'); pg.keyboard.press('Enter'); pg.click('#labGo'); pg.wait_for_selector('.live'); pg.wait_for_selector('#verdict',timeout=45000); t=text(pg,'#labResult'); assert 'Do not trust this site' in t and 'OTP' in t and 'hiding something' in t and len(web())>=2,t[:600]
+    assert pg.evaluate("()=>[...document.querySelectorAll('.eyes img')].map(i=>i.naturalWidth>300)")==[True,True]
+    pg.fill('#labUrl','http://inside-office.in:8080/'); pg.keyboard.press('Enter'); pg.click('#labGo'); pg.wait_for_selector('#msg:has-text("private network")',timeout=20000); assert pg.locator('#verdict').count()==0,'an old answer stayed on the screen'
+    switch(pg,'dig'); view(pg,'rules'); pg.wait_for_selector('.signrow'); pg.locator('.signrow').first.locator('label').first.click(); pg.click('#ruleSave'); pg.wait_for_selector('#noteText:has-text("Saved. New checks")'); pg.reload(); pg.wait_for_selector('#view-rules .signrow,#view-home .hero'); view(pg,'rules'); pg.wait_for_selector('.signrow'); assert pg.locator('.signrow').first.locator('input').first.is_checked()
+    pg.click('#openSets'); pg.click('[data-load=demo]') if pg.locator('[data-load=demo]').count() else pg.click('#sets button:has-text("Practice complaints")'); view(pg,'complaints'); pg.wait_for_selector('.row')
+    for kind in ('xlsx','csv'):
+        with pg.expect_download() as d: pg.click(f'#results [href*="{kind}"],#results [data-results={kind}]')
+        assert d.value.suggested_filename.startswith('KAVAL-results-') and d.value.suggested_filename.endswith(kind)
 def stopping_the_app_is_explained(pg,app):
     view(pg,'complaints'); app.stop(); pg.click('#review'); pg.wait_for_selector('#msg:has-text("KAVAL has stopped")'); assert 'Not reviewed' in text(pg,'#detail'),'showed a decision that was not saved'
     view(pg,'lab'); pg.fill('#labUrl','https://neithal-lnvest.example/'); pg.keyboard.press('Enter'); pg.wait_for_selector('#msg:has-text("KAVAL has stopped")'); assert pg.locator('#verdict').count()==0,'showed a recording instead of an error'; app.start()
@@ -97,14 +110,15 @@ def local_ai(pg,app):
     im=Image.new('RGB',(620,300),'#e7f7dd');d=ImageDraw.Draw(im);f=ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf',27);d.multiline_text((26,40),'Your profit is ready.\nTo withdraw, pay the release fee\nto neithal.pay1@ybl\nCall 90000 01101 now.',fill='#111',font=f,spacing=14);b=io.BytesIO();im.save(b,'PNG')
     view(pg,'check'); pg.set_input_files('#tryFile',{'name':'chat.png','mimeType':'image/png','buffer':b.getvalue()}); pg.wait_for_selector('#tryNote:has-text("Check the words")',timeout=115000); t=pg.input_value('#tryBox'); print('      AI read:',t.replace('\n',' / ')); assert 'neithal.pay1@ybl' in t and '90000 01101' in t and 'Pay more to get money out' in text(pg,'#tryAnswer')
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('#readPage',timeout=20000); pg.click('#readPage'); pg.wait_for_selector('#aiForm table',timeout=60000); print('      AI form:',' | '.join(text(pg,'#aiForm').split('\n')[1:]))
-ALL=[whole_story,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
+RUN={a_real_site_by_a_person:('qa/fakeweb.py',)}
+ALL=[whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
 if '--ai' in sys.argv: ALL=[local_ai]
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);names=[x for x in sys.argv[1:] if x.isidentifier()];failed=0;todo=[t for t in ALL if t.__name__ in names] if names else ALL[part-1::parts]
     with sync_playwright() as p:
         br=p.chromium.launch()
         for t in todo:
-            with App() as app:
+            with App(run=RUN.get(t,('-m','core.service'))) as app:
                 cx=br.new_context(viewport={'width':1366,'height':768},accept_downloads=True);pg=cx.new_page();pg.set_default_timeout(9000);bad=[]
                 pg.on('pageerror',lambda x:bad.append(str(x)));pg.on('request',lambda r:bad.append('outside request '+r.url) if not r.url.startswith(('http://127.0.0.1:','blob:','data:')) else None)
                 try: pg.goto(app.url);pg.click('[data-as=officer]');pg.wait_for_selector('#view-home .hero');t(pg,app);assert not bad,bad;print('PASS ',t.__name__.replace('_',' '))

@@ -282,6 +282,24 @@ def single_page_says_what_needs_the_app(page):
     page.select_option('#p-purpose',index=2); page.fill('#p-unit','Unit 7'); page.click('.pickone:has([value=full])'); page.wait_for_selector('#packChecks [data-check=details][data-status=block]'); page.fill('#p-why','The court asked for them'); page.wait_for_selector('#packChecks [data-check=details][data-status=pass]'); left=page.eval_on_selector_all('#packChecks li:not([data-status=pass])','x=>x.map(i=>i.dataset.check)'); assert left==['people'] and page.locator('#sendPack').count()==0,left
     view(page,'sources'); page.wait_for_selector('.conn'); t=text(page,'#view-sources'); assert page.locator('.conn').count()==12 and 'Left out on purpose' in t and 'Live link to national portals' in t and page.locator('[data-give],[data-switch]').count()==0; page.click('[data-facts=bank]'); page.wait_for_selector('#facts td:has-text("BR-2201")')
     view(page,'history'); assert 'This page saves nothing' in text(page,'#view-history') and page.is_hidden('#me') and page.is_hidden('#door')
+def an_officer_corrects_clues(page):
+    groups="()=>state.campaigns.map(c=>c.complaints.length).sort((a,b)=>a-b)"
+    use(page,'demo'); view(page,'complaints'); page.select_option('#filter','spoken'); assert page.locator('.row').count()==1 and 'kadan.clear@axl' in text(page,'.found') and 'An officer must confirm it' in text(page,'.found')
+    before=page.evaluate(groups); page.click('[data-mark=confirmed]'); page.wait_for_selector('#noteText:has-text("Confirmed")'); assert before==[5,6,7,9,17] and page.evaluate(groups)==[5,7,7,9,17] and page.locator('#detail [data-group]').count()>=1
+    page.click('.found [data-mark=cleared]'); page.wait_for_function("()=>state.campaigns.some(c=>c.complaints.length===6)")
+    page.select_option('#filter',index=0); page.fill('#search','TN-057'); page.locator('.row').first.click(); page.click('[data-mark=edited]'); page.fill('form.mark [name=value]','<img src=x onerror=alert(1)>'); page.click('form.mark .primary'); page.wait_for_function("()=>document.querySelector('#msg').textContent"); assert page.locator('#detail img').count()==0 and page.evaluate(groups)==before
+    page.fill('form.mark [name=value]','mullai.store@paytm'); page.click('form.mark .primary'); page.wait_for_selector('#noteText:has-text("Corrected")'); assert page.evaluate(groups)==[6,6,7,9,17]; page.click('.found [data-mark=cleared]'); page.wait_for_function("()=>state.campaigns.some(c=>c.complaints.length===5)")
+    page.click('[data-mark=rejected]'); page.fill('form.mark [name=reason]','Not a payment ID'); page.click('form.mark .primary'); page.wait_for_selector('#noteText:has-text("Rejected. The groups")'); assert 'Not a payment ID' in text(page,'.found')
+    page.click('[data-add]'); page.select_option('#addClue [name=kind]','phone'); page.fill('#addClue [name=value]','90000 01101'); page.click('#addClue .primary'); page.wait_for_function("()=>document.querySelector('#msg').textContent||document.querySelector('#noteText').textContent.startsWith('Added')")
+    page.fill('#search','TN-041'); page.locator('.row').first.click(); page.locator('.found li:has-text("UPI ID") [data-mark=rejected]').click(); page.fill('form.mark [name=reason]','Checked with the bank'); page.click('form.mark .primary'); page.wait_for_selector('#noteText:has-text("The complaint record also names it")')
+def rules_show_what_they_change(page):
+    use(page,'demo'); view(page,'lab'); page.wait_for_selector('#labSites button'); page.click('[data-site="quickprofit-desk.example"]'); page.wait_for_selector('#verdict'); view(page,'rules'); page.wait_for_selector('.signrow'); assert page.locator('.signrow').count()==page.evaluate('()=>Kaval.SIGN_LIST.length')
+    page.evaluate("()=>{const i=document.querySelector('.dial [name=careful]');i.value=12;i.dispatchEvent(new Event('input',{bubbles:true}))}"); t=text(page,'#ruleSide'); assert page.input_value('.dial [name=stop]')=='12' and '2 changes not saved' in t and page.locator('#ruleSave').count()==0,t
+    page.evaluate("()=>drawRules()"); page.wait_for_function("()=>document.querySelector('.dial [name=careful]').value!=='12'"); page.locator('.signrow').first.locator('label').first.click(); assert '1 change not saved' in text(page,'#ruleSide') and '1 point' in text(page,'.rules')
+def the_stopwatch_counts_mistakes(page):
+    use(page,'demo'); view(page,'proof'); page.wait_for_selector('[data-race=hand]'); assert 'Not measured yet' in text(page,'#race')
+    page.click('[data-race=hand]'); page.fill('#raceForm [name=phone]','90000 71101'); page.click('#raceForm .primary'); page.wait_for_selector('.racesum'); assert '1 try, 2 mistakes' in text(page,'#race') and 'Not right yet: payment id and website' in text(page,'#noteText').replace('payment ID','payment id')
+    page.click('[data-race=kaval]'); assert page.input_value('#raceForm [name=phone]') and page.locator('#race mark').count()==3; page.click('#raceForm .primary'); page.wait_for_selector('#race:has-text("with KAVAL, 1 try, 0 mistakes")')
 def tour_visits_every_stop(page):
     page.click('#startTour'); seen=[]
     for i in range(10):
@@ -318,7 +336,7 @@ def phone_and_projector_look_right(page):
     for n in names:
         page.evaluate("scrollTo(0,document.body.scrollHeight)"); page.evaluate("n=>(document.querySelector(`#rail a[href='#${n}']`)||document.querySelector(`#rail [data-set='${n}'] .head`)).click()",n); page.wait_for_timeout(80)
         if page.evaluate('scrollY')>5: wrong.append(n+' opens halfway down on a phone')
-        wrong+=[f'{n} on a phone: {t}' for t in page.evaluate(SQUASHED,'#view-'+n)]
+        wrong+=[f'{n} on a phone: {t}' for t in page.evaluate(SQUASHED,'#view-'+n)+page.evaluate(PHONE_TOP,n)]
     for w in (1920,2560):
         page.set_viewport_size({'width':w,'height':1080})
         for n in names:
@@ -327,6 +345,9 @@ def phone_and_projector_look_right(page):
             l,r=page.evaluate("n=>{const v=document.querySelector('#views').getBoundingClientRect(),kids=[...document.querySelectorAll('#view-'+n+'>*, #view-'+n+' .page>*')].map(x=>x.getBoundingClientRect()).filter(x=>x.width);return [Math.min(...kids.map(x=>x.left))-v.left,v.right-Math.max(...kids.map(x=>x.right))]}",n)
             if abs(l-r)>30: wrong.append(f'{n} at {w}: {l:.0f} px free on the left, {r:.0f} px on the right')
     assert not wrong,wrong
+PHONE_TOP="""n=>{const box=s=>document.querySelector(s)?.getBoundingClientRect(),rail=box('#rail'),sub=box('#rail .on .pages'),first=[...document.querySelectorAll('#view-'+n+' :is(section,.list,.filters,form,.hero,#queue,input)')].find(x=>x.checkVisibility()).getBoundingClientRect(),out=[]
+ if(rail.top>62)out.push('the top buttons take two rows');if(sub&&Math.abs(sub.top-rail.bottom)>2)out.push('gap of '+Math.round(sub.top-rail.bottom)+' px above the page names');if(sub&&first.top<sub.bottom-1)out.push('the page starts under its own menu')
+ const g=document.querySelector('#view-'+n+' .graph');if(g&&g.scrollWidth>g.clientWidth+1)out.push('the picture of the group is cut off');return out}"""
 SQUASHED="""s=>{const out=[];for(const x of document.querySelectorAll(s+' :is(p,li,h2,h3,td,button,label)')){if(!x.innerText?.trim()||!x.checkVisibility())continue;const b=x.getBoundingClientRect(),lh=parseFloat(getComputedStyle(x).lineHeight)||20
  if(x.closest('.lane-signs'))continue // this row moves sideways while you scroll
  let q=x.parentElement,scrolls=false;for(;q&&q.id!=='views';q=q.parentElement)if(/auto|scroll/.test(getComputedStyle(q).overflowX))scrolls=true
@@ -348,7 +369,7 @@ CONTRAST="""()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),lum=c=>{cons
 
 FULL=[sample_is_unchanged,keyboard_only,findings_match_the_text,site_check_shows_the_difference,key_evidence_fits_a_laptop_screen,links_explain_and_navigate,search_and_filters,
  replacing_reviewed_data_can_be_undone,export_is_complete,hostile_text_stays_text,layout_holds,large_batches_stay_quick,print_is_one_page,
- today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,places_are_true_to_the_data,disagreements_show_both_sides,single_page_says_what_needs_the_app,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,ai_misses_are_shown,every_screen_fits_and_escapes,text_is_readable]
+ today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,places_are_true_to_the_data,disagreements_show_both_sides,single_page_says_what_needs_the_app,an_officer_corrects_clues,rules_show_what_they_change,the_stopwatch_counts_mistakes,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,ai_misses_are_shown,every_screen_fits_and_escapes,text_is_readable]
 failed=0
 with sync_playwright() as p:
     browser=p.chromium.launch()

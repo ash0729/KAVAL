@@ -22,6 +22,7 @@ test('one page for a scanner and another for a person means stop',()=>{const j=K
 test('a site nobody could open is unknown or gone, never clear',()=>{
  const none={ok:false,error:'The site did not answer.'},j=K.judgeSite({url:'https://one-shop.in/',views:{scanner:none,phone:none},result:{status:'unknown',flags:[],reasons:[],title:'Could not compare'}});assert.ok(['unknown','gone'].includes(j.verdict),j.verdict)
 })
+test('an error page is listed as unknown, whatever else was found',()=>{for(const url of ['https://one-shop.in/','http://one-shop.in:8080/']){const j=K.judgeSite(site(url,{},{result:{status:'gone',flags:[],reasons:['Both visits got error 404.'],title:'The site did not answer'}}));assert.ok(!['clear','real'].includes(j.verdict));assert.ok(j.unknown.some(u=>/error/.test(u)),url)}})
 test('what could not be checked is listed as unknown',()=>{const j=K.judgeSite(site('https://one-shop.in/',{},{age:{why:'The registry did not answer.'}}));assert.ok(j.unknown.length,'the missing age was not mentioned')})
 test('a page that borrows a real name on another address is caught, and the real one is not',()=>{
  const sbi={title:'State Bank of India - Personal Banking',text:'State Bank of India. Log in with your user name.',asks:[{kind:'password',label:'Password'}]}

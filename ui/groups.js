@@ -7,13 +7,13 @@ function boardHTML(c){
  for(const p of c.weakLinks)if(!keys.some(k=>k.ids.has(p.a)&&k.ids.has(p.b))&&keys.length<8)keys.push({type:'weak',value:p.basis.map(b=>NAME(b.kind)).join(' + '),label:'Two weaker clues',ids:new Set([p.a,p.b])})
  // Keep complaints that share the same clue next to each other, so lines cross less.
  const rank=id=>{const i=keys.findIndex(k=>k.ids.has(id));return i<0?99:i},max=boardAll?80:22
- const ids=[...c.complaints].sort((a,b)=>rank(a)-rank(b)),shown=ids.slice(0,max),half=Math.ceil(shown.length/2),rows=Math.max(half,keys.length*2)
- const H=Math.max(170,rows*31+16),W=860,yk=i=>(i+.5)*H/keys.length,at={}
- shown.forEach((id,i)=>{const right=i%2,n=right?shown.length-half:half;at[id]={x:right?W-168:168,y:((i>>1)+.5)*H/n,right}})
- const lines=keys.flatMap((k,i)=>shown.filter(id=>k.ids.has(id)).map(id=>{const p=at[id],x=p.right?W/2+118:W/2-118,m=(p.x+x)/2;return `<path pathLength="1" data-a="${e(id)}" data-k="${i}" d="M${p.x} ${p.y.toFixed(1)}C${m} ${p.y.toFixed(1)} ${m} ${yk(i).toFixed(1)} ${x} ${yk(i).toFixed(1)}"/>`}))
- return `<div class="graph"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${e(plural(c.complaints.length,'complaint')+' joined by '+plural(keys.length,'shared clue')+'. The table below lists them.')}">${lines.join('')}
- ${shown.map(id=>{const p=at[id],r=caseOf(id);return `<g class="node" tabindex="0" role="button" data-case="${e(id)}" aria-label="Open ${e(id)}, ${e(r.district)}"><rect x="${p.right?p.x-10:0}" y="${p.y-15}" width="178" height="30" fill="transparent"/><circle cx="${p.x}" cy="${p.y}" r="6"/><text x="${p.right?p.x+14:p.x-14}" y="${p.y+4.5}" text-anchor="${p.right?'start':'end'}">${e(cut(id,14))}<tspan fill="#46584f"> ${e(cut(r.district,16))}</tspan></text></g>`}).join('')}
- ${keys.map((k,i)=>`<g class="hub" tabindex="0" data-key="${i}" aria-label="${e(k.label+' '+k.value+', in '+plural(k.ids.size,'complaint'))}"><rect x="${W/2-118}" y="${yk(i)-21}" width="236" height="42" rx="9"/><text class="t" x="${W/2}" y="${yk(i)-5}" text-anchor="middle">${e(k.label)} · ${k.ids.size}</text><text x="${W/2}" y="${yk(i)+12}" text-anchor="middle">${e(cut(tidy(k.value),26))}</text><title>${e(k.value)}</title></g>`).join('')}</svg></div>
+ const ids=[...c.complaints].sort((a,b)=>rank(a)-rank(b)),shown=ids.slice(0,max),slim=innerWidth<640,half=slim?shown.length:Math.ceil(shown.length/2),rows=Math.max(half,keys.length*2)
+ const H=Math.max(170,rows*31+16),W=slim?372:860,cx=slim?W-98:W/2,wide=slim?98:118,yk=i=>(i+.5)*H/keys.length,at={} // on a phone: one column of complaints, one of clues
+ shown.forEach((id,i)=>{if(slim){at[id]={x:78,y:(i+.5)*H/half};return}const right=i%2,n=right?shown.length-half:half;at[id]={x:right?W-168:168,y:((i>>1)+.5)*H/n,right}})
+ const lines=keys.flatMap((k,i)=>shown.filter(id=>k.ids.has(id)).map(id=>{const p=at[id],x=p.right?cx+wide:cx-wide,m=(p.x+x)/2;return `<path pathLength="1" data-a="${e(id)}" data-k="${i}" d="M${p.x} ${p.y.toFixed(1)}C${m} ${p.y.toFixed(1)} ${m} ${yk(i).toFixed(1)} ${x} ${yk(i).toFixed(1)}"/>`}))
+ return `<div class="graph${slim?' slim':''}"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${e(plural(c.complaints.length,'complaint')+' joined by '+plural(keys.length,'shared clue')+'. The table below lists them.')}">${lines.join('')}
+ ${shown.map(id=>{const p=at[id],r=caseOf(id);return `<g class="node" tabindex="0" role="button" data-case="${e(id)}" aria-label="Open ${e(id)}, ${e(r.district)}"><rect x="${p.right?p.x-10:0}" y="${p.y-15}" width="${slim?p.x+10:178}" height="30" fill="transparent"/><circle cx="${p.x}" cy="${p.y}" r="6"/><text x="${p.right?p.x+14:p.x-14}" y="${p.y+4.5}" text-anchor="${p.right?'start':'end'}">${e(cut(id,slim?8:14))}${slim?'':`<tspan fill="#46584f"> ${e(cut(r.district,16))}</tspan>`}</text></g>`}).join('')}
+ ${keys.map((k,i)=>`<g class="hub" tabindex="0" data-key="${i}" aria-label="${e(k.label+' '+k.value+', in '+plural(k.ids.size,'complaint'))}"><rect x="${cx-wide}" y="${yk(i)-21}" width="${wide*2}" height="42" rx="9"/><text class="t" x="${cx}" y="${yk(i)-5}" text-anchor="middle">${e(k.label)} · ${k.ids.size}</text><text x="${cx}" y="${yk(i)+12}" text-anchor="middle">${e(cut(tidy(k.value),slim?23:26))}</text><title>${e(k.value)}</title></g>`).join('')}</svg></div>
  ${ids.length>shown.length?`<button id="boardAll">Show all ${ids.length} complaints</button>`:''}${ids.length>80?`<p class="soft">The drawing stops at 80. The complaint list has them all.</p>`:''}`
 }
 function daysHTML(c){
@@ -43,7 +43,7 @@ function light(t){
  for(const p of mine){p.classList.add('on');g.querySelector(`[data-key="${p.dataset.k}"]`).classList.add('on');[...g.querySelectorAll('.node')].find(n=>n.dataset.case===p.dataset.a).classList.add('on')}
 }
 {const box=$('view-groups'),find=ev=>ev.target.closest?.('.node,.hub')
-box.onpointerover=ev=>light(find(ev));box.onpointerleave=()=>light();box.onfocusin=ev=>light(find(ev))
+box.onpointerover=ev=>light(find(ev));box.onpointerleave=()=>light()
 box.addEventListener('focusin',ev=>light(find(ev)))
 box.onkeydown=ev=>{const n=find(ev);if(n?.dataset.case&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();openCase(n.dataset.case)}}
 box.onclick=ev=>{
@@ -53,3 +53,4 @@ box.onclick=ev=>{
  else if(b?.id==='boardAll'){boardAll=true;drawGroups()}
  else if(b?.id==='flagAll'){const c=state.campaigns.find(c=>c.id===group);b.disabled=true;decide(c.complaints.filter(id=>!decisionOf(caseOf(id))),'Flagged','Flagged with its linked group')}
 }}
+matchMedia('(max-width:639px)').addEventListener('change',()=>{delete drawn.groups;if(view==='groups')draw()})

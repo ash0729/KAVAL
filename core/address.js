@@ -246,7 +246,7 @@ function judgeSite(facts,weights){
  const shut=opened&&r?.status==='unknown'&&p.ok&&s?.ok
  if(!opened)unknown.push('What the page shows. It could not be opened.')
  else{
-  if(r?.status==='hiding')add('hiding',r.reasons.join(' '));else if(r?.status==='differs')add('differs',r.reasons.join(' '));else if(!s?.ok||r?.status==='unknown')unknown.push(r?.title==='Stopped by a captcha'?'What is behind the captcha. KAVAL never tries to pass one.':shut?'What the page shows. The site turned KAVAL away.':'Whether it shows everyone the same page.')
+  if(r?.status==='hiding')add('hiding',r.reasons.join(' '));else if(r?.status==='differs')add('differs',r.reasons.join(' '));else if(r?.status==='gone')unknown.push('What the page shows. The site only gave an error.');else if(!s?.ok||r?.status==='unknown')unknown.push(r?.title==='Stopped by a captcha'?'What is behind the captcha. KAVAL never tries to pass one.':shut?'What the page shows. The site turned KAVAL away.':'Whether it shows everyone the same page.')
   for(const f of r?.flags||[])add('whisper',`It is ${f.how}: “${f.text.slice(0,160)}”`)
   if(!owner){
    const text=(p.title||'')+'\n'+(p.text||''),kinds=new Set((p.asks||[]).map(x=>x.kind)),asks=(p.asks||[]).filter(x=>x.kind==='secret'),hook=asks.length||p.payments?.length||p.apps?.length||(p.signs||[]).some(x=>x.id==='pay-to-withdraw')||/whats\s?app|telegram|வாட்ஸ்அப்/i.test(text)

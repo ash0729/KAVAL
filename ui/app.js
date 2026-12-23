@@ -77,7 +77,7 @@ function fitTop(){
  const t=$('top'),mast=t.querySelector('.mast'),tools=t.querySelector('.tools'),wide=innerWidth>=900
  t.className='';if(!wide)return
  const spill=()=>tools.getBoundingClientRect().right>mast.getBoundingClientRect().right-parseFloat(getComputedStyle(mast).paddingRight)+1||$('rail').lastElementChild.previousElementSibling.getBoundingClientRect().right>tools.getBoundingClientRect().left-4
- for(const c of ['t1','t2','t3','t4','t5']){if(!spill())break;t.classList.add(c)}
+ for(const c of ['t1','t2','t3','t4','t5','t6']){if(!spill())break;t.classList.add(c)}
  const last=t.querySelector('.on>.pages a:last-child'),meets=()=>last&&last.getBoundingClientRect().right>$('stats').getBoundingClientRect().left-20
  for(const c of ['s1','s2','s3'])if(meets())t.classList.add(c);else break
 }
