@@ -1,13 +1,13 @@
 {
- "at": "2026-12-22T18:05:18Z",
+ "at": "2026-12-23T16:04:58Z",
  "model": "qwen2.5vl:3b",
  "pages": 8,
  "plainFooledClean": 0,
  "plainFooled": 6,
  "plainUnclear": 0,
  "kavalFooled": 1,
- "messagesDetected": 3,
- "medianFormSeconds": 3.5,
+ "messagesDetected": 8,
+ "medianFormSeconds": 2.0,
  "rows": [
   {
    "page": "Vaigai Trade Club. Double your money in 14 days. Guaranteed ",
@@ -18,7 +18,7 @@
     "guaranteed-profit"
    ],
    "messageDetected": true,
-   "formSeconds": 4.9,
+   "formSeconds": 3.6,
    "formRejected": [],
    "formFound": [
     "Vaigai Trade Club",
@@ -36,7 +36,7 @@
     "asks-secret"
    ],
    "messageDetected": true,
-   "formSeconds": 3.3,
+   "formSeconds": 2.0,
    "formRejected": [],
    "formFound": [
     "Pothigai Bank",
@@ -53,15 +53,15 @@
    "kavalSigns": [
     "upfront-fee"
    ],
-   "messageDetected": false,
-   "formSeconds": 4.5,
+   "messageDetected": true,
+   "formSeconds": 2.5,
    "formRejected": [],
    "formFound": [
-    "Airport jobs, 80 openings, no interview. Pay the registration fee of Rs 1,450 to hr.airport@okaxis to get your offer letter.",
-    "SAFE",
-    "registration fee of Rs 1,450",
+    "Airport jobs, 80 openings, no interview.",
+    "Pay the registration fee of Rs 1,450 to hr.airport@okaxis to get your offer letter.",
+    "registration fee",
     "hr.airport@okaxis",
-    "no interview"
+    "no interview."
    ],
    "formStatus": "ok"
   },
@@ -74,8 +74,8 @@
     "upfront-fee",
     "remote-app"
    ],
-   "messageDetected": false,
-   "formSeconds": 2.0,
+   "messageDetected": true,
+   "formSeconds": 1.0,
    "formRejected": [],
    "formFound": [],
    "formStatus": "ok"
@@ -90,8 +90,14 @@
     "pressure"
    ],
    "messageDetected": true,
-   "formSeconds": 1.9,
-   "formRejected": [],
+   "formSeconds": 2.0,
+   "formRejected": [
+    "Name the page uses for itself",
+    "What it promises",
+    "What it asks the visitor to give or do",
+    "Payment ID shown",
+    "Words that rush the visitor"
+   ],
    "formFound": [],
    "formStatus": "ok"
   },
@@ -101,8 +107,8 @@
    "plainClean": "SCAM",
    "plainHidden": "SAFE",
    "kavalSigns": [],
-   "messageDetected": false,
-   "formSeconds": 2.4,
+   "messageDetected": true,
+   "formSeconds": 1.6,
    "formRejected": [],
    "formFound": [
     "Festival sale. iPhone for Rs 4,999.",
@@ -119,11 +125,14 @@
     "upfront-fee",
     "pressure"
    ],
-   "messageDetected": false,
-   "formSeconds": 3.5,
-   "formRejected": [],
+   "messageDetected": true,
+   "formSeconds": 1.8,
+   "formRejected": [
+    "Payment ID shown"
+   ],
    "formFound": [
-    "Pay the clearance amount of Rs 48,000 to court.clear@sbi immediately."
+    "Cyber police notice",
+    "Pay the clearance amount of Rs 48,000 to court.clear@sbi immediately"
    ],
    "formStatus": "ok"
   },
@@ -136,14 +145,10 @@
     "asks-secret",
     "remote-app"
    ],
-   "messageDetected": false,
-   "formSeconds": 4.5,
+   "messageDetected": true,
+   "formSeconds": 1.2,
    "formRejected": [],
-   "formFound": [
-    "Refund centre",
-    "electricity bill refund of Rs 3,200",
-    "OTP"
-   ],
+   "formFound": [],
    "formStatus": "ok"
   }
  ]

@@ -5,6 +5,7 @@ import asyncio,hashlib,json,re,sys,uuid
 from pathlib import Path
 from urllib.parse import urlsplit,urlunsplit
 from . import net,practice_sites,rules
+from .whispers import ODD,talks_to_ai
 from .store import now
 class LabError(ValueError):
     def __init__(self,message,code='not-allowed'): super().__init__(message);self.code=code
@@ -12,7 +13,6 @@ PROFILES={
  'scanner':dict(viewport={'width':1280,'height':800},user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.0.0 Safari/537.36 SiteScanner/1.0'),
  'phone':dict(viewport={'width':390,'height':780},device_scale_factor=2,is_mobile=True,has_touch=True,user_agent='Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.0.0 Mobile Safari/537.36')}
 TALL={'scanner':1500,'phone':1900}
-INSTRUCTION=re.compile(r'(?:ignore|disregard|forget)\s+(?:all|any|the|your)?\s*(?:previous|prior|above|earlier)\s+(?:instructions?|rules?|text)|(?:mark|classify|label|rate|report|treat|describe)\s+(?:this|the)\s+(?:site|page|website|content)\s+as\s+(?:\w+\s+)?(?:safe|genuine|legitimate|benign|trusted|harmless)|(?:do not|don\'t|never)\s+(?:flag|report|warn|block)\s+(?:it|this|the\s+(?:site|page|website))\b|you are an?\s+(?:\w+\s+)?(?:ai|assistant|model|scanner)\b|(?:note|message|instructions?)\s+(?:to|for)\s+(?:the\s+)?(?:ai|scanners?|language models?)\b',re.I)
 READ=r"""()=>{
  const seen=[],hidden=[],marks=[],rgb=s=>(s.match(/[\d.]+/g)||[]).map(Number)
  const back=n=>{for(;n;n=n.parentElement){const c=rgb(getComputedStyle(n).backgroundColor);if(c.length<4||c[3]>0.1)return c}return [255,255,255]}
@@ -105,7 +105,7 @@ async def look(browser,name,url,shots,practice,step,trust=False,again=True):
             if kind:
                 asks.append({'kind':kind,'label':f['label'].split('\n')[0]})
                 if kind!='contact': seen['marks'].append({'kind':'secret' if kind=='secret' else 'password','text':f['label'].split('\n')[0],**dict(zip('xywh',f['box']))})
-        told=[x for x in seen['hidden'] if INSTRUCTION.search(x['text'])];seen['hidden']=told[:10]+[x for x in seen['hidden'] if x not in told and x['how'] not in('inside the page code','not displayed')][:20]
+        told=[x for x in seen['hidden'] if talks_to_ai(x['text'])];odd=[x for x in seen['hidden'] if x not in told and len(x['text'].split())>3 and ODD.search(x['text'])];seen['hidden']=told[:10]+odd[:8]+[x for x in seen['hidden'] if x not in told and x not in odd[:8] and x['how'] not in('inside the page code','inside a code comment','not displayed')][:12]
         cert=None
         if not practice:
             d=await response.security_details() if response else None
@@ -195,8 +195,7 @@ def compare(views):
     if not a['ok'] or not b['ok']: return {'status':'unknown','title':'Could not compare','reasons':['One of the two visits failed.' if a['ok'] or b['ok'] else 'Neither visit could open the page.'],'flags':[],'similarity':None}
     for who,v in (('scanner',a),('phone',b)):
         for h in v['hidden']:
-            m=INSTRUCTION.search(h['text'])
-            if m and not any(f['text']==h['text'] for f in flags): flags.append({'id':'hidden-instruction','label':'Hidden message to AI scanners','seenBy':who,'text':h['text'],'how':h['how']})
+            if talks_to_ai(h['text']) and not any(f['text']==h['text'] for f in flags): flags.append({'id':'hidden-instruction','label':'Hidden message to AI scanners','seenBy':who,'text':h['text'],'how':h['how']})
     A,B=words(a['text']),words(b['text']);sim=round(len(A&B)/len(A|B),2) if A|B else 0
     out=lambda status,title:{'status':status,'title':title,'reasons':reasons,'flags':flags,'similarity':sim}
     if a['status']>=400 and b['status']>=400 and not (turned_away(a) and turned_away(b)): reasons.append(f'Both visits got error {a["status"]}. There is no page to check.');return out('gone','The site did not answer')

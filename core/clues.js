@@ -27,14 +27,14 @@ function spokenClues(story,known=[]){
   let digits='',spoken=0,j=i,times=1,end=0
   for(;j<words.length;j++){
    const {w,s}=words[j]
-   if(j>i&&!/^[\s,.\-–:]{1,3}$/.test(story.slice(words[j-1].e,s)))break
+   if(j>i&&!/^[\s,.\-–:]{0,3}$/.test(story.slice(words[j-1].e,s)))break
    if(TIMES[w]){times=TIMES[w];continue}
    if(/^\d+$/.test(w)&&w.length<11)digits+=w.repeat(times);else if(SAID[w]!==undefined){digits+=SAID[w].repeat(times);spoken++}else break
    times=1;end=words[j].e
   }
   if(spoken>=2&&digits.length>=10){
    const d=/^(?:0|91)?([6-9]\d{9})$/.exec(digits)
-   if(d)add('phone','+91'+d[1],words[i].s,end,'The digits are written as words.')
+   if(d)add('phone','+91'+d[1],words[i].s,end,/^[௦-௯\s,.–:-]+$/.test(story.slice(words[i].s,end))?'The number is in Tamil digits.':'The digits are written as words.')
    i=j-1
   }
  }

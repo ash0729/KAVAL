@@ -22,7 +22,7 @@ bank|IDFC First Bank|idfcfirst.bank.in idfcfirstbank.com|IDFC
 bank|Federal Bank|federal.bank.in federalbank.co.in|
 bank|Karur Vysya Bank|kvb.bank.in|KVB
 bank|City Union Bank|cityunionbank.com|
-bank|Tamilnad Mercantile Bank|tmb.bank.in tmbnet.in|TMB
+bank|Tamilnad Mercantile Bank|tmb.bank.in tmb.in tmbnet.in|TMB
 bank|RBL Bank|rbl.bank.in rblbank.com|RBL
 bank|Central Bank of India|centralbank.bank.in|
 bank|UCO Bank|uco.bank.in ucobank.com|
@@ -50,7 +50,7 @@ government|GST Portal|gst.gov.in|
 government|Tamil Nadu Government|tn.gov.in|
 government|Tamil Nadu Police|tnpolice.gov.in eservices.tnpolice.gov.in|
 government|Tamil Nadu e-Sevai|tnesevai.tn.gov.in|
-government|TN Electricity Board|tnebltd.gov.in tnebnet.org|TNEB,TANGEDCO
+government|TN Electricity Board|tnpdcl.org tnebnet.org tnebltd.gov.in|TNEB,TANGEDCO,TNPDCL
 insurance|LIC of India|licindia.in|LIC
 government|IRCTC|irctc.co.in|IRCTC
 market|NPCI|npci.org.in|NPCI,BHIM UPI
@@ -267,7 +267,8 @@ function judgeSite(facts,weights){
  if(facts.views&&(r?.status==='gone'))return out('gone','The site did not answer','There is no page to check. This does not clear it.')
  if(facts.views&&!opened)return out('unknown','Could not check','The page could not be opened, so the answer is unknown.')
  if(shut)return out('unknown','Could not check','The site did not let KAVAL see its page, so the answer is unknown.')
- return out('clear','No strong warning signs',facts.views?'That is not proof that it is safe. New tricks appear every day.':'Only the address was looked at. Open the site to learn more.')
+ if(!facts.views)return out('unknown','Not enough to tell',signs.some(x=>x.id==='short')?'This is a short link. It hides where it goes until it is opened.':'The address alone shows nothing strange. Many scam sites look normal here, so open it to learn more.')
+ return out('clear','No strong warning signs','That is not proof that it is safe. New tricks appear every day.')
 }
 Object.assign(K,{inspectAddress,judgeSite,registered,sameOwner,brandNamed,readable,watchlist,realSites:realList,SIGN_LIST:SIGNS,SIGN_GROUPS:GROUPS,weightsText,parseWeights,signList:()=>SIGNS,listed:()=>watchlist})
 })(globalThis)

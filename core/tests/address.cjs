@@ -22,6 +22,7 @@ test('one page for a scanner and another for a person means stop',()=>{const j=K
 test('a site nobody could open is unknown or gone, never clear',()=>{
  const none={ok:false,error:'The site did not answer.'},j=K.judgeSite({url:'https://one-shop.in/',views:{scanner:none,phone:none},result:{status:'unknown',flags:[],reasons:[],title:'Could not compare'}});assert.ok(['unknown','gone'].includes(j.verdict),j.verdict)
 })
+test('an address alone is never called clear',()=>{for(const url of ['https://sbl-online.in/','https://bit.ly/3xYzAbC','https://one-shop.in/']){const j=K.judgeSite({url});assert.equal(j.verdict,'unknown',url);assert.ok(j.unknown.length)}assert.match(K.judgeSite({url:'https://bit.ly/3xYzAbC'}).text,/hides where it goes/);for(const url of ['https://www.tmb.in/','https://www.tnpdcl.org/en/'])assert.equal(K.judgeSite({url}).verdict,'real',url)})
 test('an error page is listed as unknown, whatever else was found',()=>{for(const url of ['https://one-shop.in/','http://one-shop.in:8080/']){const j=K.judgeSite(site(url,{},{result:{status:'gone',flags:[],reasons:['Both visits got error 404.'],title:'The site did not answer'}}));assert.ok(!['clear','real'].includes(j.verdict));assert.ok(j.unknown.some(u=>/error/.test(u)),url)}})
 test('what could not be checked is listed as unknown',()=>{const j=K.judgeSite(site('https://one-shop.in/',{},{age:{why:'The registry did not answer.'}}));assert.ok(j.unknown.length,'the missing age was not mentioned')})
 test('a page that borrows a real name on another address is caught, and the real one is not',()=>{
@@ -41,6 +42,7 @@ test('weights change the answer, and a sign set to ignore is gone',()=>{
 })
 
 const row=(id,story,x={})=>({id,district:'Salem',language:'English',story,payee:'',contact:'',role:'unknown',...x}),spoken=t=>K.spokenClues(t).map(c=>c.kind+' '+c.value)
+test('Tamil digits written together are offered as a phone number',()=>{for(const t of ['௯௦௦௦௦௮௪௪௪௪ என்ற எண்ணில் பேசினார்.','எண் ௯௦௦௦௦ ௮௪௪௪௪ தான்'])assert.deepEqual(spoken(t),['phone +919000084444'],t);assert.match(K.spokenClues('௯௦௦௦௦௮௪௪௪௪')[0].reason,/Tamil digits/);for(const t of ['௧௫ ஆயிரம் ரூபாய்','வழக்கு எண் ௧௨௩௪௫௬௭௮௯௦௧௨','Order 90000 84444 1234'])assert.deepEqual(spoken(t),[],t)})
 test('numbers, payment IDs and sites written in words are read in three languages',()=>{
  for(const [t,want] of [
   ['Call nine zero zero zero zero zero one one zero one now','phone +919000001101'],
