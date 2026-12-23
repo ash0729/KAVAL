@@ -1,6 +1,6 @@
 """Rebuilds the single page and runs every check, a few at a time. Add --ai to include the local AI.
 Name a file to run only its groups, for example: check.py ui/tests/browser.py"""
-import subprocess as sp,sys,time
+import os,subprocess as sp,sys,threading,time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root));sys.stdout.reconfigure(encoding='utf8',errors='replace')
@@ -15,18 +15,27 @@ only=[a for a in sys.argv[1:] if not a.startswith('--')]
 if '--ai' in sys.argv: jobs.append([py,'qa/app_browser.py','--ai'])
 if only: jobs=[j for j in jobs if any(o in ' '.join(j[1:]) for o in only)]
 def run(cmd):
-    t=time.time();r=sp.run(cmd,cwd=root,capture_output=True,text=True,encoding='utf8',errors='replace',env={**__import__('os').environ,'PYTHONIOENCODING':'utf8'});return cmd,r,time.time()-t
-def workers():
-    """Each group needs up to about 1.3 GB. Too many at once makes the test browsers crash."""
+    t=time.time();r=sp.run(cmd,cwd=root,capture_output=True,text=True,encoding='utf8',errors='replace',env={**os.environ,'PYTHONIOENCODING':'utf8'});return cmd,r,time.time()-t
+def room():
+    """Free memory in GB. Running out of it makes the test browsers crash, which looks like a failure."""
     try:
         import ctypes
         class M(ctypes.Structure): _fields_=[('size',ctypes.c_ulong),('load',ctypes.c_ulong)]+[(n,ctypes.c_ulonglong) for n in ('total','free','pagetotal','pagefree','v','vfree','ext')]
-        m=M();m.size=ctypes.sizeof(M);ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m));return max(2,min(5,int(min(m.free,m.pagefree)/2**30/1.3)))
-    except (AttributeError,OSError): return 3
-many=workers();print(f'running {many} groups at a time',flush=True)
+        m=M();m.size=ctypes.sizeof(M);ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m));return min(m.free,m.pagefree)/2**30
+    except (AttributeError,OSError): return 2.5
+def need(cmd):
+    """About double the most each kind of group was measured to use (0.27 GB for server tests, 0.37 GB for screen tests)."""
+    return .15 if cmd[0]==node else .8 if 'browser' in cmd[1] or 'story' in cmd[1] else .55
+left,at_once,turn=[room()*.85],[0],threading.Condition();most=min(5,max(2,(os.cpu_count() or 4)-3))
+def wait_then_run(cmd):
+    with turn: turn.wait_for(lambda:not at_once[0] or at_once[0]<most and left[0]>=need(cmd));at_once[0]+=1;left[0]-=need(cmd)
+    try: return run(cmd)
+    finally:
+        with turn: at_once[0]-=1;left[0]+=need(cmd);turn.notify_all()
+print(f'{room():.1f} GB of memory is free, so up to {most} groups run together',flush=True)
 bad=0;t=time.time()
-with ThreadPoolExecutor(many) as x:
-    for cmd,r,s in x.map(run,jobs):
+with ThreadPoolExecutor(most) as x:
+    for cmd,r,s in x.map(wait_then_run,jobs):
         name=' '.join(cmd[1:]);bad+=r.returncode!=0;print(('ok   ' if not r.returncode else 'FAIL ')+f'{name:52}{s:5.0f} s',flush=True)
         if r.returncode: print((r.stdout+r.stderr)[-1800:])
 print(f'{len(jobs)-bad} of {len(jobs)} groups passed in {time.time()-t:.0f} s');sys.exit(bool(bad))

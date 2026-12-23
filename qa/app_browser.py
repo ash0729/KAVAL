@@ -10,6 +10,7 @@ def view(pg,n): pg.click(f'#rail a[href="#{n}"]'); pg.wait_for_selector(f'#view-
 def give(pg,name,data): pg.set_input_files('#file',{'name':name,'mimeType':'application/octet-stream','buffer':data})
 def switch(pg,who): pg.click('#me'); pg.click(f'#meMenu [data-as={who}]'); pg.wait_for_function("n=>me?.username===n&&document.querySelector('#door').hidden",arg=who); pg.wait_for_timeout(300)
 def roles_see_only_their_own_buttons(pg,app):
+    for h in (620,700,768): pg.set_viewport_size({'width':1366,'height':h}); assert pg.evaluate("()=>{const r=document.querySelector('#rail');return r.scrollHeight<=r.clientHeight+1}"),('the menu is cut off at height',h)
     view(pg,'complaints'); assert pg.is_visible('#review'); switch(pg,'auditor'); view(pg,'complaints'); assert pg.locator('#review,#dismiss,#reason').count()==0 and 'can read but not decide' in text(pg,'.decision') and pg.is_hidden('#importer')
     for n,gone in (('groups','#flagAll'),('i4c','#i4cForm'),('conflicts','#clashForm'),('notices','#noticeForm'),('packages','#packForm'),('sources','[data-give],[data-remove]')): view(pg,n); pg.wait_for_selector(f'#view-{n} .page'); pg.wait_for_timeout(500); assert pg.locator(f'#view-{n} '+gone).count()==0,n
     view(pg,'history'); pg.wait_for_selector('[name=person]'); pg.select_option('[name=person]','Officer A (practice)'); pg.wait_for_function("()=>[...document.querySelectorAll('.timeline li:not(.dayhead) b:first-child')].every(b=>b.textContent==='Officer A (practice)')")
