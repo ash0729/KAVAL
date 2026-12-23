@@ -38,6 +38,8 @@ def office_files_are_understood(a):
     assert any('row 3' in w for w in b['warnings']),b['warnings']
     x=a.upload('/api/v1/batches','more.xlsx',xlsx(('Weekly',rows+[[501,1,'A501','Erode','one more','']])),mapping=json.dumps(m));assert x.status==422 and '500' in x.json()['message'],x.body
     x=a.upload('/api/v1/batches','twice.xlsx',xlsx(('W',title+[body[0],[],body[0]])),mapping=json.dumps(m));assert x.status==422 and 'Row 6' in x.json()['message'] and 'row 4' in x.json()['message'],x.body
+    H='id,district,language,story,payee,contact,role\n';x=a.upload('/api/v1/batches','long.csv',(H+'A,Salem,,ok,,,unknown\nB,Salem,,'+'9'*20001+',,,unknown').encode());assert x.status==422 and 'Row 3' in x.json()['message'] and '20,000' in x.json()['message'],x.body
+    t=time.time();x=a.upload('/api/v1/batches','many.csv',(H+'\n'.join(f'A{i},Salem,,{"x.com"*3999},,,unknown' for i in range(200))).encode());s=time.time()-t;assert x.status==201 and s<30,(x.status,s);print(f'      200 hostile complaints of 20,000 characters: {s:.1f} s')
     m=a.upload('/api/v1/preview','ta.xlsx',xlsx(('த',[['புகார் எண்','மாவட்டம்','புகார் விவரம்','தொலைபேசி எண்','தேதி'],['P1','மதுரை','போன் வந்தது','9000001166','5.12.2026']]))).json()['sheets'][0]['mapping'];assert (m['id'],m['district'],m['story'],m['contact'],m['date'])==(0,1,2,3,4),m
 def port_in_use_is_handled(a):
     """Another program on our port must not be mistaken for KAVAL. A second KAVAL must point to the first."""

@@ -18,13 +18,14 @@ function parseCSV(s){
  if(q||!rows.length||JSON.stringify(rows.shift())!==JSON.stringify(h)||!rows.length||rows.length>500)throw Error('Use the sample CSV header and 1–500 complete records.')
  const seen=new Set()
  return rows.map((r,i)=>{
+ if(r.some(x=>x.length>20000))throw Error('Row '+(i+2)+' has more than 20,000 characters in one box. Shorten it and try again.')
  if(r.length!==h.length||h.length===8&&r[7]&&!(/^\d{4}-\d\d-\d\d$/.test(r[7])&&!isNaN(Date.parse(r[7])))||!r[0]||!r[1]||!r[3]||seen.has(r[0])||!['victim','support','reported','unknown'].includes(r[6]))throw Error('Check record '+(i+1)+' for missing fields, duplicate ID, invalid role or date.')
  seen.add(r[0]);return Object.fromEntries(h.map((k,j)=>[k,r[j]]))})
 }
 
 // ---- C1: identifiers in the narrative ----
-// Every pattern starts only at the beginning of a token and has bounded repeats,
-// so a hostile 1 MiB narrative cannot make matching slow.
+// Every pattern starts only at the beginning of a token and has bounded repeats, and one box holds
+// at most 20,000 characters, so a hostile narrative cannot make matching slow.
 const words=s=>new Set(s.split(/\s+/))
 const TLDS=words('com net org in co info biz io me app dev xyz top shop store online site website live vip club icu cc tv pro link click fun life world today work buzz rest cfd bond sbs cyou lol monster quest bid win loan trade finance exchange fund investments money cash ltd group ai uk us eu sg ae ru cn hk asia mobi name tk ml ga cf gq example test')
 // Endings that are also ordinary words: "paid.in cash" is a missing space, not a site.
@@ -143,6 +144,7 @@ function extractFindings(row){
  function scan(pattern,visit){
   let out='',at=0
   for(const m of masked.matchAll(pattern)){
+   if(m.index<at)continue // already inside the address before it
    const end=visit(m,m.index)
    if(end){out+=masked.slice(at,m.index)+'\0'.repeat(end-m.index);at=end}
   }

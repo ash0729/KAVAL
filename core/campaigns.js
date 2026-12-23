@@ -27,7 +27,7 @@ const SIGNS=[
  ['upfront-fee','Fee before a job or loan',/(?:processing|registration|joining|security|clearance|insurance|file)\s*(?:fees?|deposit|charges?|amount)|பதிவுக் கட்டணம்|முன்பணம்/i],
  ['asks-secret','Asked for a secret code',/\b(?:otp|cvv|upi pin|pin number|password)\b|ஓடிபி|கடவுச்சொல்/i],
  ['remote-app','Asked to install an app',/\b(?:anydesk|teamviewer|quicksupport|screen.?shar\w*|apk)\b/i],
- ['guaranteed-profit','Promised sure profit',/\b(?:guaranteed|assured|risk.?free|double your|sure profit)\b|\d+\s*%\s*(?:profit|returns?|weekly|daily|a day|a week)|உறுதியான லாபம்|இரட்டிப்பு/i],
+ ['guaranteed-profit','Promised sure profit',/\b(?:guaranteed|assured|risk.?free|double your|sure profit)\b|(?<!\d)\d+\s*%\s*(?:profit|returns?|weekly|daily|a day|a week)|உறுதியான லாபம்|இரட்டிப்பு/i],
  ['pressure','Rushed or threatened',/\b(?:within \d+\s*(?:minutes?|hours?)|immediately|last chance|odane|arrest\w*|threaten\w*|miratt?\w*)\b|உடனடியாக|மிரட்ட|கைது/i]
 ]
 const NEGATED=/\b(?:never|not|no|without|didn'?t|doesn'?t|don'?t)\b[^.!?]{0,24}$/i

@@ -3,7 +3,7 @@ import csv,datetime,io,re,zipfile
 from xml.etree.ElementTree import ParseError
 FIELDS=['id','district','language','story','payee','contact','role','date']
 REQUIRED=['id','district','story']
-MAX_BYTES,MAX_UNPACKED,MAX_ROWS,MAX_COLS,MAX_SCAN,TITLES=5*2**20,40*2**20,500,60,20000,10
+MAX_BYTES,MAX_UNPACKED,MAX_ROWS,MAX_COLS,MAX_SCAN,TITLES,MAX_TEXT=5*2**20,40*2**20,500,60,20000,10,20000
 # In order of preference. Tamil headings are common in station files.
 GUESS={'id':r'\bid\b|ack|complaint no|complaint number|case no|fir no|புகார் எண்|number|எண்|sl','district':r'district|dist\b|மாவட்டம்|city|place|location|ஊர்','language':r'lang|மொழி','story':r'story|narrat|descri|detail|brief|incident|விவரம்|சம்பவம்','payee':r'payee|upi|beneficiar|paid to|recipient|பெறுநர்','contact':r'contact|phone|mobile|suspect no|தொலைபேசி|கைபேசி|செல்','role':r'role|whose','date':r'date|reported on|தேதி|நாள்|day'}
 class Table(list):
@@ -89,6 +89,7 @@ def to_rows(table,mapping):
     for n,cells in zip(table.nums[1:],body):
         get=lambda f:(cells[mapping[f]] if mapping.get(f) is not None and mapping[f]<len(cells) else '').strip()
         row={f:get(f) for f in FIELDS}
+        if any(len(v)>MAX_TEXT for v in row.values()): raise SheetError(f'Row {n} has more than 20,000 characters in one box. Shorten it and try again. Nothing was imported.')
         for f in REQUIRED:
             if not row[f]: raise SheetError(f'Row {n} has no {f}. Nothing was imported.')
         if row['id'] in seen: raise SheetError(f'Row {n} repeats the ID {row["id"]} from row {seen[row["id"]]}. Nothing was imported.')

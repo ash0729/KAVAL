@@ -21,7 +21,7 @@ A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam com
 The Python app runs the same JavaScript rules through the Node program that Playwright already installs. This differs from the plan, which was to rewrite the rules in Python. One copy cannot drift from the other.
 
 ## Checks
-`.venv\Scripts\python.exe scripts\check.py` runs everything in about a minute. Add `--ai` to include the local AI.
+`.venv\Scripts\python.exe scripts\check.py` runs everything in about two minutes. Add `--ai` to include the local AI.
 
 `.venv\Scripts\python.exe qa\measure.py` measures accuracy again and updates the Proof page. After changing anything in `ui/` or `core/*.js`, run `scripts\bundle.py` to rebuild `KAVAL-Demo.html`. Never edit that file by hand.
 

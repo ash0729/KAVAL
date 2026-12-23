@@ -75,3 +75,19 @@ for(const [name,d,f,want] of [
  ['a made-up reason',{ground:'Because'},{},['ground']],['no file number',{reference:'x'},{},['reference']],['a dismissed complaint',{},{decision:'Dismissed'},['decision']]])
  test('the notice is stopped by '+name,()=>assert.deepEqual(bad(d,f),want))
 test('hostile text cannot make the rules slow',()=>{const t=Date.now();for(const s of ['release '.repeat(9000),'fee '.repeat(15000),'9'.repeat(60000),'withdraw'+' a'.repeat(30000)])go([row(s)]);assert.ok(Date.now()-t<3000,Date.now()-t+' ms')})
+test('no rule gets out of hand on very long text',()=>{
+ const csv=s=>'id,district,language,story,payee,contact,role\nT,Salem,,'+s+',,,unknown',limit=20000
+ for(const u of ['9','t.me/','pay wa.me/','a@a.com/','x.com','x.com:9']){
+  const s=u.repeat(limit/u.length|0),t=Date.now();go(K.parseCSV(csv(s)));assert.ok(Date.now()-t<1500,u+' '+(Date.now()-t)+' ms')
+  assert.throws(()=>K.parseCSV(csv(u.repeat(limit/u.length+1|0)+u)),/Row 2 .*20,000/)
+ }
+ const t=Date.now();go([row('9'.repeat(400000)),row('t.me/'.repeat(80000))]);assert.ok(Date.now()-t<3000,'digits and links '+(Date.now()-t)+' ms')
+})
+test('a site named inside a link does not shift the highlights after it',()=>{
+ const s='Opened shop.example/pay.example/x then called 90000 01101 and paid ravi@ybl on @abcde12 telegram'
+ const got=go([row(s)]).results[0].findings.map(f=>[f.kind,s.slice(f.start,f.end)])
+ assert.deepEqual(got,[['domain','shop.example'],['url','shop.example/pay.example/x'],['phone','90000 01101'],['upi','ravi@ybl'],['telegram','@abcde12']])
+})
+test('percentages are still read as a promise of profit',()=>{
+ for(const [s,want] of [['30% weekly',true],['gave 12 % profit',true],['1000% returns',true],['30% discount',false]])assert.equal(go([row(s)]).results[0].signs.some(x=>/sure profit/i.test(x.label)),want,s)
+})
