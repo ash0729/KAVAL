@@ -178,7 +178,7 @@ const defaults=()=>({...Object.fromEntries(SIGNS.map(s=>[s.id,s.weight])),...LIM
 const GROUPS={address:'What the address gives away',site:'What the site does',page:'What the page asks for',words:'What the page says'}
 function weightsText(w){
  w={...defaults(),...w}
- return '# KAVAL weights. You can change the numbers and save this file.\n# 0 = ignore, 1 = a hint, 2 = a warning, 3 = serious\n'+Object.entries(GROUPS).map(([g,t])=>`\n# ${t}\n`+SIGNS.filter(s=>s.group===g).map(s=>`${(s.id+':').padEnd(20)}${w[s.id]}   # ${s.label}`).join('\n')).join('\n')+`\n\n# How the signs add up\n${'stop:'.padEnd(20)}${w.stop}   # This much together means "Do not trust this site"\n${'careful:'.padEnd(20)}${w.careful}   # This much together means "Be careful"\n`
+ return '# KAVAL weights. Change a number, then save.\n# 0 = ignore, 1 = a hint, 2 = a warning, 3 = serious\n'+Object.entries(GROUPS).map(([g,t])=>`\n# ${t}\n`+SIGNS.filter(s=>s.group===g).map(s=>`${(s.id+':').padEnd(19)}${w[s.id]}   # ${s.label}`).join('\n')).join('\n')+`\n\n# How the signs add up\n${'stop:'.padEnd(19)}${w.stop}   # This much together means "Do not trust this site"\n${'careful:'.padEnd(19)}${w.careful}   # This much together means "Be careful"\n`
 }
 // Reads the small part of YAML this file uses: name: number. Anything else is refused, with its line.
 function parseWeights(text){

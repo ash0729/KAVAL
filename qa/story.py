@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]));sys.stdout.reconfigure(encoding='utf8')
 from playwright.sync_api import sync_playwright
-from qa.client import App,ROOT
+from qa.client import App,ROOT,go_to
 from core.service.demo import fill
 arg=lambda k,d=None:sys.argv[sys.argv.index(k)+1] if k in sys.argv else d
 shots=Path(arg('--shots')) if '--shots' in sys.argv else None;W,H=map(int,arg('--size','1440x900').split('x'))
@@ -21,14 +21,14 @@ with App(people=False,run=('qa/walled.py',)) as a,sync_playwright() as p:
     cx.route('**/*',route);g=cx.new_page();g.set_default_timeout(9000);g.on('pageerror',lambda x:errors.append(str(x)));g.on('console',lambda m:errors.append(m.text) if m.type=='error' else None);n=[0]
     def shot(name):
         if shots: g.wait_for_timeout(500);n[0]+=1;g.screenshot(path=shots/f'{n[0]:02}-{name}.png')
-    def page(name): g.click(f'#rail a[href="#{name}"]');g.wait_for_selector(f'#view-{name}:not([hidden]) :is(.page,.case)')
+    def page(name): go_to(g,name);g.wait_for_selector(f'#view-{name}:not([hidden]) :is(.page,.case)')
     def person(username): g.click('#me');g.click(f'#meMenu [data-as={username}]');g.wait_for_function('n=>me?.username===n&&$("door").hidden',arg=username);g.wait_for_timeout(250)
     def says(sel,text): g.wait_for_function('([s,t])=>document.querySelector(s)?.innerText.includes(t)',arg=[sel,text])
     def saved(click):
         with g.expect_download() as d: g.click(click)
         return Path(d.value.path()).read_bytes(),d.value.suggested_filename
     g.goto(a.url);g.wait_for_selector('.cards');shot('sign-in');g.click('[data-as=officer]');says('.herotext h2','17 complaints');shot('today')
-    page('sources');says('#view-sources .lead','connections working');assert g.locator('.conn').count()==11;shot('connections')
+    page('sources');says('#view-sources .lead','connections working');assert g.locator('.conn').count()==12;shot('connections')
     page('places');says('#town','62 complaints');g.click('#town [data-town=Madurai]');says('#town','Shares a scam with');shot('places')
     raw,name=saved('#mapFile');m=json.loads(raw);assert name=='KAVAL-places.geojson' and m['type']=='FeatureCollection';step(f'map file saved with {len(m["features"])} shapes')
     # The second look-up, by another person who cannot see the first answer.
@@ -37,8 +37,8 @@ with App(people=False,run=('qa/walled.py',)) as a,sync_playwright() as p:
     g.click('#playForm button');says('#playOut','it has a record');shot('i4c');g.click('#i4cForm label:has([value=found])');g.fill('#i4cForm [name=ref]','PR-5000');g.click('#i4cForm .primary');says('#noteText','do not match');step('two I4C answers differ, and KAVAL says so')
     page('conflicts');says('#view-conflicts .list','Two officers got different answers')
     # A supervisor settles the serious one that blocks the bank notice.
-    g.click('#view-conflicts [data-clash="state:site:marudham-bank-kyc.example"]');says('.clashname','Working or stopped');g.click('#clashForm label:has([value="Site lab"])');g.fill('#clashForm [name=reason]','Checked it again today. The fake page still opens.');shot('disagreement');g.click('#clashForm .primary');says('#noteText','Settled')
-    g.click('#view-conflicts [data-show=done]');says('#view-conflicts .answer','Trusted: Site lab');step('serious disagreement settled')
+    g.click('#view-conflicts [data-clash="state:site:marudham-bank-kyc.example"]');says('.clashname','Working or stopped');g.click('#clashForm label:has([value="Website check"])');g.fill('#clashForm [name=reason]','Checked it again today. The fake page still opens.');shot('disagreement');g.click('#clashForm .primary');says('#noteText','Settled')
+    g.click('#view-conflicts [data-show=done]');says('#view-conflicts .answer','Trusted: Website check');step('serious disagreement settled')
     # A package about the biggest group.
     person('officer');page('groups');g.click('#flagAll');says('#view-groups','All reviewed');page('packages');g.select_option('#p-purpose',index=1);g.fill('#p-unit','Cyber Crime Police Station, Salem');g.select_option('#p-approver',label='DIG B (practice), Deputy Inspector General');says('#packChecks','7 of 7');shot('package-ready')
     g.click('#sendPack');says('#view-packages .desk','You cannot approve your own paper');g.click('#view-packages .desk [data-play]');g.wait_for_function('()=>me?.username==="dig"');says('#view-packages .desk','Read it yourself');shot('package-approve');g.click('#view-packages .desk [data-answer=approve]');says('#view-packages .ticket','is approved');shot('package-done')

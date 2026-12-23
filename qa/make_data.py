@@ -84,6 +84,9 @@ def write(name,rows,truth):
     with open(OUT/(name+'.csv'),'w',newline='',encoding='utf8') as f:
         w=csv.DictWriter(f,['id','district','language','story','payee','contact','role','date'],lineterminator='\n');w.writeheader();w.writerows(rows)
     (OUT/(name+'.truth.json')).write_text(json.dumps(truth,indent=1)+'\n',encoding='utf8',newline='\n')
-write('demo',*build(62,7,dict(neithal=17,kurinji=9,marudham=7,kadan=6,mullai=5)))
+rows,truth=build(62,7,dict(neithal=17,kurinji=9,marudham=7,kadan=6,mullai=5))
+# One person wrote the payment ID in words. KAVAL reads it, but it joins nothing until an officer confirms it.
+said=next(x for x in rows if x['id']=='TN-057');assert 'Loan tharom' in said['story'];said['story']='Loan tharom nu solli processing fee Rs 48,000 vaanginanga. kadan dot clear at axl ku potten. Phone eduka maatenguranga.';truth['TN-057']='kadan'
+write('demo',rows,truth)
 write('batch-30',*build(30,11,dict(neithal=6,kurinji=5,marudham=4)))
 write('batch-500',*build(500,23,dict(neithal=90,kurinji=60,marudham=45,kadan=40,mullai=35)))

@@ -17,9 +17,10 @@ const reasonFor=r=>r.priority==='High'?'Same payee and reported contact.':r.peer
 
 // ---- Queue ----
 const searchable=r=>{const t=[r.id,r.district,r.payee,r.contact,...(r.findings||[]).map(f=>f.value)].join(' ').toLowerCase();return t+' '+t.replace(/(\d)[ -](?=\d)/g,'$1')}
+const unsure=r=>(r.findings||[]).some(f=>f.spoken&&!f.mark)
 function matches(r){
  const f=$('filter').selectedIndex?$('filter').value:'',q=$('search').value.trim().toLowerCase()
- if(f==='open'?decisionOf(r):f==='site'?!siteFlag(r):f&&r.priority!==f)return false
+ if(f==='open'?decisionOf(r):f==='site'?!siteFlag(r):f==='spoken'?!unsure(r):f&&r.priority!==f)return false
  r.searchText??=searchable(r)
  // A phone can be saved with or without +91, so compare the ten digits.
  return r.searchText.includes(q)||/^[\d +-]+$/.test(q)&&r.searchText.includes(q.replace(/[ -]/g,'').replace(/^(?:\+?91|0)(?=\d{10}$)/,''))
@@ -34,7 +35,7 @@ function choose(id,from=''){
   $('search').value='';$('filter').selectedIndex=0
   note('Search and filter cleared to show '+id+'.')
  }
- state.selected=id;cameFrom=from;showAll=false
+ state.selected=id;cameFrom=from;showAll=false;marking=null
  render()
  $('detail').scrollTop=0
 }
@@ -42,7 +43,7 @@ function rowHTML(r){
  const strong=linksOf(r).filter(l=>l.status==='candidate'&&l.basis.length>1),same=strong.length?strong.map(l=>l.otherId):r.peers
  const why=same.length?(strong.length?'Same payee and contact as ':'Same payee as ')+same[0]+(same.length>1?' and '+(same.length-1)+' more':''):'No shared payee'
  const on=r.id===state.selected,site=siteFlag(r),done=decisionOf(r)
- return `<div class="row" role="option" data-id="${e(r.id)}" aria-selected="${on}" tabindex="${on?0:-1}"><b>${e(r.id)}</b><span>${e(r.district)}</span><em class="${r.priority}">${r.priority}</em><span class="why">${e(why)}</span><span class="done">${done?'✓ '+done.state:''}</span>${site?`<span class="site ${site.tone}">${site.text}</span>`:''}</div>`
+ return `<div class="row" role="option" data-id="${e(r.id)}" aria-selected="${on}" tabindex="${on?0:-1}"><b>${e(r.id)}</b><span>${e(r.district)}</span><em class="${r.priority}">${r.priority}</em><span class="why">${e(why)}</span><span class="done">${done?'✓ '+done.state:''}</span>${site?`<span class="site ${site.tone}">${site.text}</span>`:''}${unsure(r)?'<span class="site amber">A clue to confirm</span>':''}</div>`
 }
 
 // ---- Evidence ----
@@ -72,7 +73,7 @@ const upper=s=>s[0].toUpperCase()+s.slice(1)
 function foundHTML(r,all,groups){
  if(!r.findings)return '<p>Unknown. This build does not read identifiers from the text.</p>'
  if(!all.length)return '<p>No site, phone number, payment ID or messaging contact found. The text may still contain one the rules cannot read.</p>'
- return `<ol class="found">${groups.map((g,i)=>`<li><b>${i+1}</b><div><span class="id">${e(tidy(g.items[0].value))}</span>${g.lines.map(l=>`<p><b class="${l.status==='unknown'?'amber':''}">${e(upper(l.kinds.join(', ')))} · ${STATUS[l.status]}</b> <span class="soft">${e(l.reason)}</span></p>`).join('')}</div></li>`).join('')}</ol>${all.length>groups.length?`<button id="more">Show all ${all.length}</button>`:''}`
+ return `<ol class="found">${groups.map((g,i)=>`<li><b>${i+1}</b><div><span class="id">${e(tidy(mainOf(g).value))}</span>${g.lines.map(l=>`<p><b class="${l.status==='unknown'?'amber':''}">${e(upper(l.kinds.join(', ')))}, ${STATUS[l.status].toLowerCase()}</b> <span class="soft">${e(l.reason)}</span></p>`).join('')}${markHTML(g)}</div></li>`).join('')}</ol>${all.length>groups.length?`<button id="more">Show all ${all.length}</button>`:''}`
 }
 // Lines the listed name up against the reported one and marks each changed character.
 function compareHTML(m){
@@ -95,8 +96,54 @@ function siteHTML(r){
  return w.checks.slice(0,showAll?Infinity:PAGE).map(c=>{
   const [label,tone]=c.status==='lookalike'?['Look-alike','amber']:c.status==='unknown'?['Not compared','']:c.status==='no-match'?['Not on the list','']:reportedMatch(c)?['Previously reported','red']:['Listed genuine site','teal']
   const shown=c.matches.filter(m=>c.status!=='match'||m.type==='exact'||reportedMatch(c))
-  return `<div class="check"><p><span class="id">${e(c.host)}</span> <b class="${tone}">${label}</b></p>${shown.map(m=>`${compareHTML(m)}<p>${e(m.reason)}${m.type==='exact'?'':` <span class="soft">Listed as ${e(m.name)}.</span>`}</p>`).join('')}<p class="soft">${e(c.reason)}</p>${c.matches.some(m=>m.type==='exact'&&m.list==='genuine')?'':`<button class="no-print" data-visit="${e(c.host)}">Look at this site in the lab</button>`}</div>`
+  return `<div class="check"><p><span class="id">${e(c.host)}</span> <b class="${tone}">${label}</b></p>${shown.map(m=>`${compareHTML(m)}<p>${e(m.reason)}${m.type==='exact'?'':` <span class="soft">Listed as ${e(m.name)}.</span>`}</p>`).join('')}<p class="soft">${e(c.reason)}</p>${c.matches.some(m=>m.type==='exact'&&m.list==='genuine')?'':`<button class="no-print" data-visit="${e(c.host)}">Open this site twice and compare</button>`}</div>`
  }).join('')
+}
+// ---- What the officer says about a clue ----
+let marking=null,pointed=null
+const mainOf=g=>g.items.find(f=>f.mark)||g.items.find(f=>f.spoken)||g.items.find(f=>['upi','domain','phone','whatsapp','telegram'].includes(f.kind))||g.items[0]
+const KINDS_ADD={phone:'Phone number',upi:'Payment ID',domain:'Site',telegram:'Telegram name'}
+function markHTML(g){
+ if(!can('decide'))return ''
+ const f=mainOf(g),key=f.mark?.state==='added'?`new:${f.kind}:${f.start}:${f.end}`:Kaval.findingKey(f);if(!KINDS_ADD[f.kind==='whatsapp'?'phone':f.kind])return ''
+ if(marking?.key===key)return marking.what==='edited'?`<form class="mark" data-key="${e(key)}"><label>It should say<input name="value" value="${e(f.value)}" autocomplete="off" spellcheck="false"></label><button class="primary">Save it</button><button type="button" data-mark-stop>Cancel</button></form>`:`<form class="mark" data-key="${e(key)}"><label>Why is it wrong?<input name="reason" autocomplete="off" maxlength="300" placeholder="It is the bank's own help line"></label><button class="primary">Reject it</button><button type="button" data-mark-stop>Cancel</button></form>`
+ return `<div class="markers no-print" data-key="${e(key)}">${f.mark?`<button data-mark="cleared">Undo</button>`:`<button data-mark="confirmed" ${f.spoken?'class="primary"':''}>Confirm</button><button data-mark="edited">Correct</button><button data-mark="rejected">Reject</button>`}</div>`
+}
+function addHTML(r){
+ if(!can('decide'))return ''
+ if(marking?.what==='added')return `<form class="mark addone" id="addClue"><p><b>${marking.quote?`You chose “${e(marking.quote)}”`:'Select the words in the complaint above, or type them here.'}</b></p><label>What is it?<select name="kind">${Object.entries(KINDS_ADD).map(([k,t])=>`<option value="${k}" ${marking.kind===k?'selected':''}>${t}</option>`).join('')}</select></label><label>It says<input name="value" value="${e(marking.value||marking.quote||'')}" autocomplete="off" spellcheck="false"></label><button class="primary">Add it</button><button type="button" data-mark-stop>Cancel</button></form>`
+ const p=pointed?.id===r.id?pointed:null
+ return `<div class="markers no-print more-clues"><button data-add>Add a clue KAVAL missed</button>${Api.app?`<button data-point ${p?.busy?'disabled':''}>${p?.busy?'The AI is reading':'Ask the local AI to point'}</button>`:''}</div>${p?.list?`<ul class="pointed">${p.list.length?p.list.map((g,i)=>`<li>${g.state==='new'||g.state==='unclear'?`“${e(g.words)}” ${g.state==='new'?`reads as <b class="id">${e(tidy(g.value))}</b>. <button data-take="${i}">Add it</button>`:`<span class="soft">looks like a clue, but the rules cannot read it.</span> <button data-take="${i}">Type it in</button>`}`:`<span class="soft">“${e(g.words)}”: ${g.state==='known'?'KAVAL already has this one.':'these words are not in the complaint, so it was thrown away.'}</span>`}</li>`).join(''):'<li class="soft">The AI did not find anything to point at.</li>'}</ul>`:''}`
+}
+const keyForAdd=(kind,start,end)=>`new:${kind}:${start}:${end}`
+// A clue rejected in the text can still be named in the record beside it. Say so, or the links that stay look like a fault.
+function rejectedNote(r,key){
+ const f=r.findings.find(f=>Kaval.findingKey(f)===key),also=f&&[['payment',r.payee],['phone',r.contact]].some(([k,v])=>v&&Kaval.readClue(k,v)?.value===f.value)
+ return also?'Rejected in the text. The complaint record also names it, so those links stay.':'Rejected. The groups were worked out again.'
+}
+async function saveMark(d,said){
+ const s=state,r=caseOf(s.selected);$('msg').textContent=''
+ try{const next=await Api.mark(s,r,d);if(state!==s)return;const keep=s.selected;state={...next,selected:keep,decisions:s.decisions,others:null};marking=null;for(const k in drawn)if(k!=='lab'&&k!=='check')delete drawn[k];note(said);render();counts();$('found')?.scrollIntoView({block:'nearest'})}catch(err){fail(err)}
+}
+function takeWords(){
+ // The words chosen with the mouse in the story, as positions in the original text.
+ const box=document.querySelector('.story'),sel=getSelection();if(!box||!sel.rangeCount||sel.isCollapsed||!box.contains(sel.anchorNode)||!box.contains(sel.focusNode))return null
+ const g=sel.getRangeAt(0),plainTo=(node,off)=>{const q=document.createRange();q.selectNodeContents(box);q.setEnd(node,off);const f=q.cloneContents();f.querySelectorAll('sup').forEach(x=>x.remove());return f.textContent.length},start=plainTo(g.startContainer,g.startOffset),end=plainTo(g.endContainer,g.endOffset),story=caseOf(state.selected).story,quote=story.slice(start,end),lead=quote.length-quote.trimStart().length
+ return quote.trim()?{start:start+lead,end:start+quote.trimEnd().length,quote:quote.trim()}:null
+}
+$('detail').addEventListener('submit',ev=>{
+ ev.preventDefault();const f=ev.target
+ if(f.id==='addClue'){
+  const kind=f.kind.value,value=f.value.value.trim(),story=caseOf(state.selected).story;let {start,end}=marking
+  if(!(end>start)){start=story.toLowerCase().indexOf(value.toLowerCase());end=start+value.length;if(start<0||!value)return fail(Error('Select the words in the complaint first, so everyone can see where the clue came from.'))}
+  const got=Kaval.readClue(kind,value);if(!got)return fail(Error('KAVAL cannot read that as a phone number, payment ID or site. Check the spelling.'))
+  saveMark({state:'added',kind,value,start,end,key:keyForAdd(got.kind,start,end)},'Added. The groups were worked out again.')
+ }else if(f.dataset.key)saveMark(marking.what==='edited'?{state:'edited',key:f.dataset.key,value:f.value.value}:{state:'rejected',key:f.dataset.key,reason:f.reason.value},marking.what==='edited'?'Corrected. The groups were worked out again.':rejectedNote(caseOf(state.selected),f.dataset.key))
+})
+async function askToPoint(){
+ const s=state,r=caseOf(s.selected);pointed={id:r.id,busy:true};render()
+ try{const a=await Api.point(s,r);if(state.selected===r.id)pointed={id:r.id,list:a.pointed}}catch(err){pointed=null;fail(err)}
+ if(state.selected===r.id)render()
 }
 function linkList(links,label){
  if(!links.length)return ''
@@ -112,9 +159,9 @@ function detailHTML(r){
  <div class="top"><h2>${e(r.id)} · ${e(r.district)}</h2><em class="${r.priority}">${r.priority}</em><span>${e(reasonFor(r))}</span><span class="paper no-print">${cameFrom?`<button id="back">Back to ${e(cameFrom)}</button>`:''}${d?.state==='Flagged'&&sitesOf(r).length&&can('notice')?'<button id="notice">Prepare notice</button>':''}${d&&Api.app&&can('download')?`<a class="button" id="pack" data-file href="${e(Api.packUrl(state,r.id))}">Evidence pack</a>`:''}<button id="print" title="Print or save as PDF">Print</button></span></div>
  <div class="cols"><div class="main">
  <section><h3>Complaint text <span class="soft">${e(r.language)}</span></h3><p class="story" lang="${LANG[r.language]||''}">${storyHTML(r.story,groups)}</p></section>
- <section><h3>Site check <span class="soft">against ${plural(Kaval.demoWatchlist?.length||0,'invented site')}</span></h3>${siteHTML(r)}</section>
+ <section><h3>Site check <span class="soft">against ${Kaval.watchlist.length} known names</span></h3>${siteHTML(r)}</section>
  ${signsHTML(r)}
- <section><h3>Found in the text</h3>${foundHTML(r,all,groups)}</section>
+ <section id="found"><h3>Found in the text</h3>${foundHTML(r,all,groups)}${addHTML(r)}</section>
  </div><div class="side">
  <section><h3>From the complaint record</h3><dl class="facts"><div><dt>Payment recipient</dt><dd class="id">${e(r.payee||'Unknown')}</dd></div><div><dt>${ROLE[r.role]}</dt><dd class="id">${e(r.contact||'Unknown')}</dd></div></dl></section>
  ${groupHTML(r)}<section><h3>Linked complaints</h3>${linkList(linked,'Why linked?')||'<p>None. No other complaint names this payee.</p>'}</section>
@@ -144,6 +191,7 @@ function render(){
  visible=data.filter(matches)
  $('count').textContent=visible.length===data.length?'':visible.length+' of '+data.length
  $('queue').innerHTML=visible.map(rowHTML).join('')
+ $('results').innerHTML=Api.app&&can('download')&&state.batchId?`<span>Everything in one table</span><a class="button" data-file href="${e(Api.resultsUrl(state,'xlsx'))}">Excel</a><a class="button" data-file href="${e(Api.resultsUrl(state,'csv'))}">CSV</a>`:''
  $('empty').hidden=visible.length>0
  const r=caseOf(state.selected)
  $('detail').innerHTML=r?detailHTML(r):'<div class="case"><p>Select a complaint to inspect the evidence.</p></div>'
@@ -183,6 +231,12 @@ $('queue').onkeydown=ev=>{
 $('detail').onclick=ev=>{
  const b=ev.target.closest('button')
  if(!b)return
+ const d=b.dataset
+ if(d.mark){const key=b.parentElement.dataset.key;if(d.mark==='edited'||d.mark==='rejected'){marking={what:d.mark,key};render();$('detail').querySelector('form.mark input').focus()}else saveMark({state:d.mark,key},d.mark==='confirmed'?'Confirmed. The groups were worked out again.':'Undone.');return}
+ if(d.markStop!==undefined){marking=null;render();return}
+ if(d.add!==undefined){marking={what:'added',...takeWords()};if(marking.quote)marking.kind=['upi','phone','domain','telegram'].find(k=>Kaval.readClue(k,marking.quote))||'phone';render();$('detail').querySelector('#addClue [name=value]').focus();return}
+ if(d.point!==undefined){askToPoint();return}
+ if(d.take){const g=pointed.list[+d.take];marking={what:'added',start:g.start,end:g.end,quote:g.words,value:g.value,kind:g.kind};render();$('detail').querySelector('#addClue [name=value]').focus();return}
  if(b.dataset.visit){go('lab');checkSite('https://'+b.dataset.visit+'/')}
  else if(b.dataset.group){group=b.dataset.group;delete drawn.groups;go('groups')}
  else if(b.id==='notice'){startNotice(state.selected)}

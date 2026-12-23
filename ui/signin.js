@@ -1,11 +1,16 @@
 // Who is using KAVAL. The app asks before it shows anything. The single page saves nothing, so it has no sign-in.
 let me=null,practising=[]
 const can=right=>!Api.app||!!me?.can.includes(right)
-const DOTS=()=>{let d='';for(let y=8,n=0;y<616;y+=10.4,n++)for(let x=(n%2)*6;x<500;x+=12)if(inside(x,y))d+=`M${x} ${y.toFixed(1)}h0`;return d}
+let flat='',doorMap=null
+const DOTS=()=>{if(!flat)for(let y=8,n=0;y<616;y+=10.4,n++)for(let x=(n%2)*6;x<500;x+=12)if(inside(x,y))flat+=`M${x} ${y.toFixed(1)}h0`;return flat}
 const initials=n=>n.replace(/\(.*\)/,'').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase()
 function door(html){
- $('door').innerHTML=`<div class="doorart" aria-hidden="true"><svg viewBox="0 0 510 620"><path d="${DOTS()}"/></svg></div><div class="doorin"><div class="brand"><b>KAVAL</b><span lang="ta">காவல்</span></div>${html}<p id="doorMsg" role="alert"></p></div>`
- $('door').hidden=false;$('rail').inert=$('shell').inert=true;$('door').querySelector('input,button')?.focus()
+ const first=!$('door').firstChild
+ if(first)$('door').innerHTML='<div class="doorart" aria-hidden="true"><div class="night"></div></div><div class="doorin"></div>'
+ $('door').querySelector('.doorin').innerHTML=`<div class="brand big"><b>KAVAL</b><span lang="ta">காவல்</span></div>${html}<p id="doorMsg" role="alert"></p>`
+ $('door').hidden=false;$('top').inert=$('shell').inert=true
+ if(first)doorMap=nightMap($('door').querySelector('.night'),{seat:(w,h)=>({x:w*.5,y:h*.5,size:Math.min(w*1.25,h*1.02)})})
+ $('door').querySelector('input,button')?.focus()
 }
 const doorFail=err=>{$('doorMsg').textContent=err.message;$('door').querySelectorAll('button').forEach(b=>b.disabled=false)}
 const field=(id,label,type='text',more='')=>`<label>${label}<input id="${id}" type="${type}" ${more} required></label>`
@@ -17,7 +22,7 @@ function drawDoor(s,why=''){
 }
 const ownForm=()=>door(`<h1>Make the first administrator</h1><p>This person adds everyone else. Use a password of 10 letters or more.</p><form id="ownForm">${field('oName','Full name','text','autocomplete="name"')}${field('oUser','Sign-in name, small letters','text','autocomplete="username" autocapitalize="none" spellcheck="false"')}${field('oPass','Password','password','autocomplete="new-password" minlength="10"')}<button class="go">Make the account</button><button type="button" class="plain" data-door="back">Back</button></form>`)
 const passForm=must=>door(`<h1>${must?'Choose your own password':'Change your password'}</h1><p>${must?'The first password was only for getting in.':'Your other windows will be signed out.'} Use 10 letters or more.</p><form id="passForm">${field('pOld','Password you use now','password','autocomplete="current-password"')}${field('pNew','New password','password','autocomplete="new-password" minlength="10"')}<button class="go">Save it</button>${must?'':'<button type="button" class="plain" data-door="close">Cancel</button>'}</form>`)
-const closeDoor=()=>{$('door').hidden=true;$('door').innerHTML='';$('rail').inert=$('shell').inert=false}
+const closeDoor=()=>{doorMap?.end();doorMap=null;$('door').hidden=true;$('door').innerHTML='';$('top').inert=$('shell').inert=false}
 // Called after every successful sign-in. It keeps the page the person was on.
 async function enter(s){
  me=s.user;if(me.mustChange)return passForm(true)

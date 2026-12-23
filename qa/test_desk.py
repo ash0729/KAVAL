@@ -98,7 +98,7 @@ def older_data_is_upgraded(_):
         copy=sqlite3.connect(d/'kaval.db.before-v2');assert copy.execute('PRAGMA user_version').fetchone()[0]==1 and copy.execute('SELECT COUNT(*) FROM notices').fetchone()[0]==1;copy.close()
         assert flag(a,{'batchId':b},'Z-1',1,'Dismissed').json()['by']=='Officer A (practice)'
 def every_connection_explains_itself(a):
-    c=a.get(K+'sources').json()['connections'];assert len({x['id'] for x in c})==len(c)==13 and {x['side'] for x in c}=={'in','check','out'}
+    c=a.get(K+'sources').json()['connections'];assert len({x['id'] for x in c})==len(c)==14 and {x['side'] for x in c}=={'in','check','out'}
     for x in c: assert all(x[k] for k in ('id','name','how','about','leaves','state','stateText')) and x['how'] in ('built in','file','by hand','off') and (x['text'] or x['id']=='places'),x
     assert {x['id'] for x in c if x['state']=='never'}=={'portals','sending'} and next(x for x in c if x['id']=='bank')['state']=='waiting'
     for s in ('bank','telecom','sites'): raw=a.get(K+f'sources/{s}/sample.csv');assert raw.status==200 and a.upload(K+f'sources/{s}/file','mine.csv',raw.body).status==201,s
@@ -175,7 +175,7 @@ def evidence_travels_with_the_notice(a):
     assert opened(a.get(K+f'papers/{ref}.zip')).fp.getvalue()==z.fp.getvalue(),'two downloads must be the same file'
 def a_disagreement_stops_a_notice(a):
     u='https://marudham-bank-kyc.example/verify';b,r=ready_notice(a,u,'marudham-bank-kyc.example');load_sources(a,'sites');d=draft(a,b,r,url=u,ground='Impersonation of a bank or company');x=a.post(K+'drafts',d);assert x.status==422 and x.json()['fields']==['sources'],x.body
-    a.use('dig');c=next(c for c in intel(a,b)['disagreements'] if c['subject']['value']=='marudham-bank-kyc.example');assert a.post(K+'disagreements',dict(batchId=b['batchId'],id=c['id'],basis=c['basis'],trust='Site lab',reason='Checked again today')).status==200;a.use('officer');assert a.post(K+'drafts',d).status==201
+    a.use('dig');c=next(c for c in intel(a,b)['disagreements'] if c['subject']['value']=='marudham-bank-kyc.example');assert a.post(K+'disagreements',dict(batchId=b['batchId'],id=c['id'],basis=c['basis'],trust='Website check',reason='Checked again today')).status==200;a.use('officer');assert a.post(K+'drafts',d).status==201
 def returned_files_are_compared(a):
     b,r=ready_notice(a);ref=a.post(K+'drafts',draft(a,b,r)).json()['ref'];a.use('dig');verdict(a,ref);raw=a.get(K+f'papers/{ref}.zip').body;send=lambda d:a.upload(K+'papers/check-file','x.zip',d).json()
     assert send(raw)['result']=='same' and send(b'hello')['result']=='unknown' and send(raw[:900])['result']=='unknown'

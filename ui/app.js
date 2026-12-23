@@ -1,11 +1,11 @@
 // KAVAL shell: shared helpers, the open set of complaints, page switching and the open menu.
 // Text from complaints and web pages is always escaped and never becomes a link.
 const $=id=>document.getElementById(id), e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-const VIEWS={home:'Today',complaints:'Complaints',groups:'Linked groups',places:'Places',lab:'Site lab',check:'Check a message',i4c:'I4C look-up',conflicts:'Disagreements',notices:'Notices',packages:'Packages',sources:'Connections',history:'History',proof:'Proof',guide:'Guide'}
+const VIEWS={home:'Today',complaints:'Complaints',groups:'Linked groups',places:'Places',lab:'Check a website',check:'Check a message',rules:'Set the rules',i4c:'I4C look-up',conflicts:'Disagreements',notices:'Notices',packages:'Packages',sources:'Connections',history:'History',proof:'Proof',guide:'Guide'}
 const drawn={}, ICON={
- pass:'<svg viewBox="0 0 24 24" aria-label="Passed"><circle cx="12" cy="12" r="11" fill="#08685d"/><path d="M7 12.500l3.500 3.500L17 9" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/></svg>',
- block:'<svg viewBox="0 0 24 24" aria-label="Not ready"><circle cx="12" cy="12" r="11" fill="#9b2f17"/><path d="M8 8l8 8M16 8l-8 8" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/></svg>',
- unknown:'<svg viewBox="0 0 24 24" aria-label="Unknown"><circle cx="12" cy="12" r="10" fill="#fff" stroke="#7a4d00" stroke-width="2"/><path d="M9.300 9.500a2.700 2.700 0 1 1 3.700 2.500c-.700.300-1 .800-1 1.600M12 16.600v.100" fill="none" stroke="#7a4d00" stroke-width="2" stroke-linecap="round"/></svg>'}
+ pass:'<svg viewBox="0 0 24 24" aria-label="Passed"><circle cx="12" cy="12" r="11" fill="#00704d"/><path class="tick" pathLength="1" d="M7 12.500l3.500 3.500L17 9" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ block:'<svg viewBox="0 0 24 24" aria-label="Not ready"><path d="M7.600 1.200h8.800l6.400 6.400v8.800l-6.400 6.400H7.600l-6.400-6.400V7.600z" fill="#b9241a"/><path d="M8.300 8.300l7.400 7.400M15.700 8.300l-7.400 7.400" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/></svg>',
+ unknown:'<svg viewBox="0 0 24 24" aria-label="Unknown"><circle cx="12" cy="12" r="10" fill="#fff" stroke="#6b4a00" stroke-width="2"/><path d="M9.300 9.500a2.700 2.700 0 1 1 3.700 2.500c-.700.300-1 .800-1 1.600M12 16.600v.100" fill="none" stroke="#6b4a00" stroke-width="2" stroke-linecap="round"/></svg>'}
 let state,previous=null,view='home',loading=0
 
 const decisionOf=r=>{const d=state.decisions.get(r.id);return d&&d.state!=='Reopened'?d:undefined}
@@ -17,7 +17,7 @@ const ist=at=>new Date(at).toLocaleString('en-GB',{timeZone:'Asia/Kolkata',dateS
 const day=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short'})
 const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]
 const tidy=v=>v.replace(/^\+91(\d{5})(\d{5})$/,'+91 $1 $2')
-const sitesOf=r=>[...new Set((r.findings||[]).filter(f=>f.kind==='domain').map(f=>f.value.replace(/^www\./,'')))]
+const sitesOf=r=>[...new Set((r.findings||[]).filter(f=>f.kind==='domain'&&f.status!=='excluded'&&(!f.spoken||f.mark)).map(f=>f.value.replace(/^www\./,'')))]
 
 function note(text,undo=false){$('noteText').textContent=text;$('undo').hidden=!undo}
 function fail(err){note('');$('msg').textContent=err.message}
@@ -54,23 +54,43 @@ async function counts(){
   waitingPapers=papers.filter(p=>p.state==='waiting'&&can('approve')&&p.makerId!==me?.id)
   const put=(id,n)=>{$(id).textContent=n||''},half=x.checks.filter(c=>c.state==='waiting'&&c.byId!==me?.id&&can('i4c')).length
   put('navConflicts',x.disagreements.filter(d=>d.state!=='settled').length);put('navI4c',half);put('navNotices',waitingPapers.filter(p=>p.kind==='notice').length);put('navPackages',waitingPapers.filter(p=>p.kind==='package').length)
+  for(const k of ['i4c','notices']){const s=document.querySelector(`#rail [data-set=${k}]`),n=[...s.querySelectorAll('.count')].reduce((a,c)=>a+(+c.textContent||0),0);s.firstElementChild.classList.toggle('wait',n>0);s.firstElementChild.title=n?n+' waiting':''}
  }catch{}
 }
 function shell(){
  const {data}=state,done=decidedCount(state),high=data.filter(r=>r.priority==='High').length,shared=new Set(data.filter(r=>r.peers.length).map(r=>r.payee.toLowerCase())).size
- $('stats').innerHTML=[[data.length,data.length===1?'complaint':'complaints'],[shared,shared===1?'shared payee':'shared payees'],[high,'high priority'],[done+' / '+data.length,'reviewed']].map(([n,k])=>`<span><b>${n}</b> ${k}</span>`).join('')+`<span class="soft">${e(state.source)}</span>`
+ $('stats').innerHTML=[[data.length,data.length===1?'complaint':'complaints'],[shared,shared===1?'shared payee':'shared payees'],[high,'high priority'],[done+' / '+data.length,'reviewed']].map(([n,k])=>`<span><b>${n}</b> ${k}</span>`).join('')+`<span class="from">${e(state.source)}</span>`
  $('navOpen').textContent=data.length-done;$('navGroups').textContent=state.campaigns.length
 }
 function draw(){
  shell()
+ const opened=$('view-'+view).hidden
  for(const v in VIEWS)$('view-'+v).hidden=v!==view
- document.querySelectorAll('#rail a').forEach(a=>a.hash==='#'+view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))
- $('title').textContent=VIEWS[view]
- if(!drawn[view]){drawn[view]=true;({home:drawHome,complaints:render,groups:drawGroups,places:drawPlaces,lab:drawLab,check:drawCheck,i4c:drawI4c,conflicts:drawConflicts,notices:drawNotices,packages:drawPackages,sources:drawSources,history:drawHistory,proof:drawProof,guide:drawGuide})[view]()}
+ document.body.dataset.view=view;$('title').textContent=VIEWS[view];mark()
+ if(opened)arrive($('view-'+view))
+ if(!drawn[view]){drawn[view]=true;({home:drawHome,complaints:render,groups:drawGroups,places:drawPlaces,lab:drawLab,check:drawCheck,rules:drawRules,i4c:drawI4c,conflicts:drawConflicts,notices:drawNotices,packages:drawPackages,sources:drawSources,history:drawHistory,proof:drawProof,guide:drawGuide})[view]()}
 }
+// The header: a word for each group of pages, and the pages of the open group below it in large letters.
+addEventListener('scroll',()=>document.body.classList.toggle('down',scrollY>60),{passive:true})
+// Tamil words and long ranks need more room than English ones, so the header measures itself and gives up the least useful parts first.
+function fitTop(){
+ const t=$('top'),mast=t.querySelector('.mast'),tools=t.querySelector('.tools'),wide=innerWidth>=900
+ t.className='';if(!wide)return
+ const spill=()=>tools.getBoundingClientRect().right>mast.getBoundingClientRect().right-parseFloat(getComputedStyle(mast).paddingRight)+1||$('rail').lastElementChild.previousElementSibling.getBoundingClientRect().right>tools.getBoundingClientRect().left-4
+ for(const c of ['t1','t2','t3','t4','t5']){if(!spill())break;t.classList.add(c)}
+ const last=t.querySelector('.on>.pages a:last-child'),meets=()=>last&&last.getBoundingClientRect().right>$('stats').getBoundingClientRect().left-20
+ for(const c of ['s1','s2','s3'])if(meets())t.classList.add(c);else break
+}
+function mark(){
+ document.querySelectorAll('#rail .set').forEach(s=>{const on=s.dataset.set===view||!!s.querySelector(`a[href="#${view}"]`);s.classList.toggle('on',on);on?s.firstElementChild.setAttribute('aria-current','true'):s.firstElementChild.removeAttribute('aria-current')})
+ document.querySelectorAll('#rail a').forEach(a=>a.hash==='#'+view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))
+ fitTop();const b=document.querySelector('#rail .on .head');if(b){$('rail').style.setProperty('--rail',($('rail').offsetLeft-$('brand').offsetLeft)+'px');$('under').style.cssText=`left:${b.offsetLeft}px;width:${b.offsetWidth}px`;if(innerWidth<900)b.scrollIntoView({block:'nearest',inline:'center'})}
+}
+$('rail').onclick=ev=>{const b=ev.target.closest('.head');if(b)go(b.parentElement.dataset.set)}
+new ResizeObserver(()=>{document.documentElement.style.setProperty('--top',$('top').offsetHeight+'px');mark()}).observe($('top'));{const again=new ResizeObserver(mark);again.observe($('stats'));again.observe($('me'))}
 function go(to,focus=true){
  if(location.hash!=='#'+to)location.hash=to
- if(view!==to){if($('undo').hidden)note('');view=to;$('views').scrollTop=0;scrollTo(0,0);draw();if(focus)$('title').focus({preventScroll:true})}
+ if(view!==to){if($('undo').hidden)note('');view=to;scrollTo(0,0);draw();if(focus)$('title').focus({preventScroll:true})}
 }
 window.onhashchange=()=>{const v=location.hash.slice(1);if(VIEWS[v])go(v)}
 function openCase(id){go('complaints');choose(id);if(innerWidth<900)$('detail').scrollIntoView()}

@@ -17,6 +17,8 @@ const TIMES={double:2,triple:3,rettai:2,இரட்டை:2}
 const UPI='ybl|ibl|axl|upi|apl|paytm|okaxis|okhdfcbank|okicici|oksbi|sbi|icici|hdfcbank|axisbank|kotak|yesbank|idfcbank|idfcfirst|idbi|federal|freecharge|waaxis|waicici|wasbi|cnrb|pnb|iob|indianbank|kvb|tmb|valid[a-z]+'
 const TLD='com|in|org|net|co|xyz|top|shop|online|site|store|info|live|click|app|vip|club|example'
 const kindOf={phone:['phone','whatsapp'],payment:['upi'],upi:['upi'],site:['domain','url'],domain:['domain','url'],telegram:['telegram']}
+// The part before the @, whose dots may be written as words too.
+const ID='[a-z0-9][a-z0-9._-]{1,40}(?:\\s*(?:\\(\\s*dot\\s*\\)|\\s+dot\\s+)\\s*[a-z0-9][a-z0-9_-]{0,40}){0,3}',noDots=s=>s.replace(/\s*(?:\(\s*dot\s*\)|\s+dot\s+)\s*/gi,'.')
 function spokenClues(story,known=[]){
  const out=[],taken=(s,t)=>known.some(f=>f.start<t&&s<f.end)||out.some(f=>f.start<t&&s<f.end),add=(kind,value,start,end,reason)=>{if(!taken(start,end))out.push({kind,value,start,end,quote:story.slice(start,end),reason})}
  // Digits said as words, possibly mixed with written digits.
@@ -36,9 +38,9 @@ function spokenClues(story,known=[]){
    i=j-1
   }
  }
- for(const m of story.matchAll(new RegExp(`(?<![\\p{L}\\p{N}.])([a-z0-9][a-z0-9._-]{1,40})\\s*(?:\\(\\s*at\\s*\\)|\\[\\s*at\\s*\\]|\\bat the rate(?: of)?\\b|\\b@ the rate\\b)\\s*(${UPI})(?![a-z0-9.])`,'giu')))add('upi',(m[1]+'@'+m[2]).toLowerCase(),m.index,m.index+m[0].length,'The @ is written as words.')
+ for(const m of story.matchAll(new RegExp(`(?<![\\p{L}\\p{N}.])(${ID})\\s*(?:\\(\\s*at\\s*\\)|\\[\\s*at\\s*\\]|\\bat the rate(?: of)?\\b|\\b@ the rate\\b)\\s*(${UPI})(?![a-z0-9.])`,'giu')))add('upi',(noDots(m[1])+'@'+m[2]).toLowerCase(),m.index,m.index+m[0].length,'The @ is written as words.')
  // A bare "at" counts only before an ending that is not also a word or a bank: "paid at SBI" is not an ID.
- for(const m of story.matchAll(/(?<![\p{L}\p{N}.])([a-z0-9][a-z0-9._-]{2,40})\s+at\s+(ybl|ibl|axl|okaxis|okhdfcbank|okicici|oksbi|waaxis|waicici|wasbi)(?![a-z0-9.])/giu))add('upi',(m[1]+'@'+m[2]).toLowerCase(),m.index,m.index+m[0].length,'The @ is written as a word.')
+ for(const m of story.matchAll(new RegExp(`(?<![\\p{L}\\p{N}.])(${ID})\\s+at\\s+(ybl|ibl|axl|okaxis|okhdfcbank|okicici|oksbi|waaxis|waicici|wasbi)(?![a-z0-9.])`,'giu')))add('upi',(noDots(m[1])+'@'+m[2]).toLowerCase(),m.index,m.index+m[0].length,'The @ is written as a word.')
  for(const m of story.matchAll(new RegExp(`(?<![\\p{L}\\p{N}.])((?:[a-z0-9][a-z0-9-]{0,40}\\s*(?:\\(\\s*dot\\s*\\)|\\[\\s*(?:dot|\\.)\\s*\\]|\\s+dot\\s+)\\s*){1,3})(${TLD})(?![\\p{L}\\p{N}])`,'giu')))add('domain',(m[1].replace(/\s*(?:\(\s*dot\s*\)|\[\s*(?:dot|\.)\s*\]|\s+dot\s+)\s*/gi,'.')+m[2]).toLowerCase(),m.index,m.index+m[0].length,'The dots are written as words.')
  return out.sort((a,b)=>a.start-b.start)
 }

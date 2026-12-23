@@ -86,14 +86,18 @@ async def look(browser,name,url,shots,practice,step,trust=False,again=True):
                 try: await page.wait_for_load_state(state,timeout=most)
                 except Error: pass
             await page.wait_for_timeout(300)
+        w=profile['viewport']['width'];h=profile['viewport']['height']
         for tries in range(3):
-            try: seen=await page.evaluate(READ);break
+            try:
+                # The window is made as tall as the picture. A picture beyond the window hangs on very long pages.
+                tall=min(TALL[name],max(h,await page.evaluate('document.documentElement.scrollHeight')))
+                if tall!=h: await page.set_viewport_size({'width':w,'height':tall});h=tall;await page.wait_for_timeout(200)
+                seen=await page.evaluate(READ);break
             except Error: # the page was moving on to another address
                 if tries==2: raise
                 await page.wait_for_timeout(900)
-        w=profile['viewport']['width'];h=min(TALL[name],max(profile['viewport']['height'],seen['size'][1]))
-        try: png=await page.screenshot(full_page=True,clip={'x':0,'y':0,'width':w,'height':h},animations='disabled',timeout=9000)
-        except Error: h=profile['viewport']['height'];png=await page.screenshot(timeout=9000)
+        try: png=await page.screenshot(animations='disabled',timeout=9000)
+        except Error: png=await page.screenshot(timeout=9000)
         sha=hashlib.sha256(png).hexdigest();(shots/(sha+'.png')).write_bytes(png)
         asks=[]
         for f in seen['fields']:

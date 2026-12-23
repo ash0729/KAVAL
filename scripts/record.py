@@ -18,7 +18,7 @@ for c in found:
     if ai and ai['status']=='ok': c['ai']=ai
     for v in c['views'].values():
         if v['ok']:
-            im=Image.open(shots/(v['sha256']+'.png')).convert('RGB');f=io.BytesIO();im.thumbnail((1000,1200));im.save(f,'JPEG',quality=74,optimize=True)
+            im=Image.open(shots/(v['sha256']+'.png')).convert('RGB');f=io.BytesIO();w=900 if im.width>1000 else 560;im=im.resize((w,round(im.height*w/im.width)),Image.LANCZOS);im.save(f,'JPEG',quality=74,optimize=True)
             pictures[v['sha256']]='data:image/jpeg;base64,'+base64.b64encode(f.getvalue()).decode();v['text']=v['text'][:1500]
 out.write_text('window.RECORDED='+json.dumps({'captures':found,'shots':pictures},ensure_ascii=False).replace('</','<\\/')+'\n',encoding='utf8',newline='\n')
 print('recorded',len(found),'sites',round(out.stat().st_size/1024),'KB', {c['host'].split('.')[0]:c['result']['status']+(' +ai' if c.get('ai') else '') for c in found})

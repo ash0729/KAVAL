@@ -3,14 +3,25 @@ import io,json,sys,zipfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]));sys.stdout.reconfigure(encoding='utf8')
 from playwright.sync_api import sync_playwright
-from qa.client import App
+from qa.client import App,go_to
 from qa.test_service import GOOD,xlsx
 def text(pg,s): return pg.inner_text(s)
-def view(pg,n): pg.click(f'#rail a[href="#{n}"]'); pg.wait_for_selector(f'#view-{n}:not([hidden])')
+def view(pg,n): go_to(pg,n); pg.wait_for_selector(f'#view-{n}:not([hidden])')
 def give(pg,name,data): pg.set_input_files('#file',{'name':name,'mimeType':'application/octet-stream','buffer':data})
 def switch(pg,who): pg.click('#me'); pg.click(f'#meMenu [data-as={who}]'); pg.wait_for_function("n=>me?.username===n&&document.querySelector('#door').hidden",arg=who); pg.wait_for_timeout(300)
+MENU="""()=>{const B=s=>{const x=[...document.querySelectorAll(s)].filter(e=>e.checkVisibility()).map(e=>e.getBoundingClientRect());return x.length?[Math.min(...x.map(b=>b.left)),Math.max(...x.map(b=>b.right))]:[1e9,0]},h=B('#rail .head'),t=B('.tools>*'),p=B('#rail .pages a'),s=B('#stats>*'),room=innerWidth-parseFloat(getComputedStyle(document.querySelector('.mast')).paddingRight);return [h[1]>t[0],t[1]>room+1,p[1]>s[0],document.querySelector('#me').hidden]}"""
+def menu_fits(pg):
+    """In English and in Tamil, for the person with the longest rank, nothing in the top bar is cut off or overlaps."""
+    switch(pg,'dig')
+    for tongue in ('English','Tamil'):
+        if tongue=='Tamil': pg.set_viewport_size({'width':1366,'height':768}); pg.click('#tongue'); pg.wait_for_selector('#rail .head [lang=ta]')
+        for w in (900,1024,1180,1280,1366,1440,1920):
+            pg.set_viewport_size({'width':w,'height':768}); pg.wait_for_timeout(60)
+            for n in ('home','complaints','lab','i4c','notices','history'):
+                pg.evaluate("n=>go(n)",n); pg.wait_for_timeout(40); hit=pg.evaluate(MENU); assert not any(hit),('the menu is cut off or overlaps',tongue,w,n,hit)
+    pg.set_viewport_size({'width':1366,'height':768}); pg.click('#tongue'); switch(pg,'officer')
 def roles_see_only_their_own_buttons(pg,app):
-    for h in (620,700,768): pg.set_viewport_size({'width':1366,'height':h}); assert pg.evaluate("()=>{const r=document.querySelector('#rail');return r.scrollHeight<=r.clientHeight+1}"),('the menu is cut off at height',h)
+    menu_fits(pg)
     view(pg,'complaints'); assert pg.is_visible('#review'); switch(pg,'auditor'); view(pg,'complaints'); assert pg.locator('#review,#dismiss,#reason').count()==0 and 'can read but not decide' in text(pg,'.decision') and pg.is_hidden('#importer')
     for n,gone in (('groups','#flagAll'),('i4c','#i4cForm'),('conflicts','#clashForm'),('notices','#noticeForm'),('packages','#packForm'),('sources','[data-give],[data-remove]')): view(pg,n); pg.wait_for_selector(f'#view-{n} .page'); pg.wait_for_timeout(500); assert pg.locator(f'#view-{n} '+gone).count()==0,n
     view(pg,'history'); pg.wait_for_selector('[name=person]'); pg.select_option('[name=person]','Officer A (practice)'); pg.wait_for_function("()=>[...document.querySelectorAll('.timeline li:not(.dayhead) b:first-child')].every(b=>b.textContent==='Officer A (practice)')")
@@ -57,7 +68,7 @@ def decisions_stay_after_reload(pg,app):
     z=zipfile.ZipFile(d.value.path()); assert 'fingerprints.txt' in z.namelist() and json.loads(z.read('complaint.json'))['id']==id
 def whole_story(pg,app):
     pg.click('.herotext .go'); pg.wait_for_selector('.graph'); pg.click('.node >> nth=0'); pg.wait_for_selector('.story'); pg.click('[data-visit]'); pg.wait_for_selector('#verdict',timeout=20000)
-    assert 'hiding something' in text(pg,'#verdict') and 'Checked' in text(pg,'#labResult') and 'Recorded' not in text(pg,'#labResult'); assert pg.evaluate("()=>[...document.querySelectorAll('.eyes img')].every(i=>i.naturalWidth>300)")
+    assert 'Do not trust this site' in text(pg,'#verdict') and 'hiding something' in text(pg,'.stagebox') and 'Checked' in text(pg,'#labResult') and 'Recorded' not in text(pg,'#labResult'); assert pg.evaluate("()=>[...document.querySelectorAll('.eyes img')].every(i=>i.naturalWidth>300)")
     view(pg,'complaints'); pg.click('#review'); pg.click('#notice'); pg.wait_for_selector('[data-check=rank][data-status=block]'); assert pg.is_disabled('#makeDraft')
     pg.click('#example'); pg.wait_for_selector('#makeDraft:not([disabled])'); pg.click('#makeDraft'); pg.wait_for_selector('#view-notices .desk:has-text("You cannot approve your own paper")'); switch(pg,'dig'); pg.click('#view-notices [data-answer=approve]'); pg.wait_for_selector('#view-notices .ticket'); code=text(pg,'.code')
     with pg.expect_download() as d: pg.click('[data-get=docx]')

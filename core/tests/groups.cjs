@@ -1,10 +1,10 @@
 // Tests for groups, warning signs, trends and the notice gate. Run with: node core/tests/groups.cjs
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
-for(const f of ['engine','campaigns','gate'])require('../'+f+'.js')
+for(const f of ['engine','address','clues','campaigns','gate'])require('../'+f+'.js')
 const K=globalThis.Kaval,file=n=>fs.readFileSync(path.join(__dirname,'../../qa',n),'utf8')
 let n=0
 const row=(story,extra={})=>({id:'T-'+String(++n).padStart(3,'0'),district:'Salem',language:'English',story,payee:'',contact:'',role:'unknown',...extra})
-const go=rows=>K.review(rows,{demoWatchlist:true}),sets=r=>r.campaigns.map(c=>[...c.complaints].sort())
+const go=(rows,marks)=>K.review(rows,{demoWatchlist:true,marks}),sets=r=>r.campaigns.map(c=>[...c.complaints].sort())
 
 test('one strong clue joins two complaints',()=>{
  const a=row('Paid through one@ybl.'),b=row('He gave one@ybl for the fee.'),c=row('Paid through two@ybl.')
@@ -37,7 +37,10 @@ for(const name of ['demo','batch-30','batch-500'])test('groups match the answer 
  const map={};const add=(g,ids)=>ids.forEach(id=>map[id]=g)
  if(Array.isArray(of))of.forEach((g,i)=>add(i,g.ids||g));else for(const [k,v] of Object.entries(of))Array.isArray(v)?add(k,v):typeof v==='string'&&v&&(map[k]=v)
  assert.ok(Object.keys(map).length>5,'answer sheet not understood')
- const got={};for(const c of go(rows).campaigns)c.complaints.forEach(id=>got[id]=c.id)
+ // A clue written in words joins nothing until an officer confirms it. The answer sheet is about what is true, so confirm those first.
+ const first=go(rows),marks={},spoken=first.results.filter(r=>r.findings.some(f=>f.spoken));assert.equal(spoken.length,name==='demo'?1:0)
+ for(const r of spoken){assert.ok(!first.campaigns.some(c=>c.complaints.includes(r.id)),r.id+' joined before anyone confirmed it');marks[r.id]={};for(const f of r.findings)if(f.spoken)marks[r.id][K.findingKey(f)]={state:'confirmed',kind:f.kind,value:f.value,start:f.start,end:f.end}}
+ const got={};for(const c of go(rows,marks).campaigns)c.complaints.forEach(id=>got[id]=c.id)
  let wrong=0,missed=0
  for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){const a=rows[i].id,b=rows[j].id,same=map[a]!==undefined&&map[a]===map[b],joined=got[a]!==undefined&&got[a]===got[b];if(same&&!joined)missed++;if(!same&&joined)wrong++}
  assert.deepEqual({wrong,missed},{wrong:0,missed:0})

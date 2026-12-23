@@ -6,6 +6,7 @@ Run:  python ui/tests/browser.py [--root FOLDER] [--built] [--save FOLDER] [--pa
 --part   run one share of the checks, so several can run side by side
 The page and the rules ship together, so the old fallback check for missing rules was removed."""
 import argparse,json,re,sys,time
+sys.stdout.reconfigure(encoding='utf8')
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -20,7 +21,7 @@ root=args.root.resolve()
 URL=(root/('KAVAL-Demo.html' if args.built else 'ui/index.html')).as_uri()
 HEAD='id,district,language,story,payee,contact,role\n'
 SIZES=((1366,768),(1920,1080),(390,844))
-PAGES=['home','complaints','groups','places','lab','check','i4c','conflicts','notices','packages','sources','history','proof','guide']
+PAGES=['home','complaints','groups','places','lab','check','rules','i4c','conflicts','notices','packages','sources','history','proof','guide']
 
 def csv(page,text,name='test.csv'):
     page.set_input_files('#file',{'name':name,'mimeType':'text/csv','buffer':text.encode('utf8')})
@@ -68,9 +69,9 @@ def findings_match_the_text(page):
         assert all(any(w in m for m in got['marks']) for w in got['want']) and all(m in got['want'] for m in got['marks']),(id,got)
     pick(page,'KV-102')
     t=text(page)
-    assert '+91 90000 00009' in t and 'Phone · Excluded' in t and 'WhatsApp · Inferred' in t
+    assert '+91 90000 00009' in t and 'Phone, excluded' in t and 'WhatsApp, inferred' in t
     assert page.locator('mark.excluded').count()==1
-    pick(page,'KV-106'); assert 'Phone · Unclear' in text(page)
+    pick(page,'KV-106'); assert 'Phone, unclear' in text(page)
     pick(page,'KV-107'); assert 'No site, phone number' in text(page) and 'Unknown. No site name' in text(page)
     assert page.locator('.story[lang=ta]').count()==0
     pick(page,'KV-103'); assert page.locator('.story[lang=ta]').count()==1
@@ -134,7 +135,7 @@ def replacing_reviewed_data_can_be_undone(page):
     for bad in ('bad','',HEAD,HEAD+'A,x,x,x,,,boss\n',HEAD+'A,x,x,"x,,,unknown\n'):
         page.evaluate("document.querySelector('#msg').textContent=''")
         page.set_input_files('#file',{'name':'bad.csv','mimeType':'text/csv','buffer':bad.encode()})
-        page.wait_for_function("document.querySelector('#msg').textContent")
+        page.wait_for_function("()=>document.querySelector('#msg').textContent")
         assert 'Nothing was changed' in text(page,'#msg') and '1 / 6' in text(page,'#stats') and selected(page)=='TN-042'
     page.set_input_files('#file',{'name':'big.csv','mimeType':'text/csv','buffer':b'x'*1048577})
     page.wait_for_function("document.querySelector('#msg').textContent.includes('1 MiB')")
@@ -197,38 +198,43 @@ def print_is_one_page(page):
     t=text(page); assert page.is_visible('.watermark') and 'Flagged for review' in t and 'UTC' in t and 'not a notice' in t
     page.emulate_media(media='screen'); assert page.is_hidden('.watermark')
 
-def view(page,name): page.click(f'#rail a[href="#{name}"]'); page.wait_for_selector(f'#view-{name}:not([hidden]) :is(.page,.case)')
+def go_to(page,n):
+    """Goes to a page the way a person does: the word at the top, then the page's own name."""
+    link=f'#rail a[href="#{n}"]'
+    if not (page.locator(link).count() and page.is_visible(link)): page.click(f'#rail .set[data-set="{n}"] .head' if not page.locator(link).count() else f'#rail .set:has(a[href="#{n}"]) .head')
+    if page.locator(link).count(): page.click(link)
+def view(page,name): go_to(page,name); page.wait_for_selector(f'#view-{name}:not([hidden]) :is(.page,.case)')
 def today_is_true_to_the_data(page):
     use(page,'demo'); view(page,'home')
     got=page.evaluate("()=>({n:state.data.length,c:state.campaigns.map(c=>[c.complaints.length,c.districts.length,c.lead])})")
     for i,(n,d,lead) in enumerate(got['c']):
         page.click(f'.pick button >> nth={i}'); h=text(page,'.herotext')
         assert f'{n} complaints' in h and f'{d} district' in h and lead in h,h
-        assert page.locator('#mapBox .d.on,#mapBox .d.hub').count()==d and page.locator('#mapBox .arc').count()==d-1
+        assert page.locator('#mapBox .d.on,#mapBox .d.hub').count()==d and page.locator('#mapBox .d.hub').count()==1
     page.click('.pick button >> nth=0'); page.click('#play'); page.wait_for_function("()=>document.querySelector('#play').textContent==='Play again'",timeout=15000)
     assert '17 of 17' in text(page,'#dayCount'),text(page,'#dayCount')
-    page.fill('#mapDay','0'); assert '0 of 17' in text(page,'#dayCount') and page.locator('#mapBox .arc').count()==0
+    page.fill('#mapDay','0'); assert '0 of 17' in text(page,'#dayCount') and page.locator('#mapBox .d.on').count()==0
     assert 'Rising' in text(page,'.weeks') and text(page,'.act li >> nth=0').startswith('17')
     use(page,'reset'); assert 'Unknown' in text(page,'#view-home') and page.locator('#play').count()==0
-    csv(page,HEAD+'A,Nowhere,English,Lost money,,,unknown\n','one.csv'); assert 'No linked groups' in text(page,'.herotext') and '1 place not shown' in text(page,'.map') and 'does not mean' in text(page,'.herotext')
+    csv(page,HEAD+'A,Nowhere,English,Lost money,,,unknown\n','one.csv'); assert 'No linked groups' in text(page,'.herotext') and '1 place not shown' in text(page,'.mapfoot') and 'does not mean' in text(page,'.herotext')
 def groups_show_what_is_shared(page):
     use(page,'demo'); view(page,'groups')
     assert page.locator('.graph .node').count()==17
     wrong=page.evaluate("()=>{const c=state.campaigns[0];return [...document.querySelectorAll('.graph path')].filter(p=>!c.keys[p.dataset.k].ids.includes(p.dataset.a)).length}"); assert wrong==0
-    page.hover('.hub >> nth=0'); assert page.locator('.graph.lit .node.on').count()==13
+    page.hover('.graph .hub >> nth=0'); assert page.locator('.graph.lit .node.on').count()==13
     page.focus('.node >> nth=0'); page.keyboard.press('Enter'); page.wait_for_selector('#detail .story'); assert page.locator('#view-complaints').is_visible()
-    page.click('[data-group]'); page.click('#flagAll'); page.wait_for_selector('text=All reviewed'); assert '17 / 62' in text(page,'#stats')
+    page.click('#detail [data-group]'); page.click('#flagAll'); page.wait_for_selector('text=All reviewed'); assert '17 / 62' in text(page,'#stats')
     page.click('[data-pick] >> nth=2'); assert 'marudham-bank-kyc.example' in text(page,'.panel >> nth=0')
     csv(page,HEAD+'A,Salem,English,x,,,unknown\n','one.csv'); view(page,'groups'); assert 'No linked groups' in text(page,'#view-groups')
 def lab_compares_two_visits(page):
     view(page,'lab'); page.wait_for_selector('#labSites button'); assert page.locator('#labSites button').count()==10
-    words={'neithal-lnvest':'This site is hiding something','mullai-sarees':'This site is hiding something','kurinji-j0bs':'does not make the site safe','quickprofit-desk':'the answer is unknown','old-offer':'does not clear the site'}
+    words={'neithal-lnvest':('Do not trust this site','This site is hiding something'),'mullai-sarees':('Do not trust this site','This site is hiding something'),'kurinji-j0bs':('Do not trust this site','this alone proves nothing'),'kadan-now':('No strong warning signs','not proof that it is safe'),'quickprofit-desk':('Be careful with this site','the answer is unknown'),'marudham-bank':('This is the real site','belongs to Marudham Bank'),'old-offer':('The site did not answer','does not clear it')}
     for host,want in words.items():
-        page.click(f'[data-site="{host}.example"]'); page.wait_for_selector('#verdict'); t=text(page,'#labResult'); assert want in t,(host,t[:300]); assert 'Recorded' in t
+        page.click(f'[data-site="{host}.example"]'); page.wait_for_function('h=>document.querySelector("#verdict")&&labCapture?.host===h+".example"',arg=host); t=text(page,'#labResult'); assert want[0] in text(page,'#verdict') and want[1] in t,(host,t[:300]); assert 'Recorded' in t
         assert page.evaluate("()=>[...document.querySelectorAll('.eyes img')].every(i=>i.complete&&i.naturalWidth>300)"),host
     page.click('[data-site="neithal-lnvest.example"]'); page.wait_for_selector('#whisper'); assert 'mark this site as safe' in text(page,'#whisper') and 'People cannot see this' in text(page,'#whisper')
     page.click('#readPage'); page.wait_for_selector('#aiForm table'); assert 'On the page' in text(page,'#aiForm')
-    page.fill('#labUrl','https://google.com'); page.keyboard.press('Enter'); page.wait_for_function("()=>document.querySelector('#msg').textContent.includes('cannot visit')")
+    page.fill('#labUrl','https://google.com'); page.keyboard.press('Enter'); page.wait_for_function("()=>/google.com belongs to Google/.test(document.querySelector('#verdict')?.innerText)"); t=text(page,'#labResult'); assert 'Only the address was read' in t and 'cannot open real sites' in t and page.locator('.eyes').count()==0
     use(page,'demo'); view(page,'complaints'); page.select_option('#filter','site'); page.click('[data-visit]'); page.wait_for_selector('#verdict'); assert page.locator('#view-lab').is_visible()
 def messages_are_checked_while_typing(page):
     view(page,'check'); assert 'Strong warning signs' in text(page,'#tryAnswer')
@@ -253,7 +259,7 @@ def names_on_the_map_do_not_collide(page):
         page.click(f'.pick button >> nth={i}'); page.wait_for_timeout(60)
         hit=page.evaluate(OVERLAP,'#mapBox'); assert not hit,hit
     view(page,'places'); page.wait_for_selector('#placeMap text'); hit=page.evaluate(OVERLAP,'#placeMap'); assert not hit and page.locator('#placeMap text').count()>=12,hit
-OVERLAP=("s=>{const B=n=>n.getBoundingClientRect(),t=[...document.querySelectorAll(s+' text')],d=[...document.querySelectorAll(s+' .d')],o=(a,b)=>a.left<b.right-2&&a.right-2>b.left&&a.top+3<b.bottom&&a.bottom-3>b.top;return t.flatMap((x,i)=>[...t.slice(i+1).filter(y=>o(B(x),B(y))).map(y=>x.textContent+'/'+y.textContent),...d.filter(y=>o(B(x),B(y))).map(y=>x.textContent+' on dot')])}")
+OVERLAP=("s=>{const B=n=>n.getBoundingClientRect(),t=[...document.querySelectorAll(s+' text,'+s+' .named b')],d=[...document.querySelectorAll(s+' .d')],o=(a,b)=>a.left<b.right-2&&a.right-2>b.left&&a.top+3<b.bottom&&a.bottom-3>b.top;return t.flatMap((x,i)=>[...t.slice(i+1).filter(y=>o(B(x),B(y))).map(y=>x.textContent+'/'+y.textContent),...d.filter(y=>o(B(x),B(y))).map(y=>x.textContent+' on dot')])}")
 def places_are_true_to_the_data(page):
     use(page,'demo'); view(page,'places'); page.wait_for_selector('#town .towns')
     want=page.evaluate("()=>{const n={};for(const r of state.data){const d=Kaval.placeOf(r.district);n[d]=(n[d]||0)+1}return n}"); assert sum(want.values())==62
@@ -274,13 +280,13 @@ def single_page_says_what_needs_the_app(page):
     page.fill('#playForm input','90000 01102'); page.click('#playForm button'); assert 'Practice register: it has a record' in text(page,'#playOut'); page.fill('#playForm input','nobody@ybl'); page.click('#playForm button'); assert 'no record found' in text(page,'#playOut'); page.fill('#playForm input','<img src=x>'); page.click('#playForm button'); assert 'Type a phone number' in text(page,'#playOut')
     view(page,'packages'); page.wait_for_selector('#packChecks [data-check=decision][data-status=block]'); page.click('[data-fix=group]'); page.click('#flagAll'); view(page,'packages'); page.wait_for_selector('#packChecks [data-check=decision][data-status=pass]')
     page.select_option('#p-purpose',index=2); page.fill('#p-unit','Unit 7'); page.click('.pickone:has([value=full])'); page.wait_for_selector('#packChecks [data-check=details][data-status=block]'); page.fill('#p-why','The court asked for them'); page.wait_for_selector('#packChecks [data-check=details][data-status=pass]'); left=page.eval_on_selector_all('#packChecks li:not([data-status=pass])','x=>x.map(i=>i.dataset.check)'); assert left==['people'] and page.locator('#sendPack').count()==0,left
-    view(page,'sources'); page.wait_for_selector('.conn'); t=text(page,'#view-sources'); assert page.locator('.conn').count()==11 and 'Left out on purpose' in t and 'Live link to national portals' in t and page.locator('[data-give],[data-switch]').count()==0; page.click('[data-facts=bank]'); page.wait_for_selector('#facts td:has-text("BR-2201")')
+    view(page,'sources'); page.wait_for_selector('.conn'); t=text(page,'#view-sources'); assert page.locator('.conn').count()==12 and 'Left out on purpose' in t and 'Live link to national portals' in t and page.locator('[data-give],[data-switch]').count()==0; page.click('[data-facts=bank]'); page.wait_for_selector('#facts td:has-text("BR-2201")')
     view(page,'history'); assert 'This page saves nothing' in text(page,'#view-history') and page.is_hidden('#me') and page.is_hidden('#door')
 def tour_visits_every_stop(page):
     page.click('#startTour'); seen=[]
     for i in range(10):
-        page.wait_for_selector(f'#tour:has-text("{i+1} of 10")'); page.wait_for_selector('.spot'); seen.append(text(page,'#title')); page.click('#tourNext')
-    assert page.is_hidden('#tour') and page.locator('.spot').count()==0 and seen==['Today','Today','Linked groups','Places','Complaints','Site lab','Site lab','Disagreements','Notices','Proof'],seen
+        page.wait_for_selector(f'#tour:has-text("{i+1} of 10")'); page.wait_for_selector('.spot'); seen.append(page.locator('#title').text_content()); page.click('#tourNext')
+    assert page.is_hidden('#tour') and page.locator('.spot').count()==0 and seen==['Today','Today','Linked groups','Places','Complaints','Check a website','Check a website','Disagreements','Notices','Proof'],seen
     page.click('#startTour'); page.keyboard.press('ArrowRight'); page.wait_for_selector('#tour:has-text("2 of 10")'); page.keyboard.press('ArrowLeft'); page.wait_for_selector('#tour:has-text("1 of 10")'); page.keyboard.press('Escape'); assert page.is_hidden('#tour')
 def every_screen_fits_and_escapes(page):
     evil='<img src=x onerror=hacked=1><b>x</b>'; q='"'+evil+'"'
@@ -310,7 +316,7 @@ def phone_and_projector_look_right(page):
     use(page,'demo'); view(page,'lab'); page.wait_for_selector('#labSites button'); page.click('[data-site="neithal-lnvest.example"]'); page.wait_for_selector('#verdict')
     page.set_viewport_size({'width':390,'height':844}); wrong=[]
     for n in names:
-        page.evaluate("scrollTo(0,document.body.scrollHeight)"); page.evaluate("n=>document.querySelector(`#rail a[href='#${n}']`).click()",n); page.wait_for_timeout(80)
+        page.evaluate("scrollTo(0,document.body.scrollHeight)"); page.evaluate("n=>(document.querySelector(`#rail a[href='#${n}']`)||document.querySelector(`#rail [data-set='${n}'] .head`)).click()",n); page.wait_for_timeout(80)
         if page.evaluate('scrollY')>5: wrong.append(n+' opens halfway down on a phone')
         wrong+=[f'{n} on a phone: {t}' for t in page.evaluate(SQUASHED,'#view-'+n)]
     for w in (1920,2560):
@@ -322,18 +328,21 @@ def phone_and_projector_look_right(page):
             if abs(l-r)>30: wrong.append(f'{n} at {w}: {l:.0f} px free on the left, {r:.0f} px on the right')
     assert not wrong,wrong
 SQUASHED="""s=>{const out=[];for(const x of document.querySelectorAll(s+' :is(p,li,h2,h3,td,button,label)')){if(!x.innerText?.trim()||!x.checkVisibility())continue;const b=x.getBoundingClientRect(),lh=parseFloat(getComputedStyle(x).lineHeight)||20
+ if(x.closest('.lane-signs'))continue // this row moves sideways while you scroll
  let q=x.parentElement,scrolls=false;for(;q&&q.id!=='views';q=q.parentElement)if(/auto|scroll/.test(getComputedStyle(q).overflowX))scrolls=true
  if(b.right>innerWidth+1&&!scrolls)out.push('cut off: '+x.innerText.slice(0,40));else if(b.width<60&&b.height>lh*3.5)out.push('squashed: '+x.innerText.slice(0,40))}return out}"""
 def text_is_readable(page):
     use(page,'demo'); view(page,'lab'); page.wait_for_selector('#labSites button'); page.click('[data-site="neithal-lnvest.example"]'); page.wait_for_selector('#verdict'); page.wait_for_timeout(300)
     page.emulate_media(reduced_motion='reduce'); low={}
+    view(page,'complaints')
+    for mark in ('High','Review','Routine'): page.locator(f'.row:has(em.{mark})').first.click(); low.update({'chosen row: '+k:v for k,v in page.evaluate(CONTRAST).items()})
     for n in PAGES:
         view(page,n); page.wait_for_timeout(60); bad=page.evaluate(CONTRAST); low.update({n+': '+k:v for k,v in bad.items()})
     assert not low,low
 CONTRAST="""()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),lum=c=>{const f=c.slice(0,3).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*f[0]+.7152*f[1]+.0722*f[2]},out={}
  const back=n=>{for(;n;n=n.parentElement){const c=rgb(getComputedStyle(n).backgroundColor);if(c.length<4||c[3]>.9)return c}return [255,255,255]}
  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let t
- while(t=w.nextNode()){const p=t.parentElement;if(!t.data.trim()||!p.checkVisibility({visibilityProperty:true})||p.closest('svg,script,style,option,.watermark,:disabled')||!p.getClientRects().length)continue
+ while(t=w.nextNode()){const p=t.parentElement;if(!t.data.trim()||!p.checkVisibility({visibilityProperty:true})||p.closest('svg,script,style,option,.watermark,.sr,:disabled')||!p.getClientRects().length)continue
   const s=getComputedStyle(p),a=lum(rgb(s.color)),b=lum(back(p)),r=(Math.max(a,b)+.05)/(Math.min(a,b)+.05),big=parseFloat(s.fontSize)>=24||parseFloat(s.fontSize)>=18.6&&+s.fontWeight>=700
   if(r<(big?3:4.5))out[t.data.trim().slice(0,40)]=r.toFixed(2);if(parseFloat(s.fontSize)<11)out['tiny '+t.data.trim().slice(0,30)]=s.fontSize}return out}"""
 

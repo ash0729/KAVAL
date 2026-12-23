@@ -5,6 +5,11 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from core.service.__main__ import busy
 PRACTICE=json.loads((ROOT/'core/practice-people.json').read_text(encoding='utf8'))['password']
+def go_to(pg,n):
+    """Goes to a page the way a person does: the word at the top, then the page's own name."""
+    link=f'#rail a[href="#{n}"]'
+    if not (pg.locator(link).count() and pg.is_visible(link)): pg.click(f'#rail .set[data-set="{n}"] .head' if not pg.locator(link).count() else f'#rail .set:has(a[href="#{n}"]) .head')
+    if pg.locator(link).count(): pg.click(link)
 class Reply:
     def __init__(self,status,body,headers): self.status,self.body,self.headers=status,body,headers
     def json(self): return json.loads(self.body)

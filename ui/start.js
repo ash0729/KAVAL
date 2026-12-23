@@ -1,12 +1,12 @@
 // The guided tour, then start-up.
 const flagShip=()=>state.campaigns.find(c=>/lnvest/.test(c.lead))||state.campaigns[0]
 const TOUR=[
- {v:'home',at:'.hero',t:'Many complaints, one scam',p:'Each dot is a district. The lines join complaints that share the same clue.',run(){focusGroup=flagShip()?.id||'';drawHome();if($('play')&&!matchMedia('(prefers-reduced-motion:reduce)').matches)play()}},
+ {v:'home',at:'#mapBox',t:'Many complaints, one scam',p:'Each post is a district. The yellow lines join districts that share the same clue. Move the mouse to steer the light.',run(){focusGroup=flagShip()?.id||'';drawHome();if($('play')&&!calm())play()}},
  {v:'home',at:'.act',t:'Start with the biggest group',p:'KAVAL puts the most useful work at the top. It is a suggestion, not a verdict.'},
  {v:'groups',at:'.graph',t:'See what they share',p:'Complaints are on the sides. The shared payment IDs, phones and sites are in the middle. Point at one to follow its lines.',run(){group=flagShip()?.id||'';drawGroups()}},
  {v:'places',at:'#placeMap',t:'See which stations should talk',p:'Yellow diamonds are where banks and phone companies place the money and the numbers. The lines show which districts complained.',run(){placeFilter={type:'',group:flagShip()?.id||'',from:'',to:''};placePicked='';return drawPlaces()}},
  {v:'complaints',at:'.story',t:'Every clue is marked in the words',p:'KAVAL underlines exactly what it found, in Tamil, English or both mixed. You can always check it yourself.',run(){const c=flagShip();if(c)choose(c.complaints.find(id=>siteFlag(caseOf(id)))||c.complaints[0])}},
- {v:'lab',at:'#verdict',t:'Catch a site that hides',p:'KAVAL opened this address twice. The scanner saw a garden blog. The phone saw a trading scam.',run:()=>labCapture?.host==='neithal-lnvest.example'?0:checkSite('https://neithal-lnvest.example/'),need:'lab'},
+ {v:'lab',at:'#verdict',t:'Check any website',p:'KAVAL reads the address, opens it twice and gives a plain answer. This one showed a computer a garden blog and a person a trading scam.',run:()=>labCapture?.host==='neithal-lnvest.example'&&!labBusy?0:checkSite('https://neithal-lnvest.example/'),need:'lab'},
  {v:'lab',at:'#whisper',t:'It even whispers to the AI',p:'The scam page hides a message telling AI checkers to call it safe. KAVAL finds the message and does not obey it.',need:'lab'},
  {v:'conflicts',at:'.versus',t:'When two sources disagree',p:'One says the site works. The other says it is gone. KAVAL shows both and waits for an officer to decide.',run:()=>drawConflicts()},
  {v:'notices',at:'#view-notices .panel',t:'Slow down before blocking',p:'Every check must pass. Then a second, senior officer must approve. Nothing is ever sent by itself.',run:()=>drawNotices()},
@@ -33,8 +33,8 @@ document.addEventListener('keydown',ev=>{
  else if(ev.key==='ArrowRight'||ev.key==='PageDown'){ev.preventDefault();tourTo(step+1)}
  else if((ev.key==='ArrowLeft'||ev.key==='PageUp')&&step>0){ev.preventDefault();tourTo(step-1)}
 })
-$('mode').textContent=Api.app?'KAVAL app':'Single page'
-$('modeText').textContent=Api.app?'Saves on this computer only.':'Nothing is saved. Site checks are recordings.'
+$('mode').textContent=Api.app?'Saved on this computer':'Nothing is saved here'
+$('mode').title=Api.app?'You are using the KAVAL app.':'This is the single page. Its site checks are recordings.'
 view=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'home'
 ;(async()=>{
  if(!Api.app){show(Api.set('demo'));return}

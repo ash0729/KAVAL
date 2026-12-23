@@ -5,7 +5,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root))
 from playwright.sync_api import sync_playwright
 from core.service.demo import fill
-from qa.client import App
+from qa.client import App,go_to
 arg=lambda k,d=None:sys.argv[sys.argv.index(k)+1] if k in sys.argv else d
 out=Path(arg('--out',root/'guide'));out.mkdir(parents=True,exist_ok=True);W,H=map(int,arg('--size','1280x760').split('x'));count=0
 with App(people=False) as app,sync_playwright() as p:
@@ -14,7 +14,7 @@ with App(people=False) as app,sync_playwright() as p:
         global count
         pg.mouse.move(2,2) if n not in HOVER else None;pg.wait_for_timeout(350);pg.screenshot(path=out/(n+'.png'));count+=1
     HOVER={'groups'}
-    def view(n): pg.click(f'#rail a[href="#{n}"]');pg.wait_for_selector(f'#view-{n}:not([hidden]) :is(.page,.case)')
+    def view(n): go_to(pg,n);pg.wait_for_selector(f'#view-{n}:not([hidden]) :is(.page,.case)')
     def says(s,t): pg.wait_for_function('([s,t])=>document.querySelector(s)?.innerText.includes(t)',arg=[s,t])
     def person(u): pg.click('#me');pg.click(f'#meMenu [data-as={u}]');pg.wait_for_function('n=>me?.username===n&&$("door").hidden',arg=u);pg.wait_for_timeout(300)
     def quiet(): pg.evaluate("()=>{const n=document.querySelector('#note');if(n)n.hidden=true}")
@@ -24,11 +24,11 @@ with App(people=False) as app,sync_playwright() as p:
     view('check');shot('check');view('i4c');pg.click('#view-i4c [data-show=all]');pg.click('#view-i4c [data-clue="payment|neithal.pay2@okaxis"]');person('dig');view('i4c');pg.click('#view-i4c [data-clue="payment|neithal.pay2@okaxis"]');says('#view-i4c .stack','stays hidden until you save yours');shot('i4c')
     pg.click('#i4cForm label:has([value=found])');pg.fill('#i4cForm [name=ref]','PR-5000');pg.click('#i4cForm .primary');says('#noteText','do not match')
     view('conflicts');pg.click('#view-conflicts [data-clash="state:site:marudham-bank-kyc.example"]');says('.clashname','Working or stopped');shot('disagreement')
-    pg.click('#clashForm label:has([value="Site lab"])');pg.fill('#clashForm [name=reason]','Checked it again today. The fake page still opens.');pg.click('#clashForm .primary');says('#noteText','Settled')
+    pg.click('#clashForm label:has([value="Website check"])');pg.fill('#clashForm [name=reason]','Checked it again today. The fake page still opens.');pg.click('#clashForm .primary');says('#noteText','Settled')
     person('officer');view('groups');pg.click('#flagAll');says('#view-groups','All reviewed');view('packages');pg.select_option('#p-purpose',index=1);pg.fill('#p-unit','Cyber Crime Police Station, Salem');pg.select_option('#p-approver',label='DIG B (practice), Deputy Inspector General');says('#packChecks','7 of 7');quiet();shot('package')
     pg.click('#sendPack');says('#view-packages .desk','You cannot approve your own paper');view('complaints');pg.fill('#search','marudham-bank-kyc');pg.locator('.row').first.click();pg.click('#review');pg.click('#notice');says('#gates','checks passed');pg.click('#example');pg.fill('#n-url','https://marudham-bank-kyc.example/verify');says('#gates','11 of 11');quiet();shot('notice')
     pg.click('#makeDraft');says('#view-notices .desk','Waiting for');person('dig');view('packages');says('#view-packages .desk','Read it yourself');shot('approve');pg.click('#view-packages .desk [data-answer=approve]');says('#view-packages .ticket','is approved')
-    view('notices');says('#view-notices .desk','Read it yourself');pg.click('#view-notices .desk [data-answer=approve]');says('#view-notices .ticket','is approved');quiet();pg.evaluate("document.querySelector('#views').scrollTop=0");shot('ticket')
+    view('notices');says('#view-notices .desk','Read it yourself');pg.click('#view-notices .desk [data-answer=approve]');says('#view-notices .ticket','is approved');quiet();pg.evaluate("scrollTo(0,0)");shot('ticket')
     if arg('--word'):
         with pg.expect_download() as d: pg.click('#view-notices [data-get=docx]')
         d.value.save_as(arg('--word'))

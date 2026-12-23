@@ -102,8 +102,8 @@ function disagreements(input){
   // Working or already stopped. Only the newest answer from each source counts.
   const newest=new Map();for(const r of mine)if(['working','stopped'].includes(r.state)&&(newest.get(r.source)?.on||'')<=r.on)newest.set(r.source,r)
   const cap=u.kind==='site'?captures.filter(c=>c.host===u.value).sort((a,b)=>a.at<b.at?1:-1)[0]:null
-  const now=[...[...newest.values()].map(r=>({...say(r),state:r.state})),...(cap?[{source:'Site lab',says:cap.live?'still working':'did not answer',on:dayOf(cap.at),ref:cap.id,state:cap.live?'working':'stopped'}]:[])]
-  if(now.some(s=>s.state==='working')&&now.some(s=>s.state==='stopped'))add('state',u.kind==='site'?'stop':'check','Working or stopped?',subject,now.map(({state,...s})=>s),ids,'One source says it still works and another says it does not. The newer answer may be right, but that needs checking.',u.kind==='site'?'Check the site again in the Site lab, then ask the list owner what was taken down.':'Ask for a fresh reply before you act.')
+  const now=[...[...newest.values()].map(r=>({...say(r),state:r.state})),...(cap?[{source:'Website check',says:cap.live?'still working':'did not answer',on:dayOf(cap.at),ref:cap.id,state:cap.live?'working':'stopped'}]:[])]
+  if(now.some(s=>s.state==='working')&&now.some(s=>s.state==='stopped'))add('state',u.kind==='site'?'stop':'check','Working or stopped?',subject,now.map(({state,...s})=>s),ids,'One source says it still works and another says it does not. The newer answer may be right, but that needs checking.',u.kind==='site'?'Check the site again, then ask the list owner what was taken down.':'Ask for a fresh reply before you act.')
   // Dates that cannot both be true.
   for(const r of mine){
    const early=r.since?u.rows.filter(x=>x.date&&x.date<r.since):[],late=r.until?u.rows.filter(x=>x.date&&x.date>r.until):[]
@@ -141,7 +141,7 @@ function clueTable(input){
  for(const r of results)if(!keep||keep.has(r.id))for(const c of cluesOf(r)){
   const k=c.kind+'|'+c.value;if(!map.has(k))map.set(k,{...c,ids:[],districts:new Set(),dates:[]});const x=map.get(k);x.ids.push(r.id);x.districts.add(r.district);if(r.date)x.dates.push(r.date)
  }
- const listed=new Map((K.demoWatchlist||[]).map(w=>[w.host,w.list]))
+ const listed=new Map((K.watchlist||K.demoWatchlist||[]).map(w=>[w.host,w.list]))
  return [...map.values()].map(x=>{
   const d=x.dates.sort(),all=checks.filter(c=>c.kind===x.kind&&c.value===x.value).sort((a,b)=>a.at<b.at?1:-1),c=all.find(c=>c.state!=='waiting'),half=all.find(c=>c.state==='waiting'),old=c&&now&&Date.parse(now)-Date.parse(c.at)>FRESH_DAYS*864e5
   return {kind:x.kind,value:x.value,ids:x.ids,count:x.ids.length,districts:[...x.districts].sort(),first:d[0]||'',last:d[d.length-1]||'',listed:x.kind==='site'?listed.get(x.value)||'':'',

@@ -46,6 +46,8 @@ box.onclick=async ev=>{
  else if(b.id==='makeDraft'){b.disabled=true;$('msg').textContent='';try{const p=await Api.draft(state,form,caseOf(noticeFor));openRef.notice=p.ref;form={};note('Sent to '+p.approver+' for approval.');delete drawn.history;delete drawn.sources;await drawNotices();counts();box.querySelector('.desk')?.scrollIntoView({block:'nearest'})}catch(err){fail(err);recheck()}}
 }
 box.onsubmit=async ev=>{
- ev.preventDefault();if(ev.target.id!=='verifyForm')return
+ ev.preventDefault()
+ if(ev.target.id==='handForm'){$('msg').textContent='';try{const p=await Api.delivered(paperData.notice,$('handTo').value);paperData.notice=await Api.paper(p.ref);note('Written down. The three-hour clock is running.');delete drawn.history;await drawNotices()}catch(err){fail(err)}return}
+ if(ev.target.id!=='verifyForm')return
  try{const v=await Api.verify($('vRef').value,$('vCode').value);$('vOut').innerHTML=v.genuine?`<b class="teal">✓ Real ${v.kind==='package'?'package':'draft'}.</b> Approved on ${ist(v.at)} by ${e(v.approver)}, ${e(v.rank)}. It is about <span class="id">${e(v.url)}</span>. If the paper says anything else, do not act on it.`:'<b class="red">✕ Not real, or it was changed.</b> Do not act on it.'}catch(err){fail(err)}
 }}

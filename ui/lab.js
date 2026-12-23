@@ -1,11 +1,58 @@
-// Site lab: the same address opened twice, once as a scanner and once as a phone, shown side by side.
-let labSites=null,labCapture=null,labUrl='',labBusy=false,labForm=null
-const LOOK={hiding:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 6 12 6s9.500 6 9.500 6-3.500 6-9.500 6-9.500-6-9.500-6zM4 20L20 4" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/><circle cx="12" cy="12" r="2.800" fill="currentColor"/></svg>',same:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h10v9H3zM15 8h6v11h-6zM6 17h4" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"/></svg>'}
-LOOK.unknown=LOOK.gone='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M9.300 9.500a2.700 2.700 0 1 1 3.700 2.500c-.700.300-1 .800-1 1.600M12 16.600v.100" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></svg>'
-const EXTRA={same:'The two pages match. That does not make the site safe. A fake site can show everyone the same fake page.',unknown:'KAVAL could not compare the pages, so the answer is unknown. It does not guess.',gone:'There is nothing to compare. This does not clear the site.',hiding:'It shows one thing to a checking computer and another to a person on a phone.'}
-function eyesHTML(c){
- const f=(who,v,frame,title,text)=>`<figure><figcaption><b>${title}</b><span class="soft">${text}</span></figcaption><div class="${frame} ${labBusy?'scanning':''}">${v?.ok?`<img alt="Picture of the page shown to the ${who}: ${e(v.title)}" src="${e(Api.shot(v))}">`:`<div class="blank">${labBusy?'Opening the page':'This visit did not finish.'}</div>`}</div></figure>`
- return `<div class="eyes">${f('scanner',c?.views.scanner,'screen','What a scanner sees','A desktop computer that says it is a scanner')}${f('phone',c?.views.phone,'phone','What a person sees','The same address on an Android phone')}</div>`
+// Check a website: read the address while it is typed, open the site twice, and say plainly what was found.
+// Fixed rules give the verdict. The local AI may only read a name off the picture or copy words into a form.
+let labSites=null,labCapture=null,labUrl='',labBusy=false,labForm=null,labJob=null,labAsk='',labTurn=0,labPast=null,aiNow=null,aiAsked=false
+const SHAPE={
+ stop:'<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M36 3h48l33 33v48l-33 33H36L3 84V36z" fill="#fff"/><path d="M38 9h44l29 29v44l-29 29H38L9 82V38z" fill="#b9241a"/><text x="60" y="59" text-anchor="middle" class="en">STOP</text><text x="60" y="86" text-anchor="middle" class="ta">நில்</text></svg>',
+ careful:'<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M60 8l54 98H6z" fill="#b9241a" stroke="#b9241a" stroke-width="9" stroke-linejoin="round"/><path d="M60 31l35 64H25z" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M60 48v24" stroke="#10201a" stroke-width="9" stroke-linecap="round"/><circle cx="60" cy="85" r="5.500" fill="#10201a"/></svg>',
+ real:'<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="#fff"/><path class="tick" pathLength="1" d="M34 62l18 18 36-40" fill="none" stroke="#00704d" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ clear:'<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="51" fill="none" stroke="#10201a" stroke-width="9"/><path d="M36 60h48" stroke="#10201a" stroke-width="10" stroke-linecap="round"/></svg>',
+ unknown:'<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="51" fill="none" stroke="#fff" stroke-width="9"/><path d="M45 48a15 15 0 1 1 21 14c-4 2-6 5-6 9M60 86v.500" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>'}
+SHAPE.gone=SHAPE.unknown
+const TA_SAYS={stop:'இந்தத் தளத்தை நம்பாதீர்கள்',careful:'கவனமாக இருங்கள்',real:'இது உண்மையான தளம்',clear:'வலுவான எச்சரிக்கை எதுவும் இல்லை',unknown:'சரிபார்க்க முடியவில்லை',gone:'தளம் பதில் தரவில்லை'}
+const HOWBAD={3:['heavy','Serious'],2:['mid','Warning'],1:['light','Hint']}
+const MARKED={pay:'Payment ID',app:'App file',secret:'Asks for a secret',password:'Password box'}
+const judgedOf=c=>c.judged||Kaval.judgeSite(c)
+// ---- The address, read aloud ----
+function addressHTML(a){
+ if(!a.ok)return `<p class="readsays">${e(a.why)}</p>`
+ return `<p class="address" aria-label="${e(a.shown)}">${a.parts.map(p=>`<span class="p-${p.role}">${e(p.text.length>70?p.text.slice(0,69)+'…':p.text)}</span>`).join('')}</p>
+ <p class="readsays">${a.owner?`<b class="yes">${e(a.owner.why)}</b>`:a.number?'This is a bare number. It says nothing about who owns the site.':`The owner's name is <b>${e(a.registeredShown)}</b>.${a.parts.some(p=>p.role==='sub'&&p.text!=='www.')?' Anything before it can be made up by anyone.':''}`}</p>
+ ${a.signs.length?`<ul class="quick">${a.signs.map(s=>`<li><b>${e(s.label)}.</b> ${e(s.reason)}</li>`).join('')}</ul>`:''}`
+}
+const typed=u=>/[a-z0-9]\.[a-z0-9]|\/\/|:/i.test(u)
+function readNow(){const u=labUrl.trim(),box=$('labRead');if(!box)return;box.innerHTML=u&&typed(u)?addressHTML(Kaval.inspectAddress(u)):'<p class="readsays">Paste any address, even a strange one. KAVAL reads it before anything is opened.</p>'}
+// ---- The two pictures ----
+function boxesHTML(v){
+ if(!v?.marks?.length||!v.view)return ''
+ const [w,h]=v.view;return `<div class="boxes">${v.marks.slice(0,9).map((m,i)=>`<i class="box ${m.kind}" style="left:${(m.x/w*100).toFixed(2)}%;top:${(m.y/h*100).toFixed(2)}%;width:${(m.w/w*100).toFixed(2)}%;height:${(m.h/h*100).toFixed(2)}%;--i:${i}"><span>${MARKED[m.kind]||'Look here'}</span></i>`).join('')}</div>`
+}
+function eyesHTML(c,job){
+ const at=id=>job?.steps.find(s=>s.id===id),host=c?.host||job?.host||''
+ const f=(who,v,frame,title,text)=>{const s=at(who),busy=job&&!c&&s?.state!=='ok'&&s?.state!=='warn';return `<figure class="${busy?'scanning':''}"><figcaption><b>${title}</b><span class="soft">${text}</span></figcaption><div class="${frame}"><div class="urlbar" aria-hidden="true">${frame==='screen'?'<i></i><i></i><i></i>':''}<span>${e(v?.ok?v.finalUrl.replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,'').slice(0,60):host)}</span></div><div class="glass" tabindex="${v?.ok?0:-1}">${v?.ok?`<div class="full"><img alt="Picture of the page shown to the ${who}: ${e(v.title)}" src="${e(Api.shot(v))}">${boxesHTML(v)}</div>`:`<div class="blank"><p>${busy?`Opening the page`:e(v?.error||s?.text||'This visit did not finish.')}</p></div>`}</div></div></figure>`}
+ return `<div class="eyes">${f('scanner',c?.views.scanner,'screen','What a checking computer sees','A desktop that says it is a scanner')}${f('phone',c?.views.phone,'phone','What a person sees','The same address on an Android phone')}</div>`
+}
+// ---- While it runs ----
+const TICK={wait:'<i class="lamp"></i>',now:'<i class="lamp now"></i>',ok:ICON.pass,warn:'<svg viewBox="0 0 24 24" aria-label="Look at this"><path d="M12 2.500l10.500 19H1.500z" fill="#ffc812" stroke="#10201a" stroke-width="1.600" stroke-linejoin="round"/><path d="M12 9v5.500M12 17.700v.300" stroke="#10201a" stroke-width="2.200" stroke-linecap="round"/></svg>',skip:'<i class="lamp skip"></i>'}
+const stepsHTML=j=>`<ol class="live">${j.steps.map(s=>`<li class="${s.state}">${TICK[s.state]}<div><b>${e(s.label)}</b><span>${e(s.text||(s.state==='wait'?'Waiting':s.state==='now'?'Working on it':''))}</span></div></li>`).join('')}</ol>`
+function busyHTML(j){return `<section class="running" aria-live="polite"><div class="runhead"><h2>Checking <span class="id">${e(j.host)}</span></h2><p>${j.real?'KAVAL is opening the real site twice. This takes 5 to 20 seconds.':'This practice site lives inside KAVAL. It takes about 5 seconds.'}</p>${stepsHTML(j)}</div>${eyesHTML(null,j)}</section>`}
+function yesHTML(u){
+ const a=Kaval.inspectAddress(u);return `<section class="consent" id="labYes"><h2>Open ${e(a.shown)}?</h2><div class="two"><div><h3>What happens</h3><ul class="why"><li>KAVAL opens the page twice in a closed test browser.</li><li>It takes a picture and reads the words.</li><li>It asks the public register how old the name is.</li></ul></div><div><h3>What to know first</h3><ul class="why"><li>The site and the register will see this computer's internet address.</li><li>KAVAL never types, signs in, pays or downloads.</li><li>If the site must not notice you, use a separate internet line.</li></ul></div></div><div class="acts"><button class="primary" id="labGo">Yes, open it twice</button><button id="labOnly">No, only read the address</button></div></section>`
+}
+// ---- The answer ----
+function verdictHTML(j,sub){return `<section class="verdict v-${e(j.verdict)}" id="verdict" data-verdict="${e(j.verdict)}"><div class="swing"><div class="signface">${SHAPE[j.verdict]||SHAPE.unknown}<div><h2>${e(j.title)}</h2><p lang="ta">${TA_SAYS[j.verdict]||''}</p><p>${e(j.text)}</p>${sub?`<p class="sub">${sub}</p>`:''}</div></div></div></section>`}
+function whyHTML(j){
+ const by={};for(const s of j.signs)(by[Kaval.SIGN_LIST.find(x=>x.id===s.id)?.group||'page']||=[]).push(s)
+ return j.signs.length?Object.entries(Kaval.SIGN_GROUPS).filter(([g])=>by[g]).map(([g,name])=>`<h3>${e(name)}</h3><ul class="reasons">${by[g].map((s,i)=>`<li data-in style="--i:${i}"><span class="weight ${HOWBAD[s.weight]?.[0]||'light'}">${HOWBAD[s.weight]?.[1]||'Hint'}</span><div><b>${e(s.label)}</b><p>${e(s.reason)}</p></div></li>`).join('')}</ul>`).join(''):'<p>The rules found nothing odd. New tricks appear every day, so this is not proof that the site is safe.</p>'
+}
+function factsHTML(c,j){
+ const rows=[],n=c.network,cert=c.certificate,mb=b=>b>1e6?(b/1e6).toFixed(1)+' MB':Math.round(b/1e3)+' KB',when=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',dateStyle:'long'})
+ if(c.age?.on)rows.push(['Name registered',`${when(c.age.on)}${c.age.who?`<br><span class="soft">through ${e(c.age.who)}</span>`:''}`])
+ if(cert)rows.push(['Secure connection',cert.ok?`Yes${cert.issuer?`, signed by ${e(cert.issuer)}`:''}`:e(cert.why||'No')])
+ const p=c.views.phone;if(p.ok&&p.finalUrl)rows.push(['Ended at',`<span class="id">${e(p.finalUrl.slice(0,120))}</span>`])
+ if(p.payments?.length)rows.push(['Payment ID on the page',`<span class="id">${e(p.payments.join(', '))}</span>`]);if(p.phones?.length)rows.push(['Phone on the page',`<span class="id">${e([...new Set(p.phones.map(tidy))].slice(0,4).join(', '))}</span>`])
+ if(n)rows.push(['Computers it talked to',`${n.count} (${mb(n.bytes)})<details><summary>See them</summary><ul class="hosts">${n.hosts.slice(0,20).map(h=>`<li class="id">${e(h.name||h.host||'')}</li>`).join('')}</ul></details>`])
+ const here=state.data.filter(r=>sitesOf(r).includes(c.host));if(here.length)rows.push(['In these complaints',here.slice(0,6).map(r=>`<button class="plain" data-case="${e(r.id)}">${e(r.id)}</button>`).join(' ')+(here.length>6?` and ${here.length-6} more`:'')])
+ return `<dl class="facts">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${j.unknown.length?`<h3 class="gapup">What KAVAL could not find out</h3><ul class="why">${j.unknown.map(u=>`<li>${e(u)}</li>`).join('')}</ul>`:''}`
 }
 function formHTML(){
  const pays=labCapture?.views.phone.payments
@@ -15,35 +62,84 @@ function formHTML(){
  const S={found:['good','On the page'],rejected:['bad','Thrown away'],empty:['','Nothing given']}
  return `<div class="scroll"><table class="form"><tr><th>Question</th><th>AI's answer</th><th>Checked</th></tr>${Object.entries(labForm.fields).map(([k,f])=>k==='payment_id'&&f.status!=='found'&&pays?.length?`<tr><td>${e(f.label)}</td><td>${e(f.value)||'<span class="soft">Empty</span>'}</td><td><em class="bad">AI missed it</em><br><span class="soft">The fixed rules found ${e(pays.join(', '))}</span></td></tr>`:`<tr><td>${e(f.label)}</td><td>${f.status==='rejected'?'<s>'+e(f.value)+'</s>':e(f.value)||'<span class="soft">Empty</span>'}</td><td><em class="${S[f.status][0]}">${S[f.status][1]}</em></td></tr>`).join('')}</table></div>`
 }
+const PAIRED={hiding:'It shows one page to a checking computer and another to a person.',same:'Both visits saw the same page. A fake site can show everyone the same fake page, so this alone proves nothing.',differs:'The two pages are not the same, but the difference may be innocent.',unknown:'The two pages could not be compared, so the answer is unknown.',gone:'There was no page to compare.'}
 function resultHTML(c){
- const r=c.result,flag=r.flags[0],p=c.views.phone,signs=p.signs||[]
- return `<section class="verdict ${e(r.status)}" id="verdict">${LOOK[r.status]}<h2>${e(r.title)}</h2><ul>${r.reasons.map(x=>`<li>${e(x)}</li>`).join('')}</ul></section><p>${EXTRA[r.status]} <span class="soft">${Api.app?'Checked':'Recorded'} ${ist(c.at)}.</span></p>
- ${eyesHTML(c)}
+ if(c.only){const j=c.judged;return verdictHTML(j,'Only the address was read. The site was not opened.')+`<section class="panel"><h2>Why KAVAL says this</h2>${whyHTML(j)}</section>${Api.app?'':'<p class="soft">This page cannot open real sites. Start the KAVAL app to do that.</p>'}`}
+ const j=judgedOf(c),r=c.result,flag=r.flags[0],pic=c.picture
+ return `${verdictHTML(j,`${Api.app?'Checked':'Recorded'} ${ist(c.at)}. <span class="id">${e(c.host)}</span>`)}
+ <div class="two why-row"><section class="panel"><h2>Why KAVAL says this</h2>${whyHTML(j)}</section><section class="panel"><h2>Facts about the site</h2>${factsHTML(c,j)}</section></div>
+ <section class="stagebox"><h2 class="${r.status==='hiding'?'sun':''}">${r.status==='hiding'?'This site is hiding something':e(r.title)}</h2><p>${PAIRED[r.status]} ${r.status==='hiding'||r.status==='differs'?e(r.reasons.join(' ')):''}</p>${eyesHTML(c)}</section>
  ${flag?`<section class="whisper" id="whisper"><h2>Hidden message found</h2><q>${e(flag.text)}</q><p>People cannot see this. It was ${e(flag.how)}. It tries to fool AI checkers. In KAVAL the AI never decides if a site is safe, so the trick has nothing to work on.</p></section>`:''}
- <div class="two"><section class="panel"><h2>Warning signs on the phone page</h2>${signs.length?`<ul class="signs">${signs.map(s=>`<li><b class="${s.strength==='strong'?'red':'amber'}">${e(s.label)}</b><span class="soft">${e(s.reason.replace('The complaint says','The page says'))}</span></li>`).join('')}</ul>`:'<p>The fixed rules found none. That does not prove the page is safe.</p>'}${p.payments?.length?`<p>Payment ID shown: <span class="id">${e(p.payments.join(', '))}</span></p>`:''}</section>
- <section class="panel"><h2>What the AI may do</h2><p>It copies words into this form. Any answer that is not on the page is thrown away.</p><div id="aiForm">${formHTML()}</div></section></div>
- <details class="panel"><summary><b>Fingerprints of what was saved</b></summary><p class="soft">If one dot of a picture changes, its fingerprint changes completely.</p>${Object.entries(c.views).filter(x=>x[1].ok).map(([w,v])=>`<p><b>${w==='phone'?'Phone':'Scanner'} picture</b><br><span class="print">${v.sha256}</span></p>`).join('')}</details>`
+ <div class="two"><section class="panel"><h2>What the AI may do</h2>${pic?.status==='ok'?`<p>It looked at the picture and read the name <b>${e(pic.name||'(none)')}</b>. The rules then compared that name with the address.</p>`:'<p>It copies words into this form. Any answer that is not on the page is thrown away.</p>'}<div id="aiForm">${formHTML()}</div></section>
+ <section class="panel"><h2>Fingerprints of the pictures</h2><p>If one dot of a picture changes, its fingerprint changes completely.</p>${Object.entries(c.views).filter(x=>x[1].ok).map(([w,v])=>`<h3>${w==='phone'?'Phone':'Computer'}</h3><p class="print">${v.sha256}</p>`).join('')||'<p class="soft">No picture was taken.</p>'}</section></div>`
 }
+// ---- The page ----
+const AI_SAYS={ready:['on','Local AI is on'],waking:['now','Local AI is waking up'],off:['','Local AI is off'],missing:['','Local AI is not installed'],'no-model':['','The AI model is missing']}
+function lampHTML(){
+ if(!Api.app)return '<i class="lamp skip"></i><span>Site checks here are recordings</span>'
+ const [k,t]=AI_SAYS[aiNow?.state]||['','Looking for the local AI'];return `<i class="lamp ${k}"></i><span>${t}</span>${aiNow?.state==='off'?'<button class="plain" id="aiOn">Turn on</button>':''}`
+}
+async function watchAI(start){
+ if(!Api.app)return
+ try{aiNow=await(start?Api.aiStart():Api.ai());if(aiNow.state==='off'&&!aiAsked&&can('lab')){aiAsked=true;aiNow=await Api.aiStart()}}catch{return}
+ if($('aiLight'))$('aiLight').innerHTML=lampHTML()
+ if(aiNow.state==='waking'&&view==='lab')setTimeout(()=>watchAI(),1500)
+}
+function pastHTML(){return labPast?.length?`<section class="past"><h2>Checked before</h2><ul>${labPast.slice(0,8).map(c=>{const j=judgedOf(c);return `<li><button data-past="${e(c.id)}"><i class="dot v-${j.verdict}"></i><b class="id">${e(c.host)}</b><span>${e(j.title)}</span><time>${ist(c.at)}</time></button></li>`}).join('')}</ul></section>`:''}
+function labHTML(){return labJob&&!labCapture?busyHTML(labJob):labAsk?yesHTML(labAsk):labCapture?resultHTML(labCapture):pastHTML()}
 function drawLab(){
- $('view-lab').innerHTML=`<div class="page"><section><h2 style="font-size:clamp(25px,2.6vw,37px);margin-bottom:14px">Does this site show police the same page as the victim?</h2><form class="ask" id="labAsk"><input id="labUrl" aria-label="Web address" placeholder="https://neithal-lnvest.example/" value="${e(labUrl)}" autocomplete="off" spellcheck="false"><button class="primary" ${labBusy||!can('lab')?'disabled title="Your role cannot do this"':''}>${labBusy?'Checking':Api.app?'Check it twice':'Show recording'}</button></form>
- <div class="sites" id="labSites"></div><p class="soft" style="margin-top:10px">${Api.app?'These are practice sites stored inside KAVAL. Visits to real sites are switched off.':'You are seeing recordings of practice sites. Start the KAVAL app to run the check yourself.'}</p></section>
- <div id="labResult" style="display:grid;gap:22px" aria-live="polite">${labBusy?eyesHTML(null):labCapture?resultHTML(labCapture):''}</div></div>`
- const chips=()=>{if($('labSites'))$('labSites').innerHTML=(labSites||[]).map(s=>`<button data-site="${e(s.host)}" title="${e(s.note)}" ${labBusy||!can('lab')?'disabled':''}>${e(s.host)}</button>`).join('')}
+ const stop=!can('lab')
+ $('view-lab').innerHTML=`<div class="page"><section class="askbig"><h2>Can you trust this website?</h2><form class="ask" id="labAsk"><input id="labUrl" aria-label="Web address" placeholder="Paste a web address" value="${e(labUrl)}" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="go" ${labBusy||stop?'disabled'+(stop?' title="Your role cannot do this"':''):''}>${labBusy?'Checking':'Check it'}</button></form><div id="labRead" aria-live="polite"></div>
+ <div class="asknext"><div class="sites" id="labSites"></div><p id="aiLight" role="status">${lampHTML()}</p></div></section>
+ <div id="labResult">${labHTML()}</div></div>`
+ readNow();watchAI()
+ const chips=()=>{if($('labSites'))$('labSites').innerHTML='<span>Practice sites:</span>'+(labSites||[]).map(s=>`<button data-site="${e(s.host)}" title="${e(s.note)}" ${labBusy||stop?'disabled':''}>${e(s.host.replace('.example',''))}</button>`).join('')}
  if(labSites)chips();else Api.sites().then(s=>{labSites=s;chips()}).catch(fail)
+ if(!labPast)Api.captures().then(c=>{labPast=c.filter(x=>x.views);if(!labCapture&&!labJob&&!labAsk&&$('labResult'))$('labResult').innerHTML=labHTML()}).catch(()=>{})
 }
-async function checkSite(url){
+// still: only a detail was added, so the big sign does not swing in again.
+const showResult=still=>{const box=$('labResult');if(box){box.classList.toggle('still',still===true);box.innerHTML=labHTML()}}
+// Only the parts that changed are drawn again, so the scanning light keeps moving.
+function showStep(){
+ const box=$('labResult');if(!box)return
+ const live=box.querySelector('.live');if(!live||!labJob||labCapture)return showResult()
+ live.outerHTML=stepsHTML(labJob);for(const [i,w] of ['scanner','phone'].entries()){const s=labJob.steps.find(s=>s.id===w),f=box.querySelectorAll('.eyes figure')[i];if(s.state==='ok'||s.state==='warn'){f.classList.remove('scanning');f.querySelector('.blank p').textContent=s.state==='ok'?'Picture taken':s.text}}
+}
+const isPractice=u=>{const a=Kaval.inspectAddress(u);return !a.ok||a.practice||/\.example$/.test(a.host||'')}
+async function checkSite(url,yes=false){
  if(labBusy)return
- labUrl=url;labBusy=true;labCapture=labForm=null;$('msg').textContent='';drawLab()
- try{labCapture=await Api.visit(url)}catch(err){fail(err)}
- labBusy=false;delete drawn.notices;drawLab()
+ labUrl=url;labCapture=labForm=labJob=null;labAsk='';$('msg').textContent=''
+ const a=Kaval.inspectAddress(url);if(!a.ok){fail(Error(a.why));drawLab();return}
+ if(!isPractice(url)&&!yes){if(Api.app&&can('lab')){labAsk=url;drawLab();$('labGo').focus();return}return onlyAddress(url)}
+ const turn=++labTurn;labBusy=true
+ labJob={host:a.shown||url,real:!a.practice,steps:[{id:'address',label:'Reading the address',state:'now',text:''},{id:'scanner',label:'Opening it as a scanner',state:'wait',text:''},{id:'phone',label:'Opening it as a phone',state:'wait',text:''},{id:'compare',label:'Comparing the two pages',state:'wait',text:''}]};drawLab()
+ try{
+  await Api.check(url,yes,j=>{
+   if(turn!==labTurn)return
+   labJob=j;if(j.capture&&!labCapture){labCapture=j.capture;labPast=null;showResult();$('verdict')?.scrollIntoView({block:'nearest'})}
+   else if(j.capture&&j.done&&(j.capture.picture||j.capture.judged?.verdict!==labCapture.judged?.verdict)){const same=j.capture.judged?.verdict===labCapture.judged?.verdict;labCapture=j.capture;showResult(same)}
+   else if(!labCapture)showStep()
+  })
+ }catch(err){if(turn===labTurn){labJob=null;fail(err)}}
+ if(turn!==labTurn)return
+ labBusy=false;if(!labCapture)labJob=null;for(const v of ['notices','rules','history'])delete drawn[v];const b=$('labAsk')?.querySelector('button');if(b){b.disabled=!can('lab');b.textContent='Check it';$('labSites').querySelectorAll('button').forEach(x=>x.disabled=!can('lab'))}
+ if(!labCapture)showResult()
 }
-$('view-lab').onsubmit=ev=>{ev.preventDefault();const u=$('labUrl').value.trim()||'https://neithal-lnvest.example/';checkSite(u)}
-$('view-lab').onclick=async ev=>{
- const b=ev.target.closest('button')
- if(b?.dataset.site)checkSite('https://'+b.dataset.site+'/')
- else if(b?.id==='readPage'){
+function onlyAddress(url){labAsk='';labCapture={only:true,url,host:Kaval.inspectAddress(url).host,judged:Kaval.judgeSite({url})};drawLab()}
+{const box=$('view-lab')
+box.onsubmit=ev=>{ev.preventDefault();const u=$('labUrl').value.trim();checkSite(u||'https://neithal-lnvest.example/')}
+box.oninput=ev=>{if(ev.target.id==='labUrl'){labUrl=ev.target.value;readNow()}}
+box.onclick=async ev=>{
+ const b=ev.target.closest('button');if(!b)return
+ if(b.dataset.site)checkSite('https://'+b.dataset.site+'/')
+ else if(b.dataset.case)openCase(b.dataset.case)
+ else if(b.dataset.past){labCapture=labPast.find(c=>c.id===b.dataset.past);labUrl=labCapture.url;labForm=null;labAsk='';drawLab();$('verdict').scrollIntoView({block:'nearest'})}
+ else if(b.id==='labGo')checkSite(labAsk,true)
+ else if(b.id==='labOnly')onlyAddress(labAsk)
+ else if(b.id==='aiOn')watchAI(true)
+ else if(b.id==='readPage'){
   const c=labCapture;labForm={busy:true};$('aiForm').innerHTML=formHTML()
   const got=await Api.read(c).catch(err=>({status:'error',reason:err.message}))
-  if(labCapture===c){labForm=got;if($('aiForm'))$('aiForm').innerHTML=formHTML()}
+  if(labCapture?.id===c.id){labForm=got;if($('aiForm'))$('aiForm').innerHTML=formHTML()}
  }
-}
+}}

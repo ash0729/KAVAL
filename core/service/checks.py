@@ -119,9 +119,10 @@ def add(app,store,shots,data,load,record,forget):
         if got is None: raise Problem(503,'no-ai','The local AI is not running. Turn it on, or add the clue by hand.')
         out=[];low=r['story'].lower()
         for g in got:
-            at=low.find(g['words'].lower());v=rules.call('readClue',g['kind'],g['words']) if at>=0 else None;end=at+len(g['words'])
+            at=low.find(g['words'].lower());v=next((x for k in dict.fromkeys([g['kind'],'payment','site','phone']) if (x:=rules.call('readClue',k,g['words']))),None) if at>=0 else None;end=at+len(g['words'])
             if at<0: out.append({**g,'state':'not there'});continue
-            if v and any(f['value']==v['value'] or f['start']<end and at<f['end'] and f['kind']==v['kind'] for f in r['findings']): out.append({**g,'state':'known','value':v['value']});continue
+            had=next((f for f in r['findings'] if f['kind']!='url' and (v and f['value']==v['value'] or f.get('sourceField','story')=='story' and f['start']<end and at<f['end'])),None)
+            if had: out.append({**g,'state':'known','value':had['value']});continue
             out.append({**g,'words':r['story'][at:end],'start':at,'end':end,'state':'new' if v else 'unclear','kind':v['kind'] if v else {'payment':'upi','site':'domain'}.get(g['kind'],g['kind']),'value':v['value'] if v else ''})
         return {'model':reader.MODEL,'pointed':out}
     # ---- Timed trials ----

@@ -32,11 +32,13 @@ class FileConnector(Connector):
 class Complaints(Connector):
     def state(self,s): b=s.batches();return ('working',f'{count(sum(x["records"] for x in b),"complaint")} in {count(len(b),"set")}.') if b else ('waiting','No complaints yet.')
 class Lab(Connector):
-    def state(self,s): return 'working',f'{count(len(s.captures()),"check")} saved. {len(practice_sites.SITES)} practice sites.'
+    def state(self,s): return 'working',f'{count(len(s.captures()),"check")} saved.'
+class Register(Connector):
+    def state(self,s): n=sum(bool((c.get('age') or {}).get('on')) for c in s.captures());return 'working',f'{count(n,"date")} found.' if n else 'Not asked yet.'
 class Watch(Connector):
-    def state(self,s): return 'working',count(len(rules.listed()),'invented site')+' on the list.'
+    def state(self,s): return 'working',(lambda a:f'{sum(not x["host"].endswith(".example") for x in a)} real and {sum(x["host"].endswith(".example") for x in a)} invented names.')(rules.listed())
 class LocalAI(Connector):
-    def state(self,s): return ('working','Ready.') if reader.available() else ('stopped','Open the program called Ollama to use it. Everything else works without it.')
+    def state(self,s): return ('working','Ready.') if reader.available() else ('stopped','KAVAL starts it when you open Check a website. Everything else works without it.')
 class LookUp(Connector):
     def state(self,s): c=s.checks();n=sum(x['state']=='waiting' for x in c);return 'working',f'{count(len(c)-n,"answer")} checked by two people. {n} waiting for a second person.'
 class Papers(Connector):
@@ -49,8 +51,9 @@ ALL=[
  FileConnector(id='bank',name='Bank replies',about='What a bank wrote back about a payment ID.'),
  FileConnector(id='telecom',name='Phone company replies',about='What a phone company wrote back about a number.'),
  FileConnector(id='sites',name='Reported site lists',about='Sites another office has listed.'),
- Lab(id='lab',name='Site lab',side='check',about='Opens a practice site twice and compares.',page='lab'),
- Watch(id='watch',name='Look-alike list',side='check',about='Real names that scammers like to copy.',page='complaints'),
+ Lab(id='lab',name='Website check',side='check',about='Opens a site twice, as a computer and as a phone, and compares.',leaves='Practice sites: nothing. A real site is opened only after you say yes, and it can see this computer’s internet address.',page='lab'),
+ Register(id='register',name='Website register',side='check',about='The public list that says how old a web name is.',leaves='Only the web name you asked about, after you say yes.',page='lab'),
+ Watch(id='watch',name='Look-alike list',side='check',about='Banks, brokers and offices that scammers like to copy.',page='complaints'),
  LocalAI(id='ai',name='Local AI',side='check',about='Copies words from pages and pictures. Never decides.',page='check'),
  LookUp(id='i4c',name='I4C look-up',side='check',how='by hand',about='Two people look up a clue on the official site and write down the answer.',leaves='KAVAL sends nothing. A person types the clue into the official site.',page='i4c'),
  Connector(id='places',name='Map file',side='out',about='A GeoJSON file that other map programs can open.',leaves='A file you save. District names and counts only.',page='places'),

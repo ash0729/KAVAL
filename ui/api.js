@@ -1,5 +1,5 @@
 // Where data comes from. Two modes, always labelled on screen:
-//   app   served by the KAVAL program on this computer. Saves decisions, opens Excel, checks practice sites.
+//   app   served by the KAVAL program on this computer. Saves decisions, opens Excel, checks real and practice sites.
 //   file  this page opened on its own. Same rules, nothing saved, site checks are recordings.
 // The app mode never falls back to recorded or sample data when something fails.
 const Api=(()=>{
@@ -15,13 +15,14 @@ async function call(path,options={}){
 const post=(path,data)=>call(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data||{})})
 const form=(file,fields={})=>{const f=new FormData;for(const [k,v] of Object.entries(fields))f.append(k,v);f.append('file',file);return f}
 const batch=b=>({batchId:b.batchId,source:b.name,data:b.rows,campaigns:b.campaigns,notJoined:b.notJoined,trend:b.trend,warnings:b.warnings||[],repeat:b.repeat,decisions:new Map(Object.entries(b.decisions||{}))})
-const local=(text,source)=>{const r=Kaval.review(Kaval.parseCSV(text),{demoWatchlist:true});return {batchId:'',source,data:r.results,campaigns:r.campaigns,notJoined:r.notJoined,trend:r.trend,warnings:[],decisions:new Map}}
+const judgeRows=(rows,marks={})=>Kaval.review(rows,{demoWatchlist:true,marks})
+const local=(text,source)=>{const rows=Kaval.parseCSV(text),r=judgeRows(rows);return {batchId:'',source,rows,marks:{},data:r.results,campaigns:r.campaigns,notJoined:r.notJoined,trend:r.trend,warnings:[],decisions:new Map}}
 const SETS={demo:()=>[demoData,'Practice complaints'],six:()=>[sample,'Six linked complaints'],sites:()=>[siteExamples,'Site examples']}
 const recorded=()=>(globalThis.RECORDED?.captures||[])
 // The single page carries the same practice replies the app can load, and the recorded site checks.
 let kept=null
 const records=()=>kept||=Object.entries(practiceSources).flatMap(([id,text])=>Kaval.readSource(id,text.trim().split('\n').map(l=>l.split(','))).records)
-const given=s=>({results:s.data,records:records(),checks:[],captures:recorded().map(c=>({id:c.id,host:c.host,at:c.at,live:c.live})),watchlist:Kaval.demoWatchlist,settled:{},now:new Date().toISOString()})
+const given=s=>({results:s.data,records:records(),checks:[],captures:recorded().map(c=>({id:c.id,host:c.host,at:c.at,live:c.live})),watchlist:Kaval.watchlist,settled:{},now:new Date().toISOString()})
 const query=o=>'?'+new URLSearchParams(Object.entries(o).filter(x=>x[1]!==''&&x[1]!=null))
 // Files are fetched first, so a refusal is shown as words and never saved as a broken file.
 async function download(url){
@@ -57,18 +58,41 @@ return {
  packUrl:(s,id)=>app?'/api/v1/cases/'+encodeURIComponent(id)+'/pack.zip?batchId='+encodeURIComponent(s.batchId):'',
  sites:()=>app?call('lab/sites'):Promise.resolve(recorded().map(c=>({host:c.host,note:c.note}))),
  captures:()=>app?call('lab/captures'):Promise.resolve(recorded()),
- visit:url=>{
-  if(app)return post('lab/visits',{url})
-  const host=url.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split(/[\/?#]/)[0],c=recorded().find(c=>c.host===host)
-  return c?Promise.resolve(c):Promise.reject(Error('This page only holds recordings of the practice sites below. It cannot visit other sites.'))
+ // Tells the page about every step while a check runs, and hands over the finished check.
+ check:async(url,yes,on)=>{
+  const wait=ms=>new Promise(r=>setTimeout(r,ms))
+  if(app){let j=await post('lab/jobs',{url,yes});on(j);while(!j.done){await wait(350);j=await call('lab/jobs/'+j.id);on(j)}if(j.error)throw Object.assign(Error(j.error.message),{code:j.error.code});return j.capture}
+  const host=Kaval.inspectAddress(url).host,c=recorded().find(c=>c.host===host)
+  if(!c)throw Error('This page only holds recordings of the practice sites below. It has no recording of that one.')
+  const said={address:c.judged?.signs.find(s=>s.part)?.label||'Nothing odd in the address itself',scanner:c.views.scanner.title||c.views.scanner.error,phone:c.views.phone.title||c.views.phone.error,compare:c.result.title},label={address:'Reading the address',scanner:'Opened as a scanner',phone:'Opened as a phone',compare:'Comparing the two pages'},ids=Object.keys(label)
+  if(!calm())for(let i=0;i<ids.length;i++){on({host,real:false,recorded:true,steps:ids.map((id,n)=>({id,label:label[id],state:n<i?'ok':n===i?'now':'wait',text:n<i?said[id]:''}))});await wait(300)}
+  on({host,recorded:true,capture:c,done:true,steps:[]});return c
  },
+ ai:()=>call('ai'),aiStart:()=>post('ai/start'),
+ weights:()=>app?call('weights'):Promise.resolve({weights:Kaval.parseWeights('').weights,first:Kaval.parseWeights('').weights,wrong:[],file:'',text:Kaval.weightsText({})}),saveWeights:weights=>post('weights',{weights}),
+ // What an officer says about one clue. The rules then run again with it.
+ mark:(s,r,d)=>{
+  if(app)return post('marks',{batchId:s.batchId,id:r.id,...d}).then(batch)
+  const m={...s.marks,[r.id]:{...s.marks[r.id]}},f=Kaval.withMarks(Kaval.extractFindings(r),{},r).find(f=>Kaval.findingKey(f)===d.key),bad=t=>Promise.reject(Error(t)),same=k=>k==='whatsapp'?'phone':k,at=new Date().toISOString()
+  if(d.state==='cleared')delete m[r.id][d.key]
+  else if(d.state==='added'){const got=Kaval.readClue(d.kind,d.value);if(!got)return bad('KAVAL cannot read that as a phone number, payment ID or site. Check the spelling.');m[r.id][`new:${got.kind}:${d.start}:${d.end}`]={state:'added',...got,start:d.start,end:d.end,reason:d.reason||'',by:'you',at}}
+  else if(!f)return bad('That clue is no longer there.')
+  else if(d.state==='rejected'&&(d.reason||'').trim().length<3)return bad('Say why it is wrong.')
+  else if(d.state==='edited'){const got=Kaval.readClue(f.kind,d.value);if(!got||got.kind!==same(f.kind))return bad('KAVAL cannot read that as the same kind of clue. Check the spelling.');if(got.value===f.value)return bad('That is what KAVAL already read. Press Confirm instead.');m[r.id][d.key]={...f,state:'edited',value:got.value,was:f.value,reason:d.reason||'',by:'you',at}}
+  else m[r.id][d.key]={state:d.state,kind:f.kind,value:f.value,start:f.start,end:f.end,reason:d.reason||'',by:'you',at}
+  const x=judgeRows(s.rows,m);return Promise.resolve({...s,marks:m,data:x.results,campaigns:x.campaigns,notJoined:x.notJoined,trend:x.trend})
+ },
+ point:(s,r)=>post('cases/'+encodeURIComponent(r.id)+'/point',{batchId:s.batchId}),
+ trials:()=>app?call('trials'):Promise.resolve(globalThis.TRIALS||[]),addTrial:t=>app?post('trials',t):Promise.resolve(globalThis.TRIALS=[{...t,by:'you',at:new Date().toISOString()},...(globalThis.TRIALS||[])]),
+ resultsUrl:(s,kind)=>'/api/v1/batches/'+encodeURIComponent(s.batchId)+'/results.'+kind,
+ delivered:(p,to)=>post('papers/'+encodeURIComponent(p.ref)+'/delivered',{to,expectedVersion:p.version}),
  read:c=>app?post('lab/captures/'+c.id+'/read'):Promise.resolve(c.ai||{status:'unavailable',reason:'No AI answer was recorded for this site.'}),
  readPicture:file=>call('read-picture',{method:'POST',body:form(file)}),
  shot:v=>!v?.sha256?'':app?'/api/v1/lab/shots/'+v.sha256+'.png':RECORDED.shots[v.sha256]||'',
  checkNotice:async(s,d,r)=>{
   if(app)return post('drafts/check',{batchId:s.batchId,id:r.id,...d})
   const host=/^https?:\/\/(?:www\.)?([^\/?#:]+)/i.exec(d.url||'')?.[1]?.toLowerCase(),c=recorded().find(c=>c.host===host)
-  return Kaval.checkNotice(d,{now:new Date().toISOString(),decision:s.decisions.get(r.id)?.state,complaintId:r.id,sites:sitesOf(r),watchlist:Kaval.demoWatchlist,capture:c&&{at:c.at,live:c.live},disagreements:Kaval.intel(given(s)).disagreements})
+  return Kaval.checkNotice(d,{now:new Date().toISOString(),decision:s.decisions.get(r.id)?.state,complaintId:r.id,sites:sitesOf(r),watchlist:Kaval.watchlist,capture:c&&{at:c.at,live:c.live},disagreements:Kaval.intel(given(s)).disagreements})
  },
  draft:(s,d,r)=>post('drafts',{batchId:s.batchId,id:r.id,...d}),
  verify:(ref,code)=>post('verify',{ref,code}),
