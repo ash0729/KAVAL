@@ -1,13 +1,18 @@
 # KAVAL
-A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam complaints together, shows which ones belong to the same scam, and explains why. Officers make every decision. All data here is invented.
+A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam complaints together, shows which ones belong to the same scam, checks the websites they name, and explains why. Officers make every decision. All data here is invented.
 
 **New here? Read [the very simple guide](guide/KAVAL-Guide.pdf).** Presenting it? Use [the slides](guide/KAVAL-Slides.pptx).
 
 ## Start
 - **Show it to someone:** run `Start-Demo.cmd`. It makes a fresh practice copy, already filled in, and does not touch your own work.
-- **Use it yourself:** run `Start-KAVAL.cmd`. The first start on a new computer needs Python 3.12 or newer and internet. After that it works offline at `http://127.0.0.1:8765`.
+- **Use it yourself:** run `Start-KAVAL.cmd`. The first start on a new computer needs Python 3.12 or newer and internet. After that it works offline at `http://127.0.0.1:8765`. Only opening a real website needs internet.
 - **Just look:** open `KAVAL-Demo.html`. No setup, no internet, no sign-in, nothing saved.
-- **Local AI (optional):** Ollama with `qwen2.5vl:3b`. Everything except reading screenshots and filling the AI form works without it.
+- **Local AI (optional):** install Ollama and run `ollama pull qwen2.5vl:3b` once. KAVAL starts the AI when it is needed and stops it when KAVAL closes. Without it the rules still check websites. Only reading pictures, pointing at unclear words and the AI form stop.
+
+## Check a real website
+Type an address under **Check**. KAVAL reads the address first, without going online. If you press **Yes, open it twice**, it opens the page in a closed test browser as a computer and as a phone, compares the two, asks the public register how old the name is, and reads the name on the picture with the local AI. Fixed rules then give the answer. It never types, signs in, pays, downloads or passes a captcha. The site and the register can see this computer's internet address.
+
+The strength of each warning sign is in `data/weights.yaml`. Change it on the **Set the rules** page or in any text editor.
 
 At the first start, choose **practice people** or make your own accounts. Practice people sign in with one press. Their password is public, so it works only in a copy that was set up for practice.
 
@@ -15,15 +20,15 @@ At the first start, choose **practice people** or make your own accounts. Practi
 | Role | Can | Cannot |
 |---|---|---|
 | Officer | Read, decide, check sites, look up clues, prepare papers | Approve papers or settle a serious disagreement |
-| Supervisor | Everything an officer can, and approve papers | Approve a paper they prepared |
+| Supervisor | Everything an officer can, approve papers, and change the rules | Approve a paper they prepared |
 | Auditor | Read everything and check the history | Change anything |
-| Administrator | Add people, switch connections | Decide or approve |
+| Administrator | Add people, switch connections, change the rules | Decide or approve |
 
 ## How it is built
 | Folder | What is in it |
 |---|---|
-| `core/*.js` | The rules: clues, look-alike sites, groups, places, reply files, disagreements, notice and package checks. One copy, used by the page and by the app. |
-| `core/service/` | The local app: accounts, connections, I4C look-ups, papers and approvals, history, Site lab, AI reader. |
+| `core/*.js` | The rules: clues, look-alike sites, the website answer, groups, places, reply files, disagreements, notice and package checks. One copy, used by the page and by the app. |
+| `core/service/` | The local app: accounts, connections, I4C look-ups, papers and approvals, history, website checks, AI reader. |
 | `ui/` | The screens. Plain HTML, CSS and JavaScript with no outside libraries. |
 | `qa/` | Practice data, unseen test complaints, measurements and tests. |
 | `guide/` | The simple guide, the slides and their pictures. |
@@ -32,7 +37,7 @@ At the first start, choose **practice people** or make your own accounts. Practi
 The Python app runs the same JavaScript rules through the Node program that Playwright already installs. This differs from the plan, which was to rewrite the rules in Python. One copy cannot drift from the other.
 
 ## Checks
-`.venv\Scripts\python.exe scripts\check.py` runs everything. Add `--ai` to include the local AI. It runs as many groups at once as the computer has memory for, so it takes between three and seven minutes.
+`.venv\Scripts\python.exe scripts\check.py` runs everything. Add `--ai` to include the local AI. It runs as many groups at once as the computer has memory for, so it takes between four and eight minutes. No test opens a real website: `qa\fakeweb.py` gives KAVAL a pretend internet instead.
 
 `qa\story.py` clicks through the whole demo as two people. The app runs behind a wall that blocks every connection leaving the computer, and the test first proves that the wall works.
 
@@ -42,7 +47,8 @@ The Python app runs the same JavaScript rules through the Node program that Play
 - **KAVAL is not connected to I4C or any other office.** People look up clues on the official site and write down the answer.
 - The app listens on this computer only. The accounts separate people who share one computer. They are not a reason to put it on a network.
 - The history shows if a saved step was changed. Someone who can write to the data folder could still rebuild the whole history. The fingerprints printed in approved papers are what would give that away.
-- The Site lab opens only the ten practice sites in `core/service/practice_sites.py`. Every other address is refused.
+- A real website is opened only after a person says yes, every time. Private and internal addresses are always refused.
+- No answer means a site is safe. A site can recognise a test browser and behave well, and new tricks appear every day.
 - Nothing is ever sent. Drafts are marked "not issued" and their legal wording is a placeholder.
 - The officer ranks, the package reasons and the list of UPI endings need checking by someone who knows the current rules.
 - The Tamil wording needs a check by a fluent reader.

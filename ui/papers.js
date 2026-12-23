@@ -51,9 +51,9 @@ async function paperClick(ev,kind,redrawPage){
   await redrawPage();onShow();return true
  }
  if(b.dataset.answer){
-  const say=box.querySelector('form.sign').note.value.trim();$('msg').textContent='';b.disabled=true
+  const say=box.querySelector('form.sign').note.value.trim();$('msg').textContent='';const both=[...box.querySelectorAll('[data-answer]')],was=b.textContent;both.forEach(x=>{x.disabled=true});b.textContent=b.dataset.answer==='approve'?'Making the files...':'Sending it back...'
   try{const p=await Api.decidePaper(paperData[kind],b.dataset.answer,say);paperData[kind]=p.state==='approved'?await Api.paper(p.ref):null;if(!paperData[kind])openRef[kind]='';note(p.state==='approved'?'Approved. The files are made and locked.':'Sent back to '+p.maker+'.')}
-  catch(err){fail(err);if(err.status===409){paperData[kind]=await Api.paper(openRef[kind]).catch(()=>null)}else{b.disabled=false;box.querySelector('form.sign')?.note.focus();return true}}
+  catch(err){fail(err);if(err.status===409){paperData[kind]=await Api.paper(openRef[kind]).catch(()=>null)}else{both.forEach(x=>{x.disabled=false});b.textContent=was;box.querySelector('form.sign')?.note.focus();return true}}
   delete drawn.history;delete drawn.sources;await redrawPage();counts();onShow();return true
  }
  return false

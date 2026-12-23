@@ -9,9 +9,9 @@ const shoreAt=(x,y)=>{let best=1e9;for(let i=0;i<SHORE-1;i++){const [a,b]=EDGE[i
 let ground=null
 function dots(){
  if(ground)return ground
- const land=[],sea=[]
- for(let y=6,n=0;y<616;y+=8.6,n++)for(let x=(n%2)*5;x<610;x+=10){
-  if(inside(x,y))land.push([x,y]);else if(x>118){const d=shoreAt(x,y);if(d<104&&(x>EDGE[SHORE-1][0]-20||y>560)&&!(x<440&&y<330))sea.push([x,y,d])}
+ const land=[[],[],[]],sea=[[],[],[]],keep=(list,n,m,dot)=>{list[0].push(dot);if(!((n+m)%2))list[1].push(dot);if(!(n%2)&&!(m%2))list[2].push(dot)}
+ for(let y=6,n=0;y<616;y+=8.6,n++)for(let x=(n%2)*5,m=0;x<610;x+=10,m++){
+  if(inside(x,y))keep(land,n,m,[x,y]);else if(x>118){const d=shoreAt(x,y);if(d<104&&(x>EDGE[SHORE-1][0]-20||y>560)&&!(x<440&&y<330))keep(sea,n,m,[x,y,d])}
  }
  return ground={land,sea}
 }
@@ -33,7 +33,8 @@ function nightMap(host,{seat,label=()=>'',pick=null,quietMap=false}={}){
  const set=()=>{cy=Math.cos(cam.yaw);sy=Math.sin(cam.yaw);cp=Math.cos(cam.pitch);sp=Math.sin(cam.pitch)}
  const see=(x,y,z=0)=>{const a=x-262,b=y-316,u=a*cy-b*sy,v=a*sy+b*cy,k=S*FAR/(FAR-v*sp-z*cp);return [X0+u*k,Y0+(v*cp-z*sp)*k,k]}
  const spotOf=(px,py)=>{const a=px-X0,b=py-Y0,v=b*FAR/(S*FAR*cp+b*sp),k=S*FAR/(FAR-v*sp),u=a/k;return [u*cy+v*sy+262,-u*sy+v*cy+316]}
- function draw(c,w,h,time,step){
+ function draw(c,w,h,time,step,plain=0){
+  const fat=[1,1.3,1.75][plain]
   W=w;H=h;const s=seat(w,h);born=Math.min(born+step,9);const rise=calm()?1:easeOut(clamp(born/2)),sway=calm()?0:Math.sin(time*.13)*.045
   X0=s.x;Y0=s.y-tilt*40;S=s.size/620*mix(.8,1,rise)*(1+tilt*.18)
   const px=point?(point[0]/w-.5):0,py=point?(point[1]/h-.5):0,to={yaw:mix(-1.15,-.42,rise)+sway+px*.12+tilt*.34,pitch:mix(.15,.94,rise)-tilt*.42+py*-.05},k=calm()?1:Math.min(1,step*5);cam.yaw=mix(cam.yaw,to.yaw,k);cam.pitch=mix(cam.pitch,to.pitch,k);set()
@@ -44,11 +45,11 @@ function nightMap(host,{seat,label=()=>'',pick=null,quietMap=false}={}){
   const bx=Math.cos(beam),by=Math.sin(beam),reach=aim?Math.max(150,Math.min(330,Math.hypot(aim[0]-car.x,aim[1]-car.y)+60)):190
   const light=(x,y)=>{const a=x-car.x,b=y-car.y,d=Math.hypot(a,b);let v=d<16?.8:0;if(d<reach){const f=(a*bx+b*by)/(d||1);if(f>.8)v=Math.max(v,clamp((f-.8)/.12)*(1-d/reach)**.55)}if(aim){const q=Math.hypot(x-aim[0],y-aim[1]);if(q<64)v=Math.max(v,(1-q/64)*.95)}return v}
   const wave=(1.1-rise)*900
-  for(const [x,y,d] of sea){const b=.5+.5*Math.sin(d*.13-time*1.5+Math.sin(y*.03)*1.4),f=(1-d/104)*rise;if(f<.05)continue;const [a,q,k]=see(x,y),r=1.35*k,n=clamp((b*.75*f+light(x,y)*.6)*7.99,0,7)|0;c.drawImage(L.sea[n],a-r,q-r,r*2,r*2)}
-  for(const [x,y] of land){
+  for(const [x,y,d] of sea[plain]){const b=.5+.5*Math.sin(d*.13-time*1.5+Math.sin(y*.03)*1.4),f=(1-d/104)*rise;if(f<.05)continue;const [a,q,k]=see(x,y),r=1.35*fat*k,n=clamp((b*.75*f+light(x,y)*.6)*7.99,0,7)|0;c.drawImage(L.sea[n],a-r,q-r,r*2,r*2)}
+  for(const [x,y] of land[plain]){
    const late=clamp((Math.hypot(x-300,y-300)-1000+wave)/260),z=late*260;if(late>=1)continue
    const [a,q,k]=see(x,y,z);if(a<-9||a>w+9||q<-9||q>h+9)continue
-   const v=light(x,y),r=(1.75+v*1.05)*k;c.globalAlpha=1-late;c.drawImage(L.land[clamp(v*13.99,0,13)|0],a-r,q-r,r*2,r*2)
+   const v=light(x,y),r=(1.75+v*1.05)*fat*k;c.globalAlpha=1-late;c.drawImage(L.land[clamp(v*13.99,0,13)|0],a-r,q-r,r*2,r*2)
   }
   c.globalAlpha=1
   // Lines between districts that hold parts of the same scam. They stand up like wires, and a pulse runs along each.

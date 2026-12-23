@@ -1,13 +1,14 @@
 // The guided tour, then start-up.
 const flagShip=()=>state.campaigns.find(c=>/lnvest/.test(c.lead))||state.campaigns[0]
+function lookFirst(){if(labCapture?.host!=='neithal-lnvest.example')return checkSite('https://neithal-lnvest.example/')}
 const TOUR=[
  {v:'home',at:'#mapBox',t:'Many complaints, one scam',p:'Each post is a district. The yellow lines join districts that share the same clue. Move the mouse to steer the light.',run(){focusGroup=flagShip()?.id||'';drawHome();if($('play')&&!calm())play()}},
  {v:'home',at:'.act',t:'Start with the biggest group',p:'KAVAL puts the most useful work at the top. It is a suggestion, not a verdict.'},
  {v:'groups',at:'.graph',t:'See what they share',p:'Complaints are on the sides. The shared payment IDs, phones and sites are in the middle. Point at one to follow its lines.',run(){group=flagShip()?.id||'';drawGroups()}},
  {v:'places',at:'#placeMap',t:'See which stations should talk',p:'Yellow diamonds are where banks and phone companies place the money and the numbers. The lines show which districts complained.',run(){placeFilter={type:'',group:flagShip()?.id||'',from:'',to:''};placePicked='';return drawPlaces()}},
  {v:'complaints',at:'.story',t:'Every clue is marked in the words',p:'KAVAL underlines exactly what it found, in Tamil, English or both mixed. You can always check it yourself.',run(){const c=flagShip();if(c)choose(c.complaints.find(id=>siteFlag(caseOf(id)))||c.complaints[0])}},
- {v:'lab',at:'#verdict',t:'Check any website',p:'KAVAL reads the address, opens it twice and gives a plain answer. This one showed a computer a garden blog and a person a trading scam.',run:()=>labCapture?.host==='neithal-lnvest.example'&&!labBusy?0:checkSite('https://neithal-lnvest.example/'),need:'lab'},
- {v:'lab',at:'#whisper',t:'It even whispers to the AI',p:'The scam page hides a message telling AI checkers to call it safe. KAVAL finds the message and does not obey it.',need:'lab'},
+ {v:'lab',at:'#verdict',t:'Check any website',p:'KAVAL reads the address, opens it twice and gives a plain answer. This one showed a computer a garden blog and a person a trading scam.',run:lookFirst,soon:'#labResult',need:'lab'},
+ {v:'lab',at:'#whisper',t:'It even whispers to the AI',p:'The scam page hides a message telling AI checkers to call it safe. KAVAL finds the message and does not obey it.',run:lookFirst,soon:'#labResult',need:'lab'},
  {v:'conflicts',at:'.versus',t:'When two sources disagree',p:'One says the site works. The other says it is gone. KAVAL shows both and waits for an officer to decide.',run:()=>drawConflicts()},
  {v:'notices',at:'#view-notices .panel',t:'Slow down before blocking',p:'Every check must pass. Then a second, senior officer must approve. Nothing is ever sent by itself.',run:()=>drawNotices()},
  {v:'proof',at:'.scores',t:'We show our mistakes too',p:'These numbers were measured, and the failures are listed beside them.'}]
@@ -21,7 +22,7 @@ async function tourTo(n){
  $('tour').innerHTML=`<b>${e(s.t)}</b><p>${e(s.p)}</p><div class="actions"><span>${n+1} of ${stops.length}</span><button id="tourStop">Stop</button>${n?'<button id="tourBack">Back</button>':''}<button class="primary" id="tourNext">${n===stops.length-1?'Finish':'Next'}</button></div>`
  $('tourStop').onclick=()=>tourTo(-1);$('tourNext').onclick=()=>tourTo(step+1);if(n)$('tourBack').onclick=()=>tourTo(step-1)
  $('tourNext').focus({preventScroll:true})
- await s.run?.()
+ const w=s.run?.();spot(w?.then?s.soon:'');await w
  if(step===n)spot(s.at)
 }
 async function startTour(){if(!state.campaigns.some(c=>/lnvest/.test(c.lead)))await open(()=>Api.set('demo'),'Opened the practice complaints for the tour.');stops=TOUR.filter(s=>!s.need||can(s.need));tourTo(0)}

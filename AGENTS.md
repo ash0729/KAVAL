@@ -43,3 +43,13 @@ If an interface change is needed, send proposed JSON, default behavior and faili
 - KAVAL is not connected to I4C. Never write anything that suggests it is, and never add a link that carries a clue to an outside site.
 - When sources disagree, no code may choose a winner. The rules return both sides, and a person settles it with a reason.
 - Screen scripts share one page. `scripts/bundle.py` stops if two of them define the same function.
+
+## Changes since version 3 (version 4)
+- The owner asked for checks of real websites. "No real targets" now has one exception: `POST /api/v1/lab/jobs` with `yes:true`, sent only by the button that explains what happens. Never open a real site from a list, on a timer, at start-up or in a test. Nothing else in KAVAL goes online.
+- Every real visit goes through `core/service/net.py`. It refuses private addresses, odd doors and anything but reading. Do not give the test browser another way out.
+- Do not hide that the browser is a test browser, and never pass a captcha or a sign-in. "Downloads from reported URLs" stay blocked.
+- Tests use the pretend internet in `qa/fakeweb.py`. For a check by hand, use only well-known honest sites.
+- An answer from the address alone is "Not enough to tell", never "No strong warning signs".
+- The AI may read a name, fill the form or point at words. The value and the answer always come from `core/*.js`.
+- Weights live in `data/weights.yaml`. A wrong line keeps the first value and is shown on the page.
+- `qa/unseen/` is frozen. Do not change a rule to raise a score there. If a list is used while writing a rule, make a new one and say so on the Proof page.

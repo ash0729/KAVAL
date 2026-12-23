@@ -1,6 +1,6 @@
 // Check a website: read the address while it is typed, open the site twice, and say plainly what was found.
 // Fixed rules give the verdict. The local AI may only read a name off the picture or copy words into a form.
-let labSites=null,labCapture=null,labUrl='',labBusy=false,labForm=null,labJob=null,labAsk='',labTurn=0,labPast=null,aiNow=null,aiAsked=false
+let labSites=null,labCapture=null,labUrl='',labBusy='',labRun=null,labForm=null,labJob=null,labAsk='',labTurn=0,labPast=null,aiNow=null,aiAsked=false
 const SHAPE={
  stop:'<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M36 3h48l33 33v48l-33 33H36L3 84V36z" fill="#fff"/><path d="M38 9h44l29 29v44l-29 29H38L9 82V38z" fill="#b9241a"/><text x="60" y="59" text-anchor="middle" class="en">STOP</text><text x="60" y="86" text-anchor="middle" class="ta">நில்</text></svg>',
  careful:'<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M60 8l54 98H6z" fill="#b9241a" stroke="#b9241a" stroke-width="9" stroke-linejoin="round"/><path d="M60 31l35 64H25z" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M60 48v24" stroke="#10201a" stroke-width="9" stroke-linecap="round"/><circle cx="60" cy="85" r="5.500" fill="#10201a"/></svg>',
@@ -90,14 +90,15 @@ function pastHTML(){return labPast?.length?`<section class="past"><h2>Checked be
 function labHTML(){return labJob&&!labCapture?busyHTML(labJob):labAsk?yesHTML(labAsk):labCapture?resultHTML(labCapture):pastHTML()}
 function drawLab(){
  const stop=!can('lab')
- $('view-lab').innerHTML=`<div class="page"><section class="askbig"><h2>Can you trust this website?</h2><form class="ask" id="labAsk"><input id="labUrl" aria-label="Web address" placeholder="Paste a web address" value="${e(labUrl)}" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="go" ${labBusy||stop?'disabled'+(stop?' title="Your role cannot do this"':''):''}>${labBusy?'Checking':'Check it'}</button></form><div id="labRead" aria-live="polite"></div>
+ $('view-lab').innerHTML=`<div class="page"><section class="askbig"><h2>Can you trust this website?</h2><form class="ask" id="labAsk"><input id="labUrl" aria-label="Web address" placeholder="Paste a web address" value="${e(labUrl)}" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="go" ${stop?'disabled title="Your role cannot do this"':''}>Check it</button></form><div id="labRead" aria-live="polite"></div>
  <div class="asknext"><div class="sites" id="labSites"></div><p id="aiLight" role="status">${lampHTML()}</p></div></section>
  <div id="labResult">${labHTML()}</div></div>`
  readNow();watchAI()
- const chips=()=>{if($('labSites'))$('labSites').innerHTML='<span>Practice sites:</span>'+(labSites||[]).map(s=>`<button data-site="${e(s.host)}" title="${e(s.note)}" ${labBusy||stop?'disabled':''}>${e(s.host.replace('.example',''))}</button>`).join('')}
+ const chips=()=>{if($('labSites'))$('labSites').innerHTML='<span>Practice sites:</span>'+(labSites||[]).map(s=>`<button data-site="${e(s.host)}" title="${e(s.note)}" ${stop?'disabled':''}>${e(s.host.replace('.example',''))}</button>`).join('')}
  if(labSites)chips();else Api.sites().then(s=>{labSites=s;chips()}).catch(fail)
- if(!labPast)Api.captures().then(c=>{labPast=c.filter(x=>x.views);if(!labCapture&&!labJob&&!labAsk&&$('labResult'))$('labResult').innerHTML=labHTML()}).catch(()=>{})
+ if(!labPast)readPast()
 }
+const readPast=()=>Api.captures().then(c=>{labPast=c.filter(x=>x.views);if(!labCapture&&!labJob&&!labAsk&&$('labResult'))$('labResult').innerHTML=labHTML()}).catch(()=>{})
 // still: only a detail was added, so the big sign does not swing in again.
 const showResult=still=>{const box=$('labResult');if(box){box.classList.toggle('still',still===true);box.innerHTML=labHTML()}}
 // Only the parts that changed are drawn again, so the scanning light keeps moving.
@@ -107,26 +108,27 @@ function showStep(){
  live.outerHTML=stepsHTML(labJob);for(const [i,w] of ['scanner','phone'].entries()){const s=labJob.steps.find(s=>s.id===w),f=box.querySelectorAll('.eyes figure')[i];if(s.state==='ok'||s.state==='warn'){f.classList.remove('scanning');f.querySelector('.blank p').textContent=s.state==='ok'?'Picture taken':s.text}}
 }
 const isPractice=u=>{const a=Kaval.inspectAddress(u);return !a.ok||a.practice||/\.example$/.test(a.host||'')}
-async function checkSite(url,yes=false){
- if(labBusy)return
- labUrl=url;labCapture=labForm=labJob=null;labAsk='';$('msg').textContent=''
+// A new address always wins. The older check still finishes and is kept under earlier checks, but it may not change this page any more.
+function checkSite(url,yes=false){return labBusy===url?labRun:labRun=lookAt(url,yes)}
+async function lookAt(url,yes){
+ const turn=++labTurn;labBusy='';labUrl=url;labCapture=labForm=labJob=null;labAsk='';$('msg').textContent=''
  const a=Kaval.inspectAddress(url);if(!a.ok){fail(Error(a.why));drawLab();return}
  if(!isPractice(url)&&!yes){if(Api.app&&can('lab')){labAsk=url;drawLab();$('labGo').focus();return}return onlyAddress(url)}
- const turn=++labTurn;labBusy=true
+ labBusy=url
  labJob={host:a.shown||url,real:!a.practice,steps:[{id:'address',label:'Reading the address',state:'now',text:''},{id:'scanner',label:'Opening it as a scanner',state:'wait',text:''},{id:'phone',label:'Opening it as a phone',state:'wait',text:''},{id:'compare',label:'Comparing the two pages',state:'wait',text:''}]};drawLab()
  try{
   await Api.check(url,yes,j=>{
    if(turn!==labTurn)return
-   labJob=j;if(j.capture&&!labCapture){labCapture=j.capture;labPast=null;showResult();$('verdict')?.scrollIntoView({block:'nearest'})}
+   labJob=j;if(j.capture&&!labCapture){labCapture=j.capture;labBusy='';labPast=null;showResult();$('verdict')?.scrollIntoView({block:'nearest'})}
    else if(j.capture&&j.done&&(j.capture.picture||j.capture.judged?.verdict!==labCapture.judged?.verdict)){const same=j.capture.judged?.verdict===labCapture.judged?.verdict;labCapture=j.capture;showResult(same)}
    else if(!labCapture)showStep()
   })
  }catch(err){if(turn===labTurn){labJob=null;fail(err)}}
- if(turn!==labTurn)return
- labBusy=false;if(!labCapture)labJob=null;for(const v of ['notices','rules','history'])delete drawn[v];const b=$('labAsk')?.querySelector('button');if(b){b.disabled=!can('lab');b.textContent='Check it';$('labSites').querySelectorAll('button').forEach(x=>x.disabled=!can('lab'))}
- if(!labCapture)showResult()
+ for(const v of ['notices','rules','history'])delete drawn[v]
+ if(turn!==labTurn)return readPast()
+ labBusy='';if(!labCapture){labJob=null;showResult()}
 }
-function onlyAddress(url){labAsk='';labCapture={only:true,url,host:Kaval.inspectAddress(url).host,judged:Kaval.judgeSite({url})};drawLab()}
+function onlyAddress(url){++labTurn;labBusy='';labAsk='';labCapture={only:true,url,host:Kaval.inspectAddress(url).host,judged:Kaval.judgeSite({url})};drawLab()}
 {const box=$('view-lab')
 box.onsubmit=ev=>{ev.preventDefault();const u=$('labUrl').value.trim();checkSite(u||'https://neithal-lnvest.example/')}
 box.oninput=ev=>{if(ev.target.id==='labUrl'){labUrl=ev.target.value;readNow()}}
@@ -134,7 +136,7 @@ box.onclick=async ev=>{
  const b=ev.target.closest('button');if(!b)return
  if(b.dataset.site)checkSite('https://'+b.dataset.site+'/')
  else if(b.dataset.case)openCase(b.dataset.case)
- else if(b.dataset.past){labCapture=labPast.find(c=>c.id===b.dataset.past);labUrl=labCapture.url;labForm=null;labAsk='';drawLab();$('verdict').scrollIntoView({block:'nearest'})}
+ else if(b.dataset.past){++labTurn;labBusy='';labCapture=labPast.find(c=>c.id===b.dataset.past);labUrl=labCapture.url;labForm=null;labAsk='';drawLab();$('verdict').scrollIntoView({block:'nearest'})}
  else if(b.id==='labGo')checkSite(labAsk,true)
  else if(b.id==='labOnly')onlyAddress(labAsk)
  else if(b.id==='aiOn')watchAI(true)

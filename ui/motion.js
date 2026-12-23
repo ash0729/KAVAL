@@ -2,18 +2,24 @@
 // A person who asks their computer for less movement gets the finished picture at once.
 const quiet=matchMedia('(prefers-reduced-motion:reduce)'),calm=()=>quiet.matches
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t,easeOut=t=>1-(1-t)**3,easeBoth=t=>t<.5?4*t*t*t:1-(-2*t+2)**3/2
-// Runs a drawing only while it can be seen. draw(context,width,height,seconds,step)
+// Runs a drawing only while it can be seen. draw(context,width,height,seconds,step,plain)
+// It times itself. On a weak computer it asks for a plainer picture (plain is 1 or 2) and then rests between pictures,
+// so a press on a button is always answered first.
 function animate(canvas,draw){
- const c=canvas.getContext('2d');let raf=0,seen=false,w=0,h=0,last=0,began=0
+ const c=canvas.getContext('2d');let raf=0,timer=0,seen=false,w=0,h=0,last=0,began=0,cost=0,lag=0,rest=0,plain=0,n=0
  const fit=()=>{const r=canvas.getBoundingClientRect(),k=Math.min(2,devicePixelRatio||1);if(Math.abs(r.width-w)>.5||Math.abs(r.height-h)>.5){w=r.width;h=r.height;canvas.width=Math.round(w*k);canvas.height=Math.round(h*k)}c.setTransform(k,0,0,k,0,0)}
  const frame=now=>{
   raf=0;if(!canvas.isConnected)return end()
   fit();if(!w||!h)return
-  began||=now;const step=Math.min(.05,last?(now-last)/1000:.016);last=now
-  draw(c,w,h,calm()?1e4:(now-began)/1000,calm()?10:step);if(seen&&!calm())raf=requestAnimationFrame(frame)
+  began||=now;const between=last?now-last-rest:16,step=Math.min(.14,last?(now-last)/1000:.016),from=performance.now();last=now
+  draw(c,w,h,calm()?1e4:(now-began)/1000,calm()?10:step,calm()?0:plain)
+  const took=performance.now()-from;cost=n?mix(cost,took,.2):took;lag=n?mix(lag,Math.min(between,600),.2):16
+  if(++n>9&&plain<2&&(cost>8||lag>42)){plain++;n=0}
+  rest=n>4?Math.min(260,Math.max(0,cost*2-9,lag>42?lag*.8:0)):rest
+  if(seen&&!calm()){if(rest<10){rest=0;raf=requestAnimationFrame(frame)}else{raf=-1;timer=setTimeout(()=>{raf=seen?requestAnimationFrame(frame):0},rest)}}
  }
  const kick=()=>{if(!raf&&seen){last=0;raf=requestAnimationFrame(frame)}}
- const watch=new IntersectionObserver(x=>{seen=x.at(-1).isIntersecting;kick()}),grow=new ResizeObserver(kick),end=()=>{cancelAnimationFrame(raf);watch.disconnect();grow.disconnect()}
+ const watch=new IntersectionObserver(x=>{seen=x.at(-1).isIntersecting;kick()}),grow=new ResizeObserver(kick),end=()=>{cancelAnimationFrame(raf);clearTimeout(timer);watch.disconnect();grow.disconnect()}
  watch.observe(canvas);grow.observe(canvas);return {kick,end}
 }
 // Numbers with data-n count up the first time they are seen. The page already holds the final text.

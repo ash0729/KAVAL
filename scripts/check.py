@@ -1,6 +1,6 @@
 """Rebuilds the single page and runs every check, a few at a time. Add --ai to include the local AI.
 Name a file to run only its groups, for example: check.py ui/tests/browser.py"""
-import os,subprocess as sp,sys,threading,time
+import ctypes,os,subprocess as sp,sys,threading,time
 from concurrent.futures import ThreadPoolExecutor,as_completed
 from pathlib import Path
 root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root));sys.stdout.reconfigure(encoding='utf8',errors='replace')
@@ -19,20 +19,25 @@ def run(cmd):
 def room():
     """Free memory in GB. Running out of it makes the test browsers crash, which looks like a failure."""
     try:
-        import ctypes
         class M(ctypes.Structure): _fields_=[('size',ctypes.c_ulong),('load',ctypes.c_ulong)]+[(n,ctypes.c_ulonglong) for n in ('total','free','pagetotal','pagefree','v','vfree','ext')]
         m=M();m.size=ctypes.sizeof(M);ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m));return min(m.free,m.pagefree)/2**30
     except (AttributeError,OSError): return 2.5
+def on_battery():
+    """On battery this laptop slows down so much that five test browsers at once run into their time limits."""
+    try:
+        class P(ctypes.Structure): _fields_=[(n,ctypes.c_ubyte) for n in ('plugged','flag','percent','saver')]+[('left',ctypes.c_ulong),('full',ctypes.c_ulong)]
+        p=P();return bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(p))) and p.plugged==0
+    except AttributeError: return False
 def need(cmd):
     """Half as much again as the most each kind of group was measured to use: 0.27 GB for server tests, 0.42 GB for screen tests."""
     return .15 if cmd[0]==node else .65 if 'browser' in cmd[1] or 'story' in cmd[1] else .42
-left,at_once,turn=[room()*.85],[0],threading.Condition();most=min(5,max(2,(os.cpu_count() or 4)-3))
+left,at_once,turn=[room()*.85],[0],threading.Condition();most=min(3 if on_battery() else 5,max(2,(os.cpu_count() or 4)-3))
 def wait_then_run(cmd):
     with turn: turn.wait_for(lambda:not at_once[0] or at_once[0]<most and left[0]>=need(cmd));at_once[0]+=1;left[0]-=need(cmd)
     try: return run(cmd)
     finally:
         with turn: at_once[0]-=1;left[0]+=need(cmd);turn.notify_all()
-print(f'{room():.1f} GB of memory is free, so up to {most} groups run together',flush=True)
+print(f'{room():.1f} GB of memory is free, so up to {most} groups run together'+(', fewer because the laptop is on battery' if on_battery() else ''),flush=True)
 bad=0;t=time.time()
 with ThreadPoolExecutor(most) as x:
     for done in as_completed([x.submit(wait_then_run,j) for j in jobs]):

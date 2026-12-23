@@ -1,4 +1,4 @@
-"""Invented practice sites for the Site lab. They exist only inside this file: no server, no network.
+"""Invented practice sites for the website check. They exist only inside this file: no server, no network.
 Each entry says how the site behaves, so tests and the accuracy page know the right answer."""
 BASE='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{t}</title><style>*{{box-sizing:border-box}}body{{margin:0;font:16px/1.55 "Segoe UI",sans-serif;color:{ink};background:{bg}}}main{{max-width:980px;margin:auto;padding:28px 20px}}h1{{line-height:1.15;margin:.2em 0}}input{{display:block;width:100%;padding:13px;margin:6px 0 14px;font:inherit;border:1px solid #b9c2cc;border-radius:8px;background:#fff;color:#111}}button,.btn{{display:block;width:100%;padding:14px;border:0;border-radius:8px;font:600 17px "Segoe UI";background:{accent};color:{on}}}.top{{padding:16px 20px;background:{bar};color:{barink};font-weight:700}}{css}</style>{body}</html>'
 def page(title,body,ink='#1c2733',bg='#fff',accent='#1d6b4f',on='#fff',bar='#eef1ee',barink='#1c2733',css=''):

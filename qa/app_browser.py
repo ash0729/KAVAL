@@ -37,7 +37,7 @@ def real_accounts_from_the_first_start(pg,app):
         assert pg.locator('#meMenu [data-as]').count()==0; pg.click('#me'); pg.click('[data-me=people]'); pg.fill('#newPerson [name=name]','Mala'); pg.fill('#newPerson [name=username]','mala'); pg.fill('#newPerson [name=password]','first password 1'); pg.click('#newPerson .primary'); pg.wait_for_selector('[data-person] >> nth=1'); pg.click('#people [data-act=close]')
         pg.click('#me'); pg.click('[data-me=out]'); pg.wait_for_selector('#doorForm'); pg.fill('#dName','mala'); pg.fill('#dPass','wrong wrong'); pg.click('#doorForm .go'); pg.wait_for_selector('#doorMsg:not(:empty)'); pg.fill('#dPass','first password 1'); pg.click('#doorForm .go'); pg.wait_for_selector('#passForm')
         pg.fill('#pOld','first password 1'); pg.fill('#pNew','my own words 22'); pg.click('#passForm .go'); pg.wait_for_selector('.hero'); assert 'Mala' in text(pg,'#me'); pg.reload(); pg.wait_for_selector('.hero')
-        own.cookies['']='' ; own.request('POST','/api/v1/session',b'{"username":"mala","password":"my own words 22"}',{'Content-Type':'application/json'}); view(pg,'places'); pg.context.clear_cookies(); view(pg,'history'); pg.wait_for_selector('#doorForm'); assert 'signed out' in text(pg,'#door') and pg.evaluate("document.querySelector('#shell').inert")
+        own.cookies['']='' ; own.request('POST','/api/v1/session',b'{"username":"mala","password":"my own words 22"}',{'Content-Type':'application/json'}); view(pg,'places'); pg.context.clear_cookies(); pg.click('#rail .set[data-set=history] .head'); pg.wait_for_selector('#doorForm'); assert 'signed out' in text(pg,'#door') and pg.evaluate("document.querySelector('#shell').inert")
         pg.fill('#dName','mala'); pg.fill('#dPass','my own words 22'); pg.click('#doorForm .go'); pg.wait_for_function("()=>document.querySelector('#door').hidden"); pg.wait_for_selector('.timeline'); assert text(pg,'#title')=='History','it forgot the page'
     app.start()
 def replies_can_be_added_and_removed(pg,app):
@@ -67,7 +67,7 @@ def decisions_stay_after_reload(pg,app):
     with pg.expect_download() as d: pg.click('#pack')
     z=zipfile.ZipFile(d.value.path()); assert 'fingerprints.txt' in z.namelist() and json.loads(z.read('complaint.json'))['id']==id
 def whole_story(pg,app):
-    pg.click('.herotext .go'); pg.wait_for_selector('.graph'); pg.click('.node >> nth=0'); pg.wait_for_selector('.story'); pg.click('[data-visit]'); pg.wait_for_selector('#verdict',timeout=20000)
+    pg.click('.herotext .go'); pg.wait_for_selector('.graph'); pg.click('.node >> nth=0'); pg.wait_for_selector('.story'); pg.click('[data-visit]'); pg.wait_for_selector('#verdict',timeout=45000)
     assert 'Do not trust this site' in text(pg,'#verdict') and 'hiding something' in text(pg,'.stagebox') and 'Checked' in text(pg,'#labResult') and 'Recorded' not in text(pg,'#labResult'); assert pg.evaluate("()=>[...document.querySelectorAll('.eyes img')].every(i=>i.naturalWidth>300)")
     view(pg,'complaints'); pg.click('#review'); pg.click('#notice'); pg.wait_for_selector('[data-check=rank][data-status=block]'); assert pg.is_disabled('#makeDraft')
     pg.click('#example'); pg.wait_for_selector('#makeDraft:not([disabled])'); pg.click('#makeDraft'); pg.wait_for_selector('#view-notices .desk:has-text("You cannot approve your own paper")'); switch(pg,'dig'); pg.click('#view-notices [data-answer=approve]'); pg.wait_for_selector('#view-notices .ticket'); code=text(pg,'.code')
@@ -98,12 +98,24 @@ def tour_in_the_app(pg,app):
     pg.click('#startTour')
     for i in range(10): pg.wait_for_selector(f'#tour:has-text("{i+1} of 10")'); pg.wait_for_selector('.spot',timeout=20000); pg.click('#tourNext')
     assert pg.is_hidden('#tour')
+    # Someone in a hurry presses Next without waiting for the website check to finish.
+    pg.click('#startTour')
+    for i in range(9): pg.click('#tourNext')
+    pg.wait_for_selector('.scores.spot'); pg.wait_for_function("()=>document.querySelectorAll('.spot').length===1"); assert text(pg,'#title')=='Proof'; pg.click('#tourStop'); assert pg.is_hidden('#tour') and pg.locator('.spot').count()==0
+def a_new_address_wins(pg,app):
+    view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('.live'); pg.fill('#labUrl','onlinesbi.sbi'); pg.keyboard.press('Enter'); pg.wait_for_selector('#labYes:has-text("onlinesbi.sbi")'); pg.click('#labOnly'); pg.wait_for_selector('#verdict'); first=text(pg,'#verdict')
+    for _ in range(300):
+        done=[c for c in app.get('/api/v1/lab/captures').json() if 'neithal-lnvest' in c['url']]
+        if done: break
+        pg.wait_for_timeout(200)
+    assert done,'the older check was lost'; pg.wait_for_timeout(1500); assert 'onlinesbi.sbi' in text(pg,'#verdict') and text(pg,'#verdict')==first and pg.locator('.eyes img').count()==0,'the older check took over the page'
+    pg.fill('#labUrl','not an address'); pg.keyboard.press('Enter'); pg.wait_for_selector('[data-past]'); pg.click('[data-past]'); pg.wait_for_selector('#verdict:has-text("Do not trust this site")')
 def full_guide_opens(pg,app):
     view(pg,'guide')
     with pg.context.expect_page() as new: pg.click('.fullguide')
     g=new.value;bad=[];g.on('console',lambda m:bad.append(m.text) if m.type=='error' else None);g.reload();g.wait_for_load_state()
     broken=g.evaluate("()=>[...document.images].filter(i=>!i.naturalWidth).map(i=>i.src)")
-    assert 'simple guide' in g.title() and g.locator('img').count()==16 and not broken and not bad,(g.title(),broken,bad)
+    assert 'simple guide' in g.title() and g.locator('img').count()==21 and not broken and not bad,(g.title(),broken,bad)
     assert g.evaluate("()=>[...document.querySelectorAll('a[href^=\"#\"]')].every(a=>document.querySelector(a.getAttribute('href')))") and g.evaluate("()=>document.documentElement.scrollWidth<=innerWidth"); g.close()
 def local_ai(pg,app):
     from PIL import Image,ImageDraw,ImageFont
@@ -111,7 +123,7 @@ def local_ai(pg,app):
     view(pg,'check'); pg.set_input_files('#tryFile',{'name':'chat.png','mimeType':'image/png','buffer':b.getvalue()}); pg.wait_for_selector('#tryNote:has-text("Check the words")',timeout=115000); t=pg.input_value('#tryBox'); print('      AI read:',t.replace('\n',' / ')); assert 'neithal.pay1@ybl' in t and '90000 01101' in t and 'Pay more to get money out' in text(pg,'#tryAnswer')
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('#readPage',timeout=20000); pg.click('#readPage'); pg.wait_for_selector('#aiForm table',timeout=60000); print('      AI form:',' | '.join(text(pg,'#aiForm').split('\n')[1:]))
 RUN={a_real_site_by_a_person:('qa/fakeweb.py',)}
-ALL=[whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
+ALL=[whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
 if '--ai' in sys.argv: ALL=[local_ai]
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);names=[x for x in sys.argv[1:] if x.isidentifier()];failed=0;todo=[t for t in ALL if t.__name__ in names] if names else ALL[part-1::parts]
@@ -119,7 +131,7 @@ if __name__=='__main__':
         br=p.chromium.launch()
         for t in todo:
             with App(run=RUN.get(t,('-m','core.service'))) as app:
-                cx=br.new_context(viewport={'width':1366,'height':768},accept_downloads=True);pg=cx.new_page();pg.set_default_timeout(9000);bad=[]
+                cx=br.new_context(viewport={'width':1366,'height':768},accept_downloads=True);pg=cx.new_page();pg.set_default_timeout(20000);bad=[]
                 pg.on('pageerror',lambda x:bad.append(str(x)));pg.on('request',lambda r:bad.append('outside request '+r.url) if not r.url.startswith(('http://127.0.0.1:','blob:','data:')) else None)
                 try: pg.goto(app.url);pg.click('[data-as=officer]');pg.wait_for_selector('#view-home .hero');t(pg,app);assert not bad,bad;print('PASS ',t.__name__.replace('_',' '))
                 except Exception as x: failed+=1;print('FAIL ',t.__name__.replace('_',' '),type(x).__name__,str(x)[:600],'line',[f.lineno for f in __import__('traceback').extract_tb(x.__traceback__) if f.filename==__file__][-1])

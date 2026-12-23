@@ -18,7 +18,7 @@ with App(people=False,run=('qa/walled.py',)) as a,sync_playwright() as p:
     def route(r):
         if urlparse(r.request.url).hostname not in ('127.0.0.1',None): outside.append(r.request.url);r.abort()
         else: r.continue_()
-    cx.route('**/*',route);g=cx.new_page();g.set_default_timeout(9000);g.on('pageerror',lambda x:errors.append(str(x)));g.on('console',lambda m:errors.append(m.text) if m.type=='error' else None);n=[0]
+    cx.route('**/*',route);g=cx.new_page();g.set_default_timeout(20000);g.on('pageerror',lambda x:errors.append(str(x)));g.on('console',lambda m:errors.append(m.text) if m.type=='error' else None);n=[0]
     def shot(name):
         if shots: g.wait_for_timeout(500);n[0]+=1;g.screenshot(path=shots/f'{n[0]:02}-{name}.png')
     def page(name): go_to(g,name);g.wait_for_selector(f'#view-{name}:not([hidden]) :is(.page,.case)')

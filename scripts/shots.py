@@ -10,9 +10,9 @@ arg=lambda k,d=None:sys.argv[sys.argv.index(k)+1] if k in sys.argv else d
 out=Path(arg('--out',root/'guide'));out.mkdir(parents=True,exist_ok=True);W,H=map(int,arg('--size','1280x760').split('x'));count=0
 with App(people=False) as app,sync_playwright() as p:
     fill(app.url);b=p.chromium.launch();cx=b.new_context(viewport={'width':W,'height':H},device_scale_factor=float(arg('--scale','1')),reduced_motion='reduce',locale='en-GB',accept_downloads=True);pg=cx.new_page();pg.set_default_timeout(15000)
-    def shot(n):
+    def shot(n,only=None):
         global count
-        pg.mouse.move(2,2) if n not in HOVER else None;pg.wait_for_timeout(350);pg.screenshot(path=out/(n+'.png'));count+=1
+        pg.mouse.move(2,2) if n not in HOVER else None;pg.wait_for_timeout(350);(pg.locator(only) if only else pg).screenshot(path=out/(n+'.png'));count+=1
     HOVER={'groups'}
     def view(n): go_to(pg,n);pg.wait_for_selector(f'#view-{n}:not([hidden]) :is(.page,.case)')
     def says(s,t): pg.wait_for_function('([s,t])=>document.querySelector(s)?.innerText.includes(t)',arg=[s,t])
@@ -20,8 +20,10 @@ with App(people=False) as app,sync_playwright() as p:
     def quiet(): pg.evaluate("()=>{const n=document.querySelector('#note');if(n)n.hidden=true}")
     pg.goto(app.url);pg.wait_for_selector('.cards');shot('sign-in');pg.click('[data-as=officer]');says('.herotext h2','17 complaints');shot('today');pg.click('#openSets');shot('open');pg.keyboard.press('Escape')
     view('groups');pg.hover('.graph .hub >> nth=0');shot('groups');view('places');says('#town','62 complaints');shot('places')
-    view('complaints');pg.select_option('#filter','site');shot('complaint');pg.click('[data-visit]');pg.wait_for_selector('#verdict');pg.evaluate("document.querySelector('#verdict').scrollIntoView()");shot('lab');pg.evaluate("document.querySelector('#whisper').scrollIntoView({block:'center'})");shot('hidden')
-    view('check');shot('check');view('i4c');pg.click('#view-i4c [data-show=all]');pg.click('#view-i4c [data-clue="payment|neithal.pay2@okaxis"]');person('dig');view('i4c');pg.click('#view-i4c [data-clue="payment|neithal.pay2@okaxis"]');says('#view-i4c .stack','stays hidden until you save yours');shot('i4c')
+    view('complaints');pg.select_option('#filter','site');shot('complaint');pg.select_option('#filter','spoken');says('#detail','An officer must confirm it');shot('marks');pg.select_option('#filter','site');pg.click('[data-visit]');pg.wait_for_selector('#verdict');pg.evaluate("document.querySelector('#verdict').scrollIntoView()");shot('answer');pg.evaluate("document.querySelector('.stagebox').scrollIntoView()");shot('lab');pg.evaluate("document.querySelector('#whisper').scrollIntoView({block:'center'})");shot('hidden')
+    view('lab');pg.fill('#labUrl','onlinesbi.sbi');pg.keyboard.press('Enter');pg.wait_for_selector('#labYes');pg.evaluate("document.querySelector('#labYes').scrollIntoView()");shot('ask','#labYes')
+    view('rules');pg.wait_for_selector('.signrow');pg.click('.signrow [name=hiding][value="0"]+span');says('#ruleSide','not saved');pg.evaluate("scrollTo(0,0)");shot('rules');pg.click('#ruleBack')
+    view('check');shot('check');view('i4c');pg.click('#view-i4c [data-show=all]');pg.click('#view-i4c [data-clue="payment|neithal.pay2@okaxis"]');person('dig');view('i4c');pg.click('#view-i4c [data-clue="payment|neithal.pay2@okaxis"]');says('#view-i4c .stack','stays hidden until you save yours');pg.evaluate("scrollTo(0,0)");shot('i4c')
     pg.click('#i4cForm label:has([value=found])');pg.fill('#i4cForm [name=ref]','PR-5000');pg.click('#i4cForm .primary');says('#noteText','do not match')
     view('conflicts');pg.click('#view-conflicts [data-clash="state:site:marudham-bank-kyc.example"]');says('.clashname','Working or stopped');shot('disagreement')
     pg.click('#clashForm label:has([value="Website check"])');pg.fill('#clashForm [name=reason]','Checked it again today. The fake page still opens.');pg.click('#clashForm .primary');says('#noteText','Settled')
@@ -32,5 +34,5 @@ with App(people=False) as app,sync_playwright() as p:
     if arg('--word'):
         with pg.expect_download() as d: pg.click('#view-notices [data-get=docx]')
         d.value.save_as(arg('--word'))
-    view('sources');says('#view-sources .lead','connections working');shot('connections');view('history');says('.timeline','Approved notice');shot('history');view('proof');shot('proof');pg.click('#startTour');pg.wait_for_selector('.spot');shot('tour');b.close()
+    view('sources');says('#view-sources .lead','connections working');shot('connections');view('history');says('.timeline','Approved notice');shot('history');view('proof');shot('proof');pg.click('[data-race=kaval]');pg.wait_for_selector('#raceForm');pg.evaluate("document.querySelector('#race').scrollIntoView({block:'center'})");shot('timing');pg.click('#raceForm [data-race=stop]');pg.evaluate("scrollTo(0,0)");pg.click('#startTour');pg.wait_for_selector('.spot');shot('tour');b.close()
 print('saved',count,'pictures in',out)
