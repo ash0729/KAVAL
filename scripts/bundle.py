@@ -11,6 +11,10 @@ def style(m):
     assert '</style' not in css.lower() and 'url(' not in css.lower(),m[1]
     return '<style>'+css+'</style>'
 html=(base/'ui/index.html').read_text(encoding='utf8')
+# The screen scripts share one page, so the same function name in two files would quietly replace the first one.
+seen={}
+for f in re.findall(r'<script src="([^".][^"]*)">',html):
+    for n in re.findall(r'^(?:async )?function (\w+)',(base/'ui'/f).read_text(encoding='utf8'),re.M): assert seen.setdefault(n,f)==f,f'{n} is defined in both {seen[n]} and {f}'
 html=re.sub(r'<link rel="stylesheet" href="([^"]+)">',style,re.sub(r'<script src="([^"]+)"></script>',script,html))
 assert ' src="' not in re.sub(r'<script>.*?</script>','',html,flags=re.S)
 (base/'KAVAL-Demo.html').write_text(html,encoding='utf8',newline='\n')

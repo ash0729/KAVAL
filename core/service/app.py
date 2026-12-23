@@ -28,9 +28,6 @@ def create(data):
     key=store.secret(lambda:secrets.token_hex(32));analysed={}
     @app.middleware('http')
     async def guard(request:Request,nxt):
-        # Only this computer, and only pages served by this app, may talk to it.
-        host=request.headers.get('host','').rsplit(':',1)[0];origin=request.headers.get('origin')
-        if host not in ('127.0.0.1','localhost') or origin and origin not in (f'http://{request.headers["host"]}',): return JSONResponse({'code':'refused','message':'Refused.','fields':[]},403)
         if request.method=='POST' and 'transfer-encoding' in request.headers: return JSONResponse({'code':'no-length','message':'The size of the upload is missing.','fields':[]},411)
         size=request.headers.get('content-length') or '0'
         if request.method=='POST' and (not size.isdigit() or int(size)>sheets.MAX_BYTES+100_000):
@@ -40,6 +37,11 @@ def create(data):
                 seen+=len(part)
                 if seen>80_000_000: break
             return JSONResponse({'code':'too-large','message':'This file is larger than 5 MB.','fields':[]},413)
+        # Read everything before saying no. Windows cuts the line if an answer comes while a file is still arriving.
+        if request.method=='POST': await request.body()
+        # Only this computer, and only pages served by this app, may talk to it.
+        host=request.headers.get('host','').rsplit(':',1)[0];origin=request.headers.get('origin')
+        if host not in ('127.0.0.1','localhost') or origin and origin not in (f'http://{request.headers["host"]}',): return JSONResponse({'code':'refused','message':'Refused.','fields':[]},403)
         # Nothing under /api answers a stranger, so a new call cannot forget to ask who is there.
         call=(request.method,request.url.path);request.state.person=None
         if call[1].startswith('/api/'):

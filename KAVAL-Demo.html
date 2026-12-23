@@ -94,7 +94,7 @@ sup{font-size:11px;font-weight:700;line-height:0;padding-left:2px}
 .graph path{fill:none;stroke:#8fb5b0;stroke-width:1.5;transition:opacity .15s}.graph .node circle{fill:var(--teal);stroke:#fff;stroke-width:2}.graph text{font:14px var(--text);fill:var(--ink)}.graph .hub rect{fill:var(--navy)}.graph .hub text{fill:#fff;font:600 13px var(--mono)}.graph .hub .t{fill:var(--mint);font:12px var(--text)}
 .graph [tabindex]{cursor:pointer;outline:none}.graph [tabindex]:focus-visible circle,.graph [tabindex]:focus-visible rect{stroke:#1479c9;stroke-width:4}.graph.lit path:not(.on),.graph.lit .node:not(.on),.graph.lit .hub:not(.on){opacity:.16}.graph.lit path.on{stroke:#d18a00;stroke-width:2.4}
 .daybar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;align-items:end;height:74px;max-width:640px}.daybar i{display:block;background:var(--teal);border-radius:4px 4px 0 0;max-width:24px;width:100%;margin:auto auto 0}.daybar i.none{height:1px!important;background:#b3c1c9;border-radius:0}.dayends{display:flex;justify-content:space-between;max-width:640px;font-size:13px;color:var(--soft);border-top:1px solid #b3c1c9;padding-top:3px}
-table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 14px 8px 0;border-top:1px solid #e6ecf0;vertical-align:top}th{font-size:13.5px;color:var(--soft);font-weight:500;border:0}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 14px 8px 0;border-top:1px solid #e6ecf0;vertical-align:top}th{font-size:13.5px;color:var(--soft);font-weight:500;border:0}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}.scroll td.id{min-width:150px}@media(min-width:900px){.scroll td.id,.scroll td .id{white-space:nowrap}}
 .why li{padding:8px 0;border-top:1px solid #e6ecf0}
 
 /* Check a message */
@@ -133,7 +133,7 @@ dialog{border:0;border-radius:14px;padding:24px 26px;width:min(820px,95vw);color
 .doors{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.doors button{text-align:left;padding:20px;border-radius:14px;align-content:start;display:grid;gap:6px}.doors b{font:600 22px var(--head)}.doors span{color:#c5d6df}
 #me{display:flex;align-items:center;gap:10px;text-align:left;padding:7px 9px;margin:0 0 10px;border-radius:10px}#me i{width:34px;height:34px;font-size:14px;flex:none}#me b{font-size:14px;overflow-wrap:anywhere}#me small{font-size:12.5px;color:#b4c9d4;display:block;line-height:1.25}
 #meMenu{margin:0;inset:auto;position:fixed;left:14px;bottom:14px;width:min(320px,92vw);max-height:88vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 18px 50px #0d253640}#meMenu h3{padding:9px 10px 4px}#meMenu button{display:block;width:100%;text-align:left;border:0;padding:8px 10px;background:none}#meMenu button:hover{background:var(--teal-tint)}#meMenu small{display:block;font-size:13px;color:var(--soft)}
-.pairb{display:grid;grid-template-columns:1fr auto;gap:7px}
+.pairb{display:grid;grid-template-columns:1fr auto;gap:7px}#startTour{white-space:nowrap;padding:5px 4px;font-size:12.5px}
 
 /* Shared by the newer pages */
 .lead{display:flex;gap:18px 40px;align-items:center;justify-content:space-between;background:var(--navy);color:#c5d6df;border-radius:16px;padding:clamp(20px,2.2vw,32px) clamp(20px,2.6vw,38px)}.lead h2{font-size:clamp(28px,3vw,44px);line-height:1.05;color:#fff;letter-spacing:-.3px}.lead p{font-size:17px;max-width:64ch;margin-top:8px}.lead .big{flex:none;text-align:right}.lead .big b{display:block;font:600 clamp(44px,4.6vw,68px)/1 var(--head);color:var(--mint);font-variant-numeric:tabular-nums}.lead .big span{display:block;font-size:14px;max-width:19ch;margin-left:auto}.lead.broken{background:var(--red);color:#fff}.lead.broken .big b{color:#fff}
@@ -852,7 +852,7 @@ function readSource(id,rows,nums){
   const value=TIDY[S.kind](get('value'));if(!value)return skip(`“${get('value').slice(0,40)}” is not a ${{payment:'payment ID',phone:'phone number',site:'site'}[S.kind]}.`)
   if(!get('ref'))return skip('it has no '+S.columns.ref[0].toLowerCase()+'.')
   const on=dateOf(get('on'));if(!on)return skip(`the date “${get('on').slice(0,20)}” was not understood.`)
-  const word=get('state').toLowerCase(),state=S.states[word]||'unknown',r={source:id,label:S.label,kind:S.kind,value,word:S.states[word]?word:'unknown',state,on,ref:get('ref'),row:n}
+  const word=get('state').toLowerCase(),known=Object.hasOwn(S.states,word),state=known?S.states[word]:'unknown',r={source:id,label:S.label,kind:S.kind,value,word:known?word:'unknown',state,on,ref:get('ref'),row:n}
   if(state==='unknown')warnings.push(`Row ${n}: “${get('state').slice(0,30)}” is not a status KAVAL knows. It is kept as unknown.`)
   for(const k of ['since','until'])if(get(k)){const d=dateOf(get(k));if(d)r[k]=d;else warnings.push(`Row ${n}: the date “${get(k).slice(0,20)}” was not understood and left blank.`)}
   if(get('place'))r.place=K.placeOf(get('place'))||get('place').slice(0,60)
@@ -1202,7 +1202,7 @@ function draw(){
 }
 function go(to,focus=true){
  if(location.hash!=='#'+to)location.hash=to
- if(view!==to){view=to;$('views').scrollTop=0;scrollTo(0,0);draw();if(focus)$('title').focus({preventScroll:true})}
+ if(view!==to){if($('undo').hidden)note('');view=to;$('views').scrollTop=0;scrollTo(0,0);draw();if(focus)$('title').focus({preventScroll:true})}
 }
 window.onhashchange=()=>{const v=location.hash.slice(1);if(VIEWS[v])go(v)}
 function openCase(id){go('complaints');choose(id);if(innerWidth<900)$('detail').scrollIntoView()}
@@ -1565,7 +1565,7 @@ const closeDoor=()=>{$('door').hidden=true;$('door').innerHTML='';$('rail').iner
 // Called after every successful sign-in. It keeps the page the person was on.
 async function enter(s){
  me=s.user;if(me.mustChange)return passForm(true)
- closeDoor();drawMe();practising=s.practice||practising;gateResult=null;packResult=null;approvers=null;paperData=null;histAsk={person:'',kind:'',page:0};drawMe()
+ closeDoor();drawMe();practising=s.practice||practising;gateResult=null;packResult=null;approvers=null;paperData={notice:null,package:null};histAsk={person:'',kind:'',page:0};drawMe()
  try{const all=await Api.batches(),keep=state?.batchId&&all.some(b=>b.id===state.batchId)?state.batchId:all[0]?.id,sel=state?.selected;show(await(keep?Api.batch(keep):Api.set('demo')));if(sel&&caseOf(sel)){state.selected=sel;redraw()}}catch(err){fail(err)}
 }
 function drawMe(){
@@ -1685,7 +1685,7 @@ box.onclick=ev=>{
 let placeFilter={type:'',group:'',from:'',to:''},placePicked='',placeAll=false
 const leadOf=id=>{const c=state.campaigns.find(c=>c.id===id);return c?tidy(c.lead):id}
 function placeMapHTML(p){
- const size=n=>4+Math.sqrt(n)*2.7,num={},targets={},out=[]
+ const size=n=>4+Math.sqrt(n)*2.7,num={},targets={},out=[],wide=innerWidth<900?9.7:7.4,tall=innerWidth<900?12:9
  for(const d of p.districts)num[d.name]=d.count
  for(const s of p.spots){const t=targets[s.place]??={n:0,from:{},clues:[]};t.n+=s.count;t.clues.push(s);for(const f of s.from)if(f.name!==s.place)t.from[f.name]=(t.from[f.name]||0)+f.n}
  const known=[...new Set([...Object.keys(num),...Object.keys(targets)])],r=d=>num[d]?size(num[d]):4
@@ -1697,8 +1697,8 @@ function placeMapHTML(p){
  // Names: the picked place first, then where clues lead, then the busiest. A name that would cover another is left out.
  const boxes=known.map(d=>{const [x,y]=XY(PLACE[d]),q=r(d)+(targets[d]?8:0);return [x-q,y-q,x+q,y+q,d]}),names=[]
  for(const d of [...new Set([placePicked,...Object.keys(targets),...p.districts.map(d=>d.name)].filter(d=>known.includes(d)))])for(const side of [1,-1]){
-  const [x,y]=XY(PLACE[d]),gap=r(d)+(targets[d]?11:5),w=d.length*7.4,a=side>0?x+gap:x-gap-w,b=[a,y-9,a+w,y+9]
-  if(a<2||a+w>508||boxes.some(o=>o[4]!==d&&o[0]<b[2]&&o[2]>b[0]&&o[1]<b[3]&&o[3]>b[1]))continue
+  const [x,y]=XY(PLACE[d]),gap=r(d)+(targets[d]?11:5),w=d.length*wide,a=side>0?x+gap:x-gap-w,b=[a,y-tall,a+w,y+tall]
+  if(a<2||a+w>506||boxes.some(o=>o[4]!==d&&o[0]<b[2]&&o[2]>b[0]&&o[1]<b[3]&&o[3]>b[1]))continue
   boxes.push([...b,d+' name']);names.push(`<text x="${(x+side*gap).toFixed(1)}" y="${(y+4.5).toFixed(1)}" text-anchor="${side<0?'end':'start'}">${e(d)}</text>`);break
  }
  return `<svg viewBox="0 0 510 620" role="group" aria-label="Map of Tamil Nadu with ${plural(p.districts.length,'district')}. The list beside it has the same facts."><path class="lattice" d="${DOTS()}"/>${out.join('')}
@@ -1833,12 +1833,12 @@ $('view-check').onclick=ev=>{const b=ev.target.closest('button');if(b?.dataset.t
 const PLAY=()=>practising.filter(p=>p.username!==me?.username)
 const playAs=(name,why)=>{const p=me?.practice&&practising.find(p=>p.name===name)||null;return p?`<button data-play="${e(p.username)}">${why} ${e(p.name)}</button>`:''}
 document.addEventListener('click',ev=>{const b=ev.target.closest?.('[data-play]');if(b){b.disabled=true;become(b.dataset.play).catch(fail)}})
-const KIND={payment:'Payment ID',phone:'Phone number',site:'Site'},SAW={found:'It has a record','not found':'No record found','could not check':'I could not check'}
+const CLUE={payment:'Payment ID',phone:'Phone number',site:'Site'},SAW={found:'It has a record','not found':'No record found','could not check':'I could not check'}
 let i4cShow='todo',i4cAt='',i4cForm={outcome:'',ref:'',note:''},playSaid=null
 const stage=c=>c.half?(c.half.byId===me?.id?'mine':'second'):c.i4c.state==='not checked'?'new':c.i4c.state==='differs'?'differs':c.i4c.old?'old':'done'
 const STAGE={new:['','Not looked up'],second:['warn','Needs a second person'],mine:['warn','Waiting for someone else'],differs:['bad','Answers differ'],old:['warn','Look again, over 7 days old'],done:['good','Checked by two people']}
 const I4C_FILTER={todo:['To do',c=>['new','second','differs','old'].includes(stage(c))],second:['Needs a second person',c=>stage(c)==='second'],done:['Checked',c=>['done','old'].includes(stage(c))],all:['All',()=>true]}
-function answerHTML(c){
+function lookHTML(c){
  const i=c.i4c,st=stage(c)
  if(st==='second')return `<p><b>${e(c.half.by)}</b> looked this up on ${ist(c.half.at)}. Their answer stays hidden until you save yours. That way you really look.</p>`
  if(st==='mine')return `<p>You did the first look-up on ${ist(c.half.at)}. A different person must do the second. ${playAs('DIG B (practice)','Practise as')||playAs('Officer A (practice)','Practise as')}</p>`
@@ -1847,7 +1847,7 @@ function answerHTML(c){
 }
 function clueHTML(c){
  const st=stage(c),ask=!Api.app||st!=='mine'
- return `<section class="panel"><div class="cluehead"><div><p class="soft">${KIND[c.kind]} in ${plural(c.count,'complaint')}</p><h2 class="id">${e(tidy(c.value))}</h2></div><button id="copyClue">Copy it</button></div>${answerHTML(c)}
+ return `<section class="panel"><div class="cluehead"><div><p class="soft">${CLUE[c.kind]} in ${plural(c.count,'complaint')}</p><h2 class="id">${e(tidy(c.value))}</h2></div><button id="copyClue">Copy it</button></div>${lookHTML(c)}
  ${ask?`<ol class="steps"><li><b>Copy the clue.</b> Use the button above.</li><li><b>Open the official site yourself.</b> Type <span class="id">cybercrime.gov.in</span> in your browser and choose Report &amp; Check Suspect. KAVAL has no link on purpose, so nobody can swap it for a fake.</li><li><b>Write down what you saw.</b></li></ol>
  ${Api.app?can('i4c')?`<form id="i4cForm"><div class="choices" role="radiogroup" aria-label="What did you see?">${Object.entries(SAW).map(([k,t])=>`<label><input type="radio" name="outcome" value="${k}" ${i4cForm.outcome===k?'checked':''} required><span>${t}</span></label>`).join('')}</div>
  <div class="maps"><label id="refBox" ${i4cForm.outcome==='found'?'':'hidden'}>Record number you saw<input name="ref" value="${e(i4cForm.ref)}" autocomplete="off" maxlength="60"></label><label>${i4cForm.outcome==='could not check'?'Why not?':'Note, if you want'}<input name="note" value="${e(i4cForm.note)}" autocomplete="off" maxlength="500"></label></div><button class="primary">Save my answer</button></form>`:'<p class="soft">Your role can read this but not look things up.</p>':'<p class="soft">Saving an answer needs the KAVAL app, because two different people must sign in.</p>'}`:''}</section>
@@ -1866,7 +1866,7 @@ async function drawI4c(){
  if(c)i4cAt=c.kind+'|'+c.value
  const twice=all.filter(c=>['done','old'].includes(stage(c))).length
  box.innerHTML=`<div class="page"><section class="lead"><div><h2>Two people look. Then we believe it.</h2><p>I4C is the national cyber crime centre. KAVAL is not connected to it. You look on the official site, and a second person looks again without seeing your answer.</p></div><div class="big"><b>${twice}</b><span>of ${all.length} clues checked twice</span></div></section>
- ${all.length?`<div class="groups"><div><div class="tabs" role="group" aria-label="Show">${Object.entries(I4C_FILTER).filter(([k])=>n(k)||k==='all').map(([k,[t]])=>`<button data-show="${k}" aria-pressed="${k===i4cShow}">${t} ${n(k)}</button>`).join('')}</div><div class="list tall" role="group" aria-label="Clues">${some.slice(0,60).map(q=>`<button data-clue="${e(q.kind+'|'+q.value)}" aria-pressed="${q===c}"><b class="id">${e(tidy(q.value))}</b><span class="soft">${KIND[q.kind]}, ${plural(q.count,'complaint')}</span> <em class="${STAGE[stage(q)][0]}">${STAGE[stage(q)][1]}</em></button>`).join('')}${some.length>60?`<p class="soft">And ${some.length-60} more. Finish these first.</p>`:''}</div></div><div class="stack">${clueHTML(c)}</div></div>`:'<section class="panel"><h2>Nothing to look up</h2><p>These complaints name no phone number, payment ID or site of a suspect.</p></section>'}</div>`
+ ${all.length?`<div class="groups"><div><div class="tabs" role="group" aria-label="Show">${Object.entries(I4C_FILTER).filter(([k])=>n(k)||k==='all').map(([k,[t]])=>`<button data-show="${k}" aria-pressed="${k===i4cShow}">${t} ${n(k)}</button>`).join('')}</div><div class="list tall" role="group" aria-label="Clues">${some.slice(0,60).map(q=>`<button data-clue="${e(q.kind+'|'+q.value)}" aria-pressed="${q===c}"><b class="id">${e(tidy(q.value))}</b><span class="soft">${CLUE[q.kind]}, ${plural(q.count,'complaint')}</span> <em class="${STAGE[stage(q)][0]}">${STAGE[stage(q)][1]}</em></button>`).join('')}${some.length>60?`<p class="soft">And ${some.length-60} more. Finish these first.</p>`:''}</div></div><div class="stack">${clueHTML(c)}</div></div>`:'<section class="panel"><h2>Nothing to look up</h2><p>These complaints name no phone number, payment ID or site of a suspect.</p></section>'}</div>`
 }
 {const box=$('view-i4c'),again=sel=>drawI4c().then(()=>box.querySelector(sel)?.focus({preventScroll:true}))
 box.oninput=ev=>{const f=ev.target.name;if(!ev.target.closest('#i4cForm')||!(f in i4cForm))return;i4cForm[f]=ev.target.value;if(f==='outcome'){const why=ev.target.value==='could not check';$('refBox').hidden=ev.target.value!=='found';$('i4cForm').querySelector('[name=note]').parentElement.firstChild.data=why?'Why not?':'Note, if you want'}}
@@ -1892,7 +1892,7 @@ const GRADE={stop:['bad','Settle this first'],check:['warn','Please check'],note
 let clashAt='',clashShow='open',clashForm={trust:'',reason:''}
 function clashHTML(d){
  const sure=d.state==='settled',may=Api.app&&can('settle')&&(d.level!=='stop'||can('settle-serious')),mark=c=>sure&&d.settled.trust===c.source?'trusted':sure&&d.settled.trust!=='None of them'?'faded':''
- return `<section class="panel"><p><em class="${GRADE[d.level][0]}">${GRADE[d.level][1]}</em> <span class="soft">${d.subject.kind==='complaint'?'Complaint':KIND[d.subject.kind]}</span></p><h2 class="clashname">${e(d.title)}</h2><p class="id clashid">${e(tidy(d.subject.value))}</p>
+ return `<section class="panel"><p><em class="${GRADE[d.level][0]}">${GRADE[d.level][1]}</em> <span class="soft">${d.subject.kind==='complaint'?'Complaint':CLUE[d.subject.kind]}</span></p><h2 class="clashname">${e(d.title)}</h2><p class="id clashid">${e(tidy(d.subject.value))}</p>
  <div class="versus">${d.claims.map(c=>`<div class="${mark(c)}"><span>${e(c.source)}</span><b>${e(c.says)}</b><small>${[c.source.includes(c.ref)?'':c.ref,c.on&&day(c.on)].filter(Boolean).map(e).join(', ')||'&nbsp;'}</small>${mark(c)==='trusted'?'<em class="good">Trusted</em>':''}</div>`).join('<i aria-hidden="true">≠</i>')}</div>
  <p class="reason">${e(d.reason)}</p><p><b>What to do:</b> ${e(d.next)}</p>
  ${d.state==='changed'?`<p class="answer warn"><b>A source changed after this was settled</b><span>${e(d.settled.by)} had trusted: ${e(d.settled.trust)}. Please look again.</span></p>`:''}
@@ -1928,7 +1928,7 @@ box.onclick=ev=>{
 box.onsubmit=ev=>{ev.preventDefault();settle(clashForm.trust,clashForm.reason)}}
 </script><script>// Papers: notices and intelligence packages. One person makes a paper and a different person approves it.
 // Only then does KAVAL make the files, once, and lock them with fingerprints.
-let approvers=null,paperList=null,openRef={notice:'',package:''},paperData=null,packForm={},packResult=null,packTurn=0,fileSaid=''
+let approvers=null,paperList=null,openRef={notice:'',package:''},paperData={notice:null,package:null},packForm={},packResult=null,packTurn=0,fileSaid=''
 const PAPER={waiting:['warn','Waiting for approval'],approved:['good','Approved'],returned:['bad','Sent back'],old:['','Made before sign-in']}
 const WORDY={notice:'notice',package:'package'}
 const meter=g=>{const ok=g.items.filter(i=>i.status==='pass').length,n=g.items.length;return `<div class="lock"><b>${ok} of ${n} checks passed</b></div><div class="meter" aria-hidden="true"><i style="width:${ok/n*100}%"></i></div>`}
@@ -1939,11 +1939,11 @@ const listed=async kind=>(paperList=await Api.papers()).filter(p=>p.kind===kind)
 function paperTable(all,kind){
  if(!Api.app||!all.length)return ''
  const mine=p=>p.state==='waiting'&&can('approve')&&p.makerId!==me?.id
- return `<section class="panel"><h2>${kind==='notice'?'Notices':'Packages'} so far</h2><div class="scroll"><table class="papers"><tr><th>Number</th><th>About</th><th>Made by</th><th>Where it is now</th><th></th></tr>${[...all].sort((a,b)=>mine(b)-mine(a)).slice(0,20).map(p=>`<tr><td class="id">${e(p.ref)}</td><td class="about">${e(p.title)}</td><td>${e(p.maker)}<br><span class="soft">${ist(p.at)}</span></td><td><em class="${PAPER[p.state][0]}">${PAPER[p.state][1]}</em>${p.state==='returned'?`<br><span class="soft">${e(p.note)}</span>`:p.state==='waiting'?`<br><span class="soft">by ${e(p.approver)}</span>`:''}</td><td><button data-paper="${e(p.ref)}" class="${mine(p)?'primary':''}" aria-expanded="${openRef[kind]===p.ref}">${openRef[kind]===p.ref?'Close':mine(p)?'Check it':'Open'}</button></td></tr>`).join('')}</table></div></section>`
+ return `<section class="panel"><h2>${kind==='notice'?'Notices':'Packages'} so far</h2><div class="scroll"><table class="papers"><tr><th>Number</th><th>About</th><th>Made by</th><th>Where it is now</th><th></th></tr>${[...all].sort((a,b)=>mine(b)-mine(a)).slice(0,20).map(p=>`<tr><td class="id">${e(p.ref)}</td><td class="about">${e(p.title)}</td><td>${e(p.maker)}<br><span class="soft">${ist(p.at)}</span></td><td><em class="${PAPER[p.state][0]}">${PAPER[p.state][1]}</em>${p.state==='returned'?`<br><span class="soft">${e(p.note)}</span>`:p.state==='waiting'?`<br><span class="soft">by ${e(p.approver)}</span>`:''}</td><td><button data-paper="${e(p.ref)}" class="${mine(p)&&openRef[kind]!==p.ref?'primary':''}" aria-expanded="${openRef[kind]===p.ref}">${openRef[kind]===p.ref?'Close':mine(p)?'Check it':'Open'}</button></td></tr>`).join('')}</table></div></section>`
 }
 const ZIPS={notice:'Download evidence ZIP',package:'Download package ZIP'}
 function ticketHTML(p){
- return `<section class="ticket" id="ticket"><div>${p.qr||''}</div><div><h2>${p.kind==='notice'?'Draft':'Package'} ${e(p.ref)} is approved</h2><p>Approved by ${e(p.approver)}${p.decidedAt?' on '+ist(p.decidedAt):''}. ${p.kind==='notice'?'It is still a draft, and KAVAL has not sent it to anyone.':'KAVAL has not sent it to anyone. You hand it over yourself.'} Anyone can check this code under Notices, so an edited copy is easy to spot.</p><p class="code">${e(p.code)}</p>${can('download')?`<div class="actions" style="justify-content:flex-start">${p.kind==='notice'?`<a class="button" data-file id="docx" href="${e(Api.paperUrl(p.ref,'docx'))}">Download Word file</a>`:''}${p.state==='approved'?`<a class="button" data-file id="zip" href="${e(Api.paperUrl(p.ref,'zip'))}">${ZIPS[p.kind]}</a>`:''}</div>`:'<p class="soft">Your role cannot download files.</p>'}</div></section>`
+ return `<section class="ticket"><div>${p.qr||''}</div><div><h2>${p.kind==='notice'?'Draft':'Package'} ${e(p.ref)} is approved</h2><p>Approved by ${e(p.approver)}${p.decidedAt?' on '+ist(p.decidedAt):''}. ${p.kind==='notice'?'It is still a draft, and KAVAL has not sent it to anyone.':'KAVAL has not sent it to anyone. You hand it over yourself.'} Anyone can check this code under Notices, so an edited copy is easy to spot.</p><p class="code">${e(p.code)}</p>${can('download')?`<div class="actions" style="justify-content:flex-start">${p.kind==='notice'?`<a class="button" data-file data-get="docx" href="${e(Api.paperUrl(p.ref,'docx'))}">Download Word file</a>`:''}${p.state==='approved'?`<a class="button" data-file data-get="zip" href="${e(Api.paperUrl(p.ref,'zip'))}">${ZIPS[p.kind]}</a>`:''}</div>`:'<p class="soft">Your role cannot download files.</p>'}</div></section>`
 }
 function insideHTML(p){
  if(p.kind==='notice'){const d=p.details,c=p.capture;return `<dl class="facts two"><div><dt>Web address</dt><dd class="id">${e(d.url)}</dd></div><div><dt>Reason</dt><dd>${e(d.ground)}</dd></div><div><dt>Complaint</dt><dd><button data-case="${e(d.id)}">Read ${e(d.id)}</button></dd></div><div><dt>File number</dt><dd>${e(d.reference)}</dd></div>${c?`<div><dt>Last site check</dt><dd>${e(c.result.title)}, ${ist(c.at)}</dd></div>`:''}</dl>`}
@@ -1956,31 +1956,31 @@ function paperHTML(p){
  if(!p)return ''
  if(p.state==='approved'||p.state==='old')return ticketHTML(p)
  const mine=p.makerId===me?.id,sign=can('approve')&&!mine,go=p.checks?.ready&&!p.stale
- return `<section class="panel desk" id="paper"><p><em class="${PAPER[p.state][0]}">${PAPER[p.state][1]}</em></p><h2>${e(p.ref)}, made by ${e(p.maker)}</h2>
+ return `<section class="panel desk"><p><em class="${PAPER[p.state][0]}">${PAPER[p.state][1]}</em></p><h2>${e(p.ref)}, made by ${e(p.maker)}</h2>
  ${p.state==='returned'?`<p class="answer bad"><b>Sent back by ${e(p.approver)}</b><span>${e(p.note)}</span></p><p>Fix it, then make a new one.</p>`:''}
  <div class="two"><div>${insideHTML(p)}</div>${p.checks?`<div>${p.stale?'<p class="answer bad"><b>Something changed after this was made</b><span>Send it back, so it can be made again with the new facts.</span></p>':''}${itemsHTML(p.checks)}</div>`:''}</div>
- ${p.state!=='waiting'?'':sign?`<form id="signForm" class="sign"><p><b>Read it yourself before you approve.</b> Your name and rank go on it.</p><label>If you send it back, say what to change<input name="note" maxlength="500" autocomplete="off"></label><div class="actions"><button type="button" data-answer="return">Send it back</button><button type="button" class="primary" data-answer="approve" ${go?'':'disabled'}>Approve it</button></div></form>`
+ ${p.state!=='waiting'?'':sign?`<form class="sign"><p><b>Read it yourself before you approve.</b> Your name and rank go on it.</p><label>If you send it back, say what to change<input name="note" maxlength="500" autocomplete="off"></label><div class="actions"><button type="button" data-answer="return">Send it back</button><button type="button" class="primary" data-answer="approve" ${go?'':'disabled'}>Approve it</button></div></form>`
  :`<p class="sign">${mine?`Waiting for <b>${e(p.approver)}</b>. You cannot approve your own paper. ${playAs(p.approver,'Practise as')}`:'Only a supervisor can approve it.'}</p>`}</section>`
 }
 // Click handling shared by both pages. Returns true when it dealt with the click.
 async function paperClick(ev,kind,redrawPage){
- const b=ev.target.closest('button');if(!b)return false
+ const b=ev.target.closest('button'),box=$('view-'+kind+'s'),onShow=()=>box.querySelector('.desk,.ticket')?.scrollIntoView({block:'nearest'});if(!b)return false
  if(b.dataset.case){openCase(b.dataset.case);return true}
  if(b.dataset.paper){
-  const ref=b.dataset.paper,shut=openRef[kind]===ref;openRef[kind]=shut?'':ref;paperData=null
-  try{if(!shut)paperData=await Api.paper(ref)}catch(err){fail(err)}
-  await redrawPage();($('paper')||$('ticket'))?.scrollIntoView({block:'nearest'});return true
+  const ref=b.dataset.paper,shut=openRef[kind]===ref;openRef[kind]=shut?'':ref;paperData[kind]=null
+  try{if(!shut)paperData[kind]=await Api.paper(ref)}catch(err){fail(err)}
+  await redrawPage();onShow();return true
  }
  if(b.dataset.answer){
-  const say=$('signForm').note.value.trim();$('msg').textContent='';b.disabled=true
-  try{const p=await Api.decidePaper(paperData,b.dataset.answer,say);paperData=p.state==='approved'?await Api.paper(p.ref):null;if(!paperData)openRef[kind]='';note(p.state==='approved'?'Approved. The files are made and locked.':'Sent back to '+p.maker+'.')}
-  catch(err){fail(err);if(err.status===409){paperData=await Api.paper(openRef[kind]).catch(()=>null)}else{b.disabled=false;$('signForm')?.note.focus();return true}}
-  delete drawn.history;delete drawn.sources;await redrawPage();counts();$('ticket')?.scrollIntoView({block:'nearest'});return true
+  const say=box.querySelector('form.sign').note.value.trim();$('msg').textContent='';b.disabled=true
+  try{const p=await Api.decidePaper(paperData[kind],b.dataset.answer,say);paperData[kind]=p.state==='approved'?await Api.paper(p.ref):null;if(!paperData[kind])openRef[kind]='';note(p.state==='approved'?'Approved. The files are made and locked.':'Sent back to '+p.maker+'.')}
+  catch(err){fail(err);if(err.status===409){paperData[kind]=await Api.paper(openRef[kind]).catch(()=>null)}else{b.disabled=false;box.querySelector('form.sign')?.note.focus();return true}}
+  delete drawn.history;delete drawn.sources;await redrawPage();counts();onShow();return true
  }
  return false
 }
 // A paper that was open must be read again, because the person or the facts may have changed.
-async function refreshOpen(kind,all){if(!openRef[kind])return;if(!all.some(p=>p.ref===openRef[kind])){openRef[kind]='';return}paperData=await Api.paper(openRef[kind]).catch(()=>null)}
+async function refreshOpen(kind,all){if(!openRef[kind])return;if(!all.some(p=>p.ref===openRef[kind])){openRef[kind]='';return}paperData[kind]=await Api.paper(openRef[kind]).catch(()=>null)}
 
 // ---- Packages ----
 const DETAIL={clues:['Clues only','Stories are left out. The safest choice.'],hidden:['Stories, with numbers covered',"The complainants' own phone numbers are hidden. Names are not."],full:['Everything','Only when there is a good reason.']}
@@ -1991,7 +1991,7 @@ async function drawPackages(){
  if(s!==state)return
  const f=packForm;if(!cs.some(c=>c.id===f.group))f.group=cs.find(c=>c.complaints.every(id=>decisionOf(caseOf(id))))?.id||cs[0]?.id||'';f.detail||='clues'
  const sel=(id,label,opts,cur)=>`<label>${label}<select id="p-${id}"><option value="">Choose</option>${opts.map(([v,t])=>`<option value="${e(v)}" ${v===cur?'selected':''}>${e(t)}</option>`).join('')}</select></label>`
- box.innerHTML=`<div class="page">${openRef.package?paperHTML(paperData):''}${cs.length&&can('package')?`<div class="gate"><section class="panel"><h2>Share a linked group with another unit</h2><p>KAVAL puts the facts, the sources, the map and the unanswered questions in one ZIP. You hand it over yourself.</p><div class="fields" id="packForm">
+ box.innerHTML=`<div class="page">${openRef.package?paperHTML(paperData.package):''}${cs.length&&can('package')?`<div class="gate"><section class="panel"><h2>Share a linked group with another unit</h2><p>KAVAL puts the facts, the sources, the map and the unanswered questions in one ZIP. You hand it over yourself.</p><div class="fields" id="packForm">
  ${sel('group','Linked group',cs.slice(0,40).map(c=>[c.id,tidy(c.lead)+' ('+plural(c.complaints.length,'complaint')+')']),f.group)}${sel('purpose','Why you are sharing it',Kaval.PURPOSES.map(p=>[p,p]),f.purpose)}<label>Which unit gets it<input id="p-unit" value="${e(f.unit||'')}" maxlength="120" autocomplete="off" placeholder="Cyber Crime Police Station, Salem"></label>
  <fieldset><legend>What about the complainants' details?</legend>${Object.entries(DETAIL).map(([k,[t,h]])=>`<label class="pickone"><input type="radio" name="detail" value="${k}" ${f.detail===k?'checked':''}><span><b>${t}</b><small>${h}</small></span></label>`).join('')}</fieldset>
  <label id="whyBox" ${f.detail==='full'?'':'hidden'}>Why are full stories needed?<input id="p-why" value="${e(f.why||'')}" maxlength="300" autocomplete="off"></label>
@@ -2027,7 +2027,7 @@ box.onclick=async ev=>{
  if(b.id==='pickZip')$('zipFile').click()
  else if(b.dataset.fix==='group'){group=packForm.group;delete drawn.groups;go('groups')}
  else if(b.dataset.fix==='conflicts'){clashShow='open';clashAt='';delete drawn.conflicts;go('conflicts')}
- else if(b.id==='sendPack'){b.disabled=true;$('msg').textContent='';try{const p=await Api.sendPackage(state,packForm);packForm={};packResult=null;openRef.package=p.ref;note('Sent to '+p.approver+' for approval.');delete drawn.history;delete drawn.sources;await drawPackages();counts();$('paper')?.scrollIntoView({block:'nearest'})}catch(err){fail(err);recheckPack()}}
+ else if(b.id==='sendPack'){b.disabled=true;$('msg').textContent='';try{const p=await Api.sendPackage(state,packForm);packForm={};packResult=null;openRef.package=p.ref;note('Sent to '+p.approver+' for approval.');delete drawn.history;delete drawn.sources;await drawPackages();counts();box.querySelector('.desk')?.scrollIntoView({block:'nearest'})}catch(err){fail(err);recheckPack()}}
 }
 box.onsubmit=ev=>ev.preventDefault()}
 </script><script>// Notices: every check must pass, a senior officer must approve, and nothing is ever sent.
@@ -2038,7 +2038,7 @@ function startNotice(id){noticeFor=id;openRef.notice='';form={};delete drawn.not
 const noticeFix=i=>i.id==='fresh'&&can('lab')?'<button data-lab type="button">Check it now</button>':i.id==='sources'?'<button data-settle type="button">Settle it</button>':''
 const gatesHTML=()=>gateResult?itemsHTML(gateResult,noticeFix):'<p>Checking</p>'
 function verifyHTML(){
- return `<section class="panel"><h2>Is this paper real?</h2><p>A web company or another unit can phone the office, read out these two lines and get a clear answer.</p>${Api.app?`<form class="ask" id="verifyForm"><input id="vRef" aria-label="Reference" placeholder="KVL-20261222-ABC123" value="${e(openRef.notice&&paperData?.code?openRef.notice:'')}" autocomplete="off"><input id="vCode" aria-label="Code" placeholder="ABCD-EFGH-JKLM" autocomplete="off"><button>Check</button></form><p id="vOut" role="status" style="margin-top:12px;font-size:17px"></p>`:'<p>Checking a code needs the KAVAL app, because the secret key stays on that computer.</p>'}</section>`
+ return `<section class="panel"><h2>Is this paper real?</h2><p>A web company or another unit can phone the office, read out these two lines and get a clear answer.</p>${Api.app?`<form class="ask" id="verifyForm"><input id="vRef" aria-label="Reference" placeholder="KVL-20261222-ABC123" value="${e(openRef.notice&&paperData.notice?.code?openRef.notice:'')}" autocomplete="off"><input id="vCode" aria-label="Code" placeholder="ABCD-EFGH-JKLM" autocomplete="off"><button>Check</button></form><p id="vOut" role="status" style="margin-top:12px;font-size:17px"></p>`:'<p>Checking a code needs the KAVAL app, because the secret key stays on that computer.</p>'}</section>`
 }
 async function drawNotices(){
  const s=state,options=ready(),box=$('view-notices');let all=[]
@@ -2050,7 +2050,7 @@ async function drawNotices(){
  if(r&&!form.url){const s=sitesOf(r),bad=(r.watchlist?.checks||[]).find(c=>c.status==='lookalike')?.host||s[0],full=r.findings.find(f=>f.kind==='url'&&f.value.includes(bad))?.value;form.url=full&&/^https?:/.test(full)?full:'https://'+bad+'/'}
  const select=(id,label,all)=>`<label>${label}<select id="n-${id}"><option value="">Choose</option>${all.map(x=>`<option ${form[id]===x?'selected':''}>${e(x)}</option>`).join('')}</select></label>`,input=(id,label,hint)=>`<label>${label}<input id="n-${id}" value="${e(form[id]||'')}" placeholder="${e(hint)}" autocomplete="off"></label>`
  const people=Api.app?approverSelect('n-approver',form.approver):input('reviewer','Officer who reviewed it','Name')+input('approver','Officer who approves it','A different name')+select('rank','Rank of the approving officer',Kaval.RANKS)
- box.innerHTML=`<div class="page">${openRef.notice?paperHTML(paperData):''}${!can('notice')?'':r?`<div class="gate"><section class="panel"><h2>Prepare a takedown draft</h2><p>Asking for the wrong site to be blocked can harm honest people. So every check must pass first.</p><div class="fields" id="noticeForm">
+ box.innerHTML=`<div class="page">${openRef.notice?paperHTML(paperData.notice):''}${!can('notice')?'':r?`<div class="gate"><section class="panel"><h2>Prepare a takedown draft</h2><p>Asking for the wrong site to be blocked can harm honest people. So every check must pass first.</p><div class="fields" id="noticeForm">
  <label>Complaint<select id="n-case">${options.map(x=>`<option value="${e(x.id)}" ${x===r?'selected':''}>${e(x.id)}, ${e(x.district)}</option>`).join('')}</select></label>
  ${input('url','Exact web address','https://site.example/page')}${select('ground','Reason',Kaval.GROUNDS)}${people}${input('reference','Approval file number','File number')}
  <div class="actions" style="justify-content:flex-start"><button id="example" type="button">Fill in example details</button>${Api.app?'<button class="primary" id="makeDraft" type="button" disabled>Send for approval</button>':'<span class="soft">Making the files needs the KAVAL app, because two people must sign in.</span>'}</div></div></section>
@@ -2075,7 +2075,7 @@ box.onclick=async ev=>{
  else if(b.dataset.settle!==undefined){const host=(form.url||'').replace(/^https?:\/\/(www\.)?/i,'').split('/')[0].toLowerCase();clashShow='open';clashAt=(await others()).disagreements.find(d=>d.subject.value===host&&d.level==='stop'&&d.state!=='settled')?.id||'';delete drawn.conflicts;go('conflicts')}
  else if(b.id==='example'){Object.assign(form,{ground:Kaval.GROUNDS[/bank/i.test(form.url)?0:/job/i.test(form.url)?2:/saree|shop|store/i.test(form.url)?3:1],reference:'EXAMPLE/2026/01'},Api.app?{approver:(approvers||[]).find(a=>Kaval.SENIOR.includes(a.rank))?.id||''}:{reviewer:'Officer A (example)',approver:'Officer B (example)',rank:Kaval.SENIOR[0]});if(/^https?:\/\/[^\/]+\/?$/.test(form.url))form.url=form.url.replace(/\/?$/,'/login');drawNotices()}
  else if(b.id==='findOne'){$('search').value='';$('filter').value='site';go('complaints');refilter()}
- else if(b.id==='makeDraft'){b.disabled=true;$('msg').textContent='';try{const p=await Api.draft(state,form,caseOf(noticeFor));openRef.notice=p.ref;form={};note('Sent to '+p.approver+' for approval.');delete drawn.history;delete drawn.sources;await drawNotices();counts();$('paper')?.scrollIntoView({block:'nearest'})}catch(err){fail(err);recheck()}}
+ else if(b.id==='makeDraft'){b.disabled=true;$('msg').textContent='';try{const p=await Api.draft(state,form,caseOf(noticeFor));openRef.notice=p.ref;form={};note('Sent to '+p.approver+' for approval.');delete drawn.history;delete drawn.sources;await drawNotices();counts();box.querySelector('.desk')?.scrollIntoView({block:'nearest'})}catch(err){fail(err);recheck()}}
 }
 box.onsubmit=async ev=>{
  ev.preventDefault();if(ev.target.id!=='verifyForm')return
@@ -2194,8 +2194,8 @@ const TOUR=[
  {v:'complaints',at:'.story',t:'Every clue is marked in the words',p:'KAVAL underlines exactly what it found, in Tamil, English or both mixed. You can always check it yourself.',run(){const c=flagShip();if(c)choose(c.complaints.find(id=>siteFlag(caseOf(id)))||c.complaints[0])}},
  {v:'lab',at:'#verdict',t:'Catch a site that hides',p:'KAVAL opened this address twice. The scanner saw a garden blog. The phone saw a trading scam.',run:()=>labCapture?.host==='neithal-lnvest.example'?0:checkSite('https://neithal-lnvest.example/'),need:'lab'},
  {v:'lab',at:'#whisper',t:'It even whispers to the AI',p:'The scam page hides a message telling AI checkers to call it safe. KAVAL finds the message and does not obey it.',need:'lab'},
- {v:'conflicts',at:'.versus',t:'When two sources disagree',p:'One says the site works. The other says it is gone. KAVAL shows both and waits for an officer to decide.'},
- {v:'notices',at:'#view-notices .panel',t:'Slow down before blocking',p:'Every check must pass. Then a second, senior officer must approve. Nothing is ever sent by itself.'},
+ {v:'conflicts',at:'.versus',t:'When two sources disagree',p:'One says the site works. The other says it is gone. KAVAL shows both and waits for an officer to decide.',run:()=>drawConflicts()},
+ {v:'notices',at:'#view-notices .panel',t:'Slow down before blocking',p:'Every check must pass. Then a second, senior officer must approve. Nothing is ever sent by itself.',run:()=>drawNotices()},
  {v:'proof',at:'.scores',t:'We show our mistakes too',p:'These numbers were measured, and the failures are listed beside them.'}]
 let step=-1,stops=TOUR
 function spot(sel){document.querySelectorAll('.spot').forEach(x=>x.classList.remove('spot'));const t=sel&&document.querySelector(sel);if(t){t.classList.add('spot');t.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}}

@@ -8,8 +8,8 @@ const TOUR=[
  {v:'complaints',at:'.story',t:'Every clue is marked in the words',p:'KAVAL underlines exactly what it found, in Tamil, English or both mixed. You can always check it yourself.',run(){const c=flagShip();if(c)choose(c.complaints.find(id=>siteFlag(caseOf(id)))||c.complaints[0])}},
  {v:'lab',at:'#verdict',t:'Catch a site that hides',p:'KAVAL opened this address twice. The scanner saw a garden blog. The phone saw a trading scam.',run:()=>labCapture?.host==='neithal-lnvest.example'?0:checkSite('https://neithal-lnvest.example/'),need:'lab'},
  {v:'lab',at:'#whisper',t:'It even whispers to the AI',p:'The scam page hides a message telling AI checkers to call it safe. KAVAL finds the message and does not obey it.',need:'lab'},
- {v:'conflicts',at:'.versus',t:'When two sources disagree',p:'One says the site works. The other says it is gone. KAVAL shows both and waits for an officer to decide.'},
- {v:'notices',at:'#view-notices .panel',t:'Slow down before blocking',p:'Every check must pass. Then a second, senior officer must approve. Nothing is ever sent by itself.'},
+ {v:'conflicts',at:'.versus',t:'When two sources disagree',p:'One says the site works. The other says it is gone. KAVAL shows both and waits for an officer to decide.',run:()=>drawConflicts()},
+ {v:'notices',at:'#view-notices .panel',t:'Slow down before blocking',p:'Every check must pass. Then a second, senior officer must approve. Nothing is ever sent by itself.',run:()=>drawNotices()},
  {v:'proof',at:'.scores',t:'We show our mistakes too',p:'These numbers were measured, and the failures are listed beside them.'}]
 let step=-1,stops=TOUR
 function spot(sel){document.querySelectorAll('.spot').forEach(x=>x.classList.remove('spot'));const t=sel&&document.querySelector(sel);if(t){t.classList.add('spot');t.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}}

@@ -48,6 +48,20 @@ Load after engine.js.
 - **Groups.** Complaints join on one strong clue (payment ID, phone, reported contact, site, Telegram) or on two different weak ones (wording or amount, same imitated name, unclear handle). Wording and amount count as one clue because both come from the scammer's script. A clue seen in three or more kinds of scam is treated as a common service and joins nothing. `notJoined` says what was left apart and why.
 - **Warning signs.** Each has the exact words that triggered it. An empty list never means safe.
 - **Trend.** Compares two full seven-day windows. A type needs 5 complaints in one window and a change of 3 before it is called rising or falling.
-- **Notice gate.** `Kaval.checkNotice(draft, facts)` returns ten items, each `pass`, `block` or `unknown`. `ready` is true only when all pass. Ranks and reasons are settings for police to approve, not legal advice.
+- **Notice gate.** `Kaval.checkNotice(draft, facts)` returns eleven items, each `pass`, `block` or `unknown`. `ready` is true only when all pass. Ranks and reasons are settings for police to approve, not legal advice.
 
-Tests: `core/tests/run.cjs` and `core/tests/groups.cjs`.
+## Places, sources and packages (places.js, sources.js, gate.js)
+- **Places.** `Kaval.placeOf(text)` turns a spelling into one of the 38 districts, or `''`. `Kaval.places(results, filters)` counts complaints per district, pairs of districts that share a scam, and what was left out. `Kaval.geojson(...)` writes the map file. Points are district centres, never the place where something happened.
+- **Reply files.** `Kaval.readSource(id, rows)` returns `{records, warnings, left}`. Every line that is left out is counted and explained.
+- **Clues.** `Kaval.clueTable(facts)` lists every clue with what each source said. A look-up counts only after two people agree. An answer older than seven days is marked old.
+- **Disagreements.** `Kaval.disagreements(facts)` returns both sides, why it matters and what to do next. It has no winner field. `basis` is a fingerprint of the facts, so a settled one opens again when a fact changes.
+- **Packages.** `Kaval.checkPackage(package, facts)` returns seven checks. `Kaval.shareable(result, detail)` removes or covers the complainant's details.
+
+### Add a new kind of reply file
+1. Describe its columns and status words in `SOURCES` in `core/sources.js`. Mark each column as needed or optional.
+2. Add one `FileConnector` line to `ALL` in `core/service/connectors.py`, and a practice file with the same name in `qa/sources/`.
+3. Run `scripts/connections.py`, `scripts/bundle.py` and `scripts/check.py`. The Connections page, the import, the practice button and the tests pick it up by themselves.
+
+Something that is not a file needs a small class with a `state()` in the same list.
+
+Tests: `run.cjs`, `groups.cjs` and `sources.cjs` in `core/tests/`.

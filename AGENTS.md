@@ -34,3 +34,12 @@ If an interface change is needed, send proposed JSON, default behavior and faili
 - POST /api/v1/drafts takes {batchId,id,url,ground,rank,reviewer,approver,reference} instead of scope and authorizationReference. It answers 422 with the names of the checks that failed.
 - The service calls the JavaScript rules through Node, so there is no second copy in Python.
 - qa/flow.cjs used a stand-in for the page and was retired. ui/tests/browser.py and qa/app_browser.py cover the same steps in a real browser.
+
+## Changes since version 2 (version 3)
+- The app has local accounts and four roles, so "One local reviewer per demo" and "No authentication claims" no longer hold. "Do not deploy to a LAN" still holds. Say "accounts on this computer", never "secure login" or "government-grade".
+- Every route needs a right (`need('…')` in `core/service/desk.py`). A new route without one fails `qa/test_desk.py`. Only health, session, setup and the page files are open.
+- `POST /api/v1/drafts` now files a paper that waits for a different person. The person who prepared it cannot approve it. Approved papers are frozen: the ZIP is saved once and served as saved.
+- Connections are listed in `core/service/connectors.py`. The page copy `ui/connections.js` is written by `scripts/connections.py`.
+- KAVAL is not connected to I4C. Never write anything that suggests it is, and never add a link that carries a clue to an outside site.
+- When sources disagree, no code may choose a winner. The rules return both sides, and a person settles it with a reason.
+- Screen scripts share one page. `scripts/bundle.py` stops if two of them define the same function.

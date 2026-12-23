@@ -1,33 +1,48 @@
 # KAVAL
-A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam complaints together, shows which ones belong to the same scam, and explains why. An officer makes every decision. All data here is invented.
+A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam complaints together, shows which ones belong to the same scam, and explains why. Officers make every decision. All data here is invented.
 
-**New here? Read [the very simple guide](guide/KAVAL-Guide.pdf).**
+**New here? Read [the very simple guide](guide/KAVAL-Guide.pdf).** Presenting it? Use [the slides](guide/KAVAL-Slides.pptx).
 
 ## Start
-- **Just look:** open `KAVAL-Demo.html`. No setup, no internet, nothing saved.
-- **Use everything:** run `Start-KAVAL.cmd`. The first start on a new computer needs Python 3.12 or newer and internet. After that it works offline at `http://127.0.0.1:8765`.
+- **Show it to someone:** run `Start-Demo.cmd`. It makes a fresh practice copy, already filled in, and does not touch your own work.
+- **Use it yourself:** run `Start-KAVAL.cmd`. The first start on a new computer needs Python 3.12 or newer and internet. After that it works offline at `http://127.0.0.1:8765`.
+- **Just look:** open `KAVAL-Demo.html`. No setup, no internet, no sign-in, nothing saved.
 - **Local AI (optional):** Ollama with `qwen2.5vl:3b`. Everything except reading screenshots and filling the AI form works without it.
+
+At the first start, choose **practice people** or make your own accounts. Practice people sign in with one press. Their password is public, so it works only in a copy that was set up for practice.
+
+## Who can do what
+| Role | Can | Cannot |
+|---|---|---|
+| Officer | Read, decide, check sites, look up clues, prepare papers | Approve papers or settle a serious disagreement |
+| Supervisor | Everything an officer can, and approve papers | Approve a paper they prepared |
+| Auditor | Read everything and check the history | Change anything |
+| Administrator | Add people, switch connections | Decide or approve |
 
 ## How it is built
 | Folder | What is in it |
 |---|---|
-| `core/*.js` | The rules: clues, look-alike sites, groups, warning signs, trends, notice checks. One copy, used by the page and by the app. |
-| `core/service/` | The local app: Excel import, saved decisions, chained history, Site lab, AI reader, drafts, evidence pack. |
+| `core/*.js` | The rules: clues, look-alike sites, groups, places, reply files, disagreements, notice and package checks. One copy, used by the page and by the app. |
+| `core/service/` | The local app: accounts, connections, I4C look-ups, papers and approvals, history, Site lab, AI reader. |
 | `ui/` | The screens. Plain HTML, CSS and JavaScript with no outside libraries. |
 | `qa/` | Practice data, unseen test complaints, measurements and tests. |
-| `guide/` | The simple guide and its pictures. |
+| `guide/` | The simple guide, the slides and their pictures. |
 | `docs/PLAN.md` | The original build plan. |
 
 The Python app runs the same JavaScript rules through the Node program that Playwright already installs. This differs from the plan, which was to rewrite the rules in Python. One copy cannot drift from the other.
 
 ## Checks
-`.venv\Scripts\python.exe scripts\check.py` runs everything in about two minutes. Add `--ai` to include the local AI.
+`.venv\Scripts\python.exe scripts\check.py` runs everything. Add `--ai` to include the local AI. It runs as many groups at once as the computer has memory for, so it takes between two and seven minutes.
 
-`.venv\Scripts\python.exe qa\measure.py` measures accuracy again and updates the Proof page. After changing anything in `ui/` or `core/*.js`, run `scripts\bundle.py` to rebuild `KAVAL-Demo.html`. Never edit that file by hand.
+`qa\story.py` clicks through the whole demo as two people. The app runs behind a wall that blocks every connection leaving the computer, and the test first proves that the wall works.
+
+`qa\measure.py` measures accuracy again and updates the Proof page. After changing anything in `ui/` or `core/*.js`, run `scripts\bundle.py` to rebuild `KAVAL-Demo.html`. Never edit that file by hand. After changing `core/service/connectors.py`, run `scripts\connections.py` first.
 
 ## Limits kept on purpose
-- The app listens on this computer only. It has no accounts, so do not put it on a network.
+- **KAVAL is not connected to I4C or any other office.** People look up clues on the official site and write down the answer.
+- The app listens on this computer only. The accounts separate people who share one computer. They are not a reason to put it on a network.
+- The history shows if a saved step was changed. Someone who can write to the data folder could still rebuild the whole history. The fingerprints printed in approved papers are what would give that away.
 - The Site lab opens only the ten practice sites in `core/service/practice_sites.py`. Every other address is refused.
 - Nothing is ever sent. Drafts are marked "not issued" and their legal wording is a placeholder.
-- The list of UPI endings and the officer ranks need checking by someone who knows the current rules.
+- The officer ranks, the package reasons and the list of UPI endings need checking by someone who knows the current rules.
 - The Tamil wording needs a check by a fluent reader.

@@ -43,7 +43,7 @@ function readSource(id,rows,nums){
   const value=TIDY[S.kind](get('value'));if(!value)return skip(`“${get('value').slice(0,40)}” is not a ${{payment:'payment ID',phone:'phone number',site:'site'}[S.kind]}.`)
   if(!get('ref'))return skip('it has no '+S.columns.ref[0].toLowerCase()+'.')
   const on=dateOf(get('on'));if(!on)return skip(`the date “${get('on').slice(0,20)}” was not understood.`)
-  const word=get('state').toLowerCase(),state=S.states[word]||'unknown',r={source:id,label:S.label,kind:S.kind,value,word:S.states[word]?word:'unknown',state,on,ref:get('ref'),row:n}
+  const word=get('state').toLowerCase(),known=Object.hasOwn(S.states,word),state=known?S.states[word]:'unknown',r={source:id,label:S.label,kind:S.kind,value,word:known?word:'unknown',state,on,ref:get('ref'),row:n}
   if(state==='unknown')warnings.push(`Row ${n}: “${get('state').slice(0,30)}” is not a status KAVAL knows. It is kept as unknown.`)
   for(const k of ['since','until'])if(get(k)){const d=dateOf(get(k));if(d)r[k]=d;else warnings.push(`Row ${n}: the date “${get(k).slice(0,20)}” was not understood and left blank.`)}
   if(get('place'))r.place=K.placeOf(get('place'))||get('place').slice(0,60)

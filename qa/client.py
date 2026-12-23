@@ -2,6 +2,8 @@
 import json,os,shutil,socket,subprocess,sys,tempfile,time,urllib.error,urllib.request,uuid
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from core.service.__main__ import busy
 PRACTICE=json.loads((ROOT/'core/practice-people.json').read_text(encoding='utf8'))['password']
 class Reply:
     def __init__(self,status,body,headers): self.status,self.body,self.headers=status,body,headers
@@ -25,17 +27,19 @@ class App:
     def start(self):
         self.log=open(self.data/'server.log','ab')
         self.p=subprocess.Popen([sys.executable,*self.run,'--no-browser'],cwd=ROOT,env={**os.environ,'KAVAL_PORT':str(self.port),'KAVAL_DATA':str(self.data),'PYTHONIOENCODING':'utf8'},stdout=self.log,stderr=self.log)
-        for _ in range(150):
-            try: self.get('/api/v1/batches');return
+        for _ in range(400):
+            try:
+                with socket.create_connection(('127.0.0.1',self.port),timeout=.2): pass
+                self.get('/api/v1/health');return
             except OSError:
                 if self.p.poll() is not None: break
-                time.sleep(.1)
+                time.sleep(.05)
         raise RuntimeError('The app did not start:\n'+(self.data/'server.log').read_text(encoding='utf8')[-2000:])
     def stop(self):
         # python.exe in a virtual environment starts a second process. Wait until that one has let go of the data too.
         self.p.terminate();self.p.wait(10);self.log.close();f=self.data/'kaval.db'
         for _ in range(100):
-            with socket.socket() as s: up=s.connect_ex(('127.0.0.1',self.port))==0
+            up=busy(self.port)
             try:
                 if not up and f.exists(): f.rename(f.with_suffix('.moved'));f.with_suffix('.moved').rename(f)
                 if not up: return

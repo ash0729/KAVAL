@@ -3,7 +3,7 @@
 let placeFilter={type:'',group:'',from:'',to:''},placePicked='',placeAll=false
 const leadOf=id=>{const c=state.campaigns.find(c=>c.id===id);return c?tidy(c.lead):id}
 function placeMapHTML(p){
- const size=n=>4+Math.sqrt(n)*2.7,num={},targets={},out=[]
+ const size=n=>4+Math.sqrt(n)*2.7,num={},targets={},out=[],wide=innerWidth<900?9.7:7.4,tall=innerWidth<900?12:9
  for(const d of p.districts)num[d.name]=d.count
  for(const s of p.spots){const t=targets[s.place]??={n:0,from:{},clues:[]};t.n+=s.count;t.clues.push(s);for(const f of s.from)if(f.name!==s.place)t.from[f.name]=(t.from[f.name]||0)+f.n}
  const known=[...new Set([...Object.keys(num),...Object.keys(targets)])],r=d=>num[d]?size(num[d]):4
@@ -15,8 +15,8 @@ function placeMapHTML(p){
  // Names: the picked place first, then where clues lead, then the busiest. A name that would cover another is left out.
  const boxes=known.map(d=>{const [x,y]=XY(PLACE[d]),q=r(d)+(targets[d]?8:0);return [x-q,y-q,x+q,y+q,d]}),names=[]
  for(const d of [...new Set([placePicked,...Object.keys(targets),...p.districts.map(d=>d.name)].filter(d=>known.includes(d)))])for(const side of [1,-1]){
-  const [x,y]=XY(PLACE[d]),gap=r(d)+(targets[d]?11:5),w=d.length*7.4,a=side>0?x+gap:x-gap-w,b=[a,y-9,a+w,y+9]
-  if(a<2||a+w>508||boxes.some(o=>o[4]!==d&&o[0]<b[2]&&o[2]>b[0]&&o[1]<b[3]&&o[3]>b[1]))continue
+  const [x,y]=XY(PLACE[d]),gap=r(d)+(targets[d]?11:5),w=d.length*wide,a=side>0?x+gap:x-gap-w,b=[a,y-tall,a+w,y+tall]
+  if(a<2||a+w>506||boxes.some(o=>o[4]!==d&&o[0]<b[2]&&o[2]>b[0]&&o[1]<b[3]&&o[3]>b[1]))continue
   boxes.push([...b,d+' name']);names.push(`<text x="${(x+side*gap).toFixed(1)}" y="${(y+4.5).toFixed(1)}" text-anchor="${side<0?'end':'start'}">${e(d)}</text>`);break
  }
  return `<svg viewBox="0 0 510 620" role="group" aria-label="Map of Tamil Nadu with ${plural(p.districts.length,'district')}. The list beside it has the same facts."><path class="lattice" d="${DOTS()}"/>${out.join('')}

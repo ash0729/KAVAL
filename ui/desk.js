@@ -8,7 +8,7 @@ let i4cShow='todo',i4cAt='',i4cForm={outcome:'',ref:'',note:''},playSaid=null
 const stage=c=>c.half?(c.half.byId===me?.id?'mine':'second'):c.i4c.state==='not checked'?'new':c.i4c.state==='differs'?'differs':c.i4c.old?'old':'done'
 const STAGE={new:['','Not looked up'],second:['warn','Needs a second person'],mine:['warn','Waiting for someone else'],differs:['bad','Answers differ'],old:['warn','Look again, over 7 days old'],done:['good','Checked by two people']}
 const I4C_FILTER={todo:['To do',c=>['new','second','differs','old'].includes(stage(c))],second:['Needs a second person',c=>stage(c)==='second'],done:['Checked',c=>['done','old'].includes(stage(c))],all:['All',()=>true]}
-function answerHTML(c){
+function lookHTML(c){
  const i=c.i4c,st=stage(c)
  if(st==='second')return `<p><b>${e(c.half.by)}</b> looked this up on ${ist(c.half.at)}. Their answer stays hidden until you save yours. That way you really look.</p>`
  if(st==='mine')return `<p>You did the first look-up on ${ist(c.half.at)}. A different person must do the second. ${playAs('DIG B (practice)','Practise as')||playAs('Officer A (practice)','Practise as')}</p>`
@@ -17,7 +17,7 @@ function answerHTML(c){
 }
 function clueHTML(c){
  const st=stage(c),ask=!Api.app||st!=='mine'
- return `<section class="panel"><div class="cluehead"><div><p class="soft">${CLUE[c.kind]} in ${plural(c.count,'complaint')}</p><h2 class="id">${e(tidy(c.value))}</h2></div><button id="copyClue">Copy it</button></div>${answerHTML(c)}
+ return `<section class="panel"><div class="cluehead"><div><p class="soft">${CLUE[c.kind]} in ${plural(c.count,'complaint')}</p><h2 class="id">${e(tidy(c.value))}</h2></div><button id="copyClue">Copy it</button></div>${lookHTML(c)}
  ${ask?`<ol class="steps"><li><b>Copy the clue.</b> Use the button above.</li><li><b>Open the official site yourself.</b> Type <span class="id">cybercrime.gov.in</span> in your browser and choose Report &amp; Check Suspect. KAVAL has no link on purpose, so nobody can swap it for a fake.</li><li><b>Write down what you saw.</b></li></ol>
  ${Api.app?can('i4c')?`<form id="i4cForm"><div class="choices" role="radiogroup" aria-label="What did you see?">${Object.entries(SAW).map(([k,t])=>`<label><input type="radio" name="outcome" value="${k}" ${i4cForm.outcome===k?'checked':''} required><span>${t}</span></label>`).join('')}</div>
  <div class="maps"><label id="refBox" ${i4cForm.outcome==='found'?'':'hidden'}>Record number you saw<input name="ref" value="${e(i4cForm.ref)}" autocomplete="off" maxlength="60"></label><label>${i4cForm.outcome==='could not check'?'Why not?':'Note, if you want'}<input name="note" value="${e(i4cForm.note)}" autocomplete="off" maxlength="500"></label></div><button class="primary">Save my answer</button></form>`:'<p class="soft">Your role can read this but not look things up.</p>':'<p class="soft">Saving an answer needs the KAVAL app, because two different people must sign in.</p>'}`:''}</section>

@@ -129,7 +129,7 @@ def big_set_is_quick(a):
     t=time.time();b=a.post('/api/v1/samples/big').json();s=time.time()-t;assert len(b['rows'])==500 and s<4,s;print(f'      500 complaints opened in {s:.2f} s')
 ALL=[notice_gate,lab_visits,saved_work_survives_a_restart,tampering_is_noticed,evidence_pack,bad_files_are_refused,excel_import,office_files_are_understood,pages_and_headers,only_this_computer,decisions_are_safe,lab_never_leaves_this_computer,bad_requests_are_explained,big_set_is_quick,port_in_use_is_handled]
 if __name__=='__main__':
-    part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);failed=0;todo=ALL[part-1::parts]
+    part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);names=[x for x in sys.argv[1:] if x.isidentifier()];failed=0;todo=[t for t in ALL if t.__name__ in names] if names else ALL[part-1::parts]
     for t in todo:
         with App() as a:
             try: t(a);log=(a.data/'server.log').read_text(encoding='utf8');assert 'Traceback' not in log,log[-900:];print('PASS ',t.__name__.replace('_',' '))

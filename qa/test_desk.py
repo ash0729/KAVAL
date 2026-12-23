@@ -34,6 +34,8 @@ def nothing_answers_a_stranger(a):
             got=a.request(m,path,b'{}' if m=='POST' else None,{'Content-Type':'application/json'});assert got.status==401 and got.json()['code']=='sign-in',(m,path,got.status)
             rights=[d.call.right for d in r.dependant.dependencies if hasattr(d.call,'right')];assert rights or r.path=='/api/v1/session/password',('no right is named for',r.path)
     assert seen>40,seen
+    for _ in range(12):
+        r=a.upload(K+'batches','big.csv',b'x'*4_500_000);assert r.status==401 and r.json()['code']=='sign-in','a file sent after signing out must get a clear answer'
     for c in ('kaval_%d=nonsense'%a.port,'kaval_%d='%a.port): assert a.request('GET',K+'batches',headers={'Cookie':c}).status==401
 def every_role_keeps_to_its_job(a):
     b=demo(a);id=b['rows'][0]['id'];ok=lambda s:s not in (401,403)
@@ -101,6 +103,10 @@ def every_connection_explains_itself(a):
     assert {x['id'] for x in c if x['state']=='never'}=={'portals','sending'} and next(x for x in c if x['id']=='bank')['state']=='waiting'
     for s in ('bank','telecom','sites'): raw=a.get(K+f'sources/{s}/sample.csv');assert raw.status==200 and a.upload(K+f'sources/{s}/file','mine.csv',raw.body).status==201,s
     assert a.post(K+'sources/bank/practice').status in (200,201);assert a.get(K+'sources/none/sample.csv').status==404
+def the_single_page_lists_the_same_connections(_):
+    from scripts.connections import copy
+    assert copy()==(ROOT/'ui/connections.js').read_text(encoding='utf8'),'run scripts/connections.py'
+    page=(ROOT/'ui/sample.js').read_text(encoding='utf8');said=json.loads(page.split('window.practiceSources=')[1].strip().rstrip(';'));assert said=={n:(ROOT/f'qa/sources/{n}.csv').read_text(encoding='utf8') for n in ('bank','telecom','sites')}
 def reply_files_are_read_with_care(a):
     up=lambda rows,name='r.xlsx',s='bank':a.upload(K+f'sources/{s}/file',name,xlsx(('Reply',rows)));H=['UPI ID','Current status','Opened on','Closed on','Branch','Letter number','Dated']
     r=up([['Reply from the bank'],[],H,['Ab.Shop@ybl','ACTIVE','02/11/2026','','Trichy','L-1','19.12.26'],['not an id','Active','','','','L-2','2026-12-19'],['cc.shop@ybl','On hold','31/02/2026','','Mumbai','L-3','2026-12-19'],['dd.shop@ybl','Active','','','','','2026-12-19'],['ee.shop@ybl','Active','','','','L-5','soon'],['Ab.Shop@ybl','active','02/11/2026','','Trichy','L-1','19.12.26']])
@@ -224,8 +230,8 @@ def the_demo_start_is_fresh_and_careful(_):
         t=time.time();fill(a.url);print(f'      demo filled in {time.time()-t:.1f} s');a.use('dig');b=a.get(K+'batches').json()[0];x=intel(a,{'batchId':b['id']});assert len(x['disagreements'])>=10 and sum(d['level']=='stop' for d in x['disagreements'])==2 and [c['state'] for c in x['checks']]==['confirmed','confirmed','waiting','waiting'] and a.get(K+'history').json()['check']['ok']
 def a_busy_set_stays_quick(a):
     b=a.post(K+'samples/big').json();load_sources(a);t=time.time();x=intel(a,b);first=time.time()-t;t=time.time();intel(a,b);again=time.time()-t;print(f'      500 complaints compared with other sources: {first:.2f} s, then {again:.2f} s');assert first<5 and again<1.5 and x['clues']
-ALL=[private_details_stay_out,packages_wait_until_they_are_ready,the_demo_start_is_fresh_and_careful,own_accounts,evidence_travels_with_the_notice,notices_need_a_second_person,returned_files_are_compared,a_disagreement_stops_a_notice,packages_say_what_they_know,every_role_keeps_to_its_job,older_data_is_upgraded,passwords_are_guarded,nothing_answers_a_stranger,reply_files_are_read_with_care,i4c_needs_two_people,disagreements_wait_for_a_person,the_map_file_follows_the_standard,switching_off_a_connection_hides_its_facts,every_connection_explains_itself,history_names_everyone,no_record_is_never_called_safe,a_busy_set_stays_quick,sessions_end_when_they_should]
-ALONE={own_accounts,older_data_is_upgraded,the_demo_start_is_fresh_and_careful,sessions_end_when_they_should}
+ALL=[private_details_stay_out,packages_wait_until_they_are_ready,the_demo_start_is_fresh_and_careful,own_accounts,evidence_travels_with_the_notice,notices_need_a_second_person,returned_files_are_compared,a_disagreement_stops_a_notice,packages_say_what_they_know,every_role_keeps_to_its_job,older_data_is_upgraded,passwords_are_guarded,nothing_answers_a_stranger,reply_files_are_read_with_care,i4c_needs_two_people,disagreements_wait_for_a_person,the_map_file_follows_the_standard,switching_off_a_connection_hides_its_facts,every_connection_explains_itself,history_names_everyone,the_single_page_lists_the_same_connections,no_record_is_never_called_safe,a_busy_set_stays_quick,sessions_end_when_they_should]
+ALONE={the_single_page_lists_the_same_connections,own_accounts,older_data_is_upgraded,the_demo_start_is_fresh_and_careful,sessions_end_when_they_should}
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);names=[x for x in sys.argv[1:] if x.isidentifier()];failed=0;todo=[t for t in ALL if t.__name__ in names] if names else ALL[part-1::parts]
     for t in todo:

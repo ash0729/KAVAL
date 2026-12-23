@@ -70,7 +70,7 @@ function draw(){
 }
 function go(to,focus=true){
  if(location.hash!=='#'+to)location.hash=to
- if(view!==to){view=to;$('views').scrollTop=0;scrollTo(0,0);draw();if(focus)$('title').focus({preventScroll:true})}
+ if(view!==to){if($('undo').hidden)note('');view=to;$('views').scrollTop=0;scrollTo(0,0);draw();if(focus)$('title').focus({preventScroll:true})}
 }
 window.onhashchange=()=>{const v=location.hash.slice(1);if(VIEWS[v])go(v)}
 function openCase(id){go('complaints');choose(id);if(innerWidth<900)$('detail').scrollIntoView()}
