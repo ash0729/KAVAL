@@ -40,9 +40,27 @@ function yesHTML(u){
 }
 // ---- The answer ----
 function verdictHTML(j,sub){return `<section class="verdict v-${e(j.verdict)}" id="verdict" data-verdict="${e(j.verdict)}"><div class="swing"><div class="signface">${SHAPE[j.verdict]||SHAPE.unknown}<div><h2>${e(j.title)}</h2><p lang="ta">${j.title==='Not enough to tell'?'இப்போதே உறுதியாகச் சொல்ல முடியாது':TA_SAYS[j.verdict]||''}</p><p>${e(j.text)}</p>${sub?`<p class="sub">${sub}</p>`:''}</div></div></div></section>`}
-function whyHTML(j){
+// The AI sometimes answers with half a sentence. That is not a name.
+const nameRead=pic=>{const n=pic?.status==='ok'?pic.name.trim():'';return n.split(/\s+/).length>6?'':n}
+// What was looked at and was in order. Anything that could not be checked is never listed here.
+function normalOf(c,j){
+ const p=c.views?.phone,r=c.result,has=(...ids)=>j.signs.some(s=>ids.includes(s.id)),inPart=g=>j.signs.some(s=>Kaval.SIGN_LIST.find(x=>x.id===s.id)?.group===g),asks=(p?.asks||[]).map(x=>x.kind),out=[],add=(t,why)=>out.push([t,why])
+ if(j.owner)add('The address is on the list of real sites',j.owner.why);else if(!inPart('address'))add('The address copies no name that KAVAL knows','Its letters were compared with banks, shops and offices.')
+ if(c.age?.days>=183){const y=Math.floor(c.age.days/365);add(y?`The name is ${plural(y,'year')} old`:'The name is more than six months old','Scam names are often only days or weeks old.')}
+ if(c.certificate?.ok)add('The secure connection is in order','Scam sites can have one too.')
+ if(r?.status==='same')add('A computer and a phone got the same page','It did not hide one page from checkers.')
+ if(p?.ok&&['same','differs','hiding'].includes(r?.status)){if(!asks.includes('secret')&&!asks.includes('password'))add('It asks for no PIN, OTP or password','On the page that was opened. Other pages were not visited.');if(!r.flags.length)add('No secret message to AI was found','KAVAL also reads text that people cannot see.')}
+ const read=nameRead(c.picture),b=read&&Kaval.brandNamed(read),at=p?.finalUrl?Kaval.inspectAddress(p.finalUrl).host:c.host;if(b&&b.hosts.some(h=>Kaval.sameOwner(h,at)||Kaval.sameOwner(h,c.host))&&!has('brand'))add(`The picture says ${read}, and so does the address`,'The local AI read the picture. The rules compared the two.')
+ return out
+}
+function normalHTML(c,j){
+ const n=normalOf(c,j);if(!n.length)return ''
+ const items=`<ul class="reasons fine">${n.map(([t,why],i)=>`<li data-in style="--i:${i}">${ICON.pass}<div><b>${e(t)}</b><p>${e(why)}</p></div></li>`).join('')}</ul>`
+ return ['stop','careful'].includes(j.verdict)?`<details class="gapup"><summary>${plural(n.length,'other check')} found nothing odd</summary>${items}</details>`:`<h3>What was in order</h3>${items}`
+}
+function whyHTML(j,c){
  const by={};for(const s of j.signs)(by[Kaval.SIGN_LIST.find(x=>x.id===s.id)?.group||'page']||=[]).push(s)
- return j.signs.length?Object.entries(Kaval.SIGN_GROUPS).filter(([g])=>by[g]).map(([g,name])=>`<h3>${e(name)}</h3><ul class="reasons">${by[g].map((s,i)=>`<li data-in style="--i:${i}"><span class="weight ${HOWBAD[s.weight]?.[0]||'light'}">${HOWBAD[s.weight]?.[1]||'Hint'}</span><div><b>${e(s.label)}</b><p>${e(s.reason)}</p></div></li>`).join('')}</ul>`).join(''):'<p>The rules found nothing odd. New tricks appear every day, so this is not proof that the site is safe.</p>'
+ return j.signs.length?Object.entries(Kaval.SIGN_GROUPS).filter(([g])=>by[g]).map(([g,name])=>`<h3>${e(name)}</h3><ul class="reasons">${by[g].map((s,i)=>`<li data-in style="--i:${i}"><span class="weight ${HOWBAD[s.weight]?.[0]||'light'}">${HOWBAD[s.weight]?.[1]||'Hint'}</span><div><b>${e(s.label)}</b><p>${e(s.reason)}</p></div></li>`).join('')}</ul>`).join('')+(c?normalHTML(c,j):''):(c?normalHTML(c,j):'')+`<p class="${c?'gapup':''}">${j.verdict==='real'?'KAVAL knows who owns this address. Always read the address itself, because a copy can look the same.':'The rules found nothing odd. New tricks appear every day, so this is not proof that the site is safe.'}</p>`
 }
 function factsHTML(c,j){
  const rows=[],n=c.network,cert=c.certificate,mb=b=>b>1e6?(b/1e6).toFixed(1)+' MB':Math.round(b/1e3)+' KB',when=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',dateStyle:'long'})
@@ -68,10 +86,10 @@ function resultHTML(c){
  if(c.only){const j=c.judged;return verdictHTML(j,'Only the address was read. The site was not opened.')+`<section class="panel"><h2>Why KAVAL says this</h2>${whyHTML(j)}</section>${Api.app?'':'<p class="soft">This page cannot open real sites. Start the KAVAL app to do that.</p>'}`}
  const j=judgedOf(c),r=c.result,flag=r.flags[0],pic=c.picture
  return `${verdictHTML(j,`${Api.app?'Checked':'Recorded'} ${ist(c.at)}. <span class="id">${e(c.host)}</span>`)}
- <div class="two why-row"><section class="panel"><h2>Why KAVAL says this</h2>${whyHTML(j)}</section><section class="panel"><h2>Facts about the site</h2>${factsHTML(c,j)}</section></div>
+ <div class="two why-row"><section class="panel"><h2>Why KAVAL says this</h2>${whyHTML(j,c)}</section><section class="panel"><h2>Facts about the site</h2>${factsHTML(c,j)}</section></div>
  <section class="stagebox"><h2 class="${r.status==='hiding'?'sun':''}">${r.status==='hiding'?'This site is hiding something':e(r.title)}</h2><p>${PAIRED[r.status]} ${r.status==='hiding'||r.status==='differs'?e(r.reasons.join(' ')):''}</p>${eyesHTML(c)}</section>
  ${flag?`<section class="whisper" id="whisper"><h2>Hidden message found</h2><q>${e(flag.text)}</q><p>People cannot see this. It was ${e(flag.how)}. It tries to fool AI checkers. In KAVAL the AI never decides if a site is safe, so the trick has nothing to work on.</p></section>`:''}
- <div class="two"><section class="panel"><h2>What the AI may do</h2>${pic?.status==='ok'?`<p>It looked at the picture and read the name <b>${e(pic.name||'(none)')}</b>. The rules then compared that name with the address.</p>`:'<p>It copies words into this form. Any answer that is not on the page is thrown away.</p>'}<div id="aiForm">${formHTML()}</div></section>
+ <div class="two"><section class="panel"><h2>What the AI may do</h2>${pic?.status==='ok'?nameRead(pic)?`<p>It looked at the picture and read the name <b>${e(nameRead(pic))}</b>. The rules then compared that name with the address.</p>`:'<p>It looked at the picture and found no clear name.</p>':'<p>It copies words into this form. Any answer that is not on the page is thrown away.</p>'}<div id="aiForm">${formHTML()}</div></section>
  <section class="panel"><h2>Fingerprints of the pictures</h2><p>If one dot of a picture changes, its fingerprint changes completely.</p>${Object.entries(c.views).filter(x=>x[1].ok).map(([w,v])=>`<h3>${w==='phone'?'Phone':'Computer'}</h3><p class="print">${v.sha256}</p>`).join('')||'<p class="soft">No picture was taken.</p>'}</section></div>`
 }
 // ---- The page ----

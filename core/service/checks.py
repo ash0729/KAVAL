@@ -58,7 +58,7 @@ def add(app,store,shots,data,load,record,forget):
         if not reader.wait_until_awake(): step('picture','skip','The local AI did not start in time.');return
         step('picture','now','');got=reader.name_on((shots/(v['sha256']+'.png')).read_bytes())
         if got['status']!='ok': step('picture','skip',got['reason']);return
-        c['picture']=got;c['judged']=lab.judge(c,weights()[0]);store.add_picture(c,u);step('picture','ok','It reads: '+got['name'] if got['name'] else 'It found no name on the page')
+        c['picture']=got;c['judged']=lab.judge(c,weights()[0]);store.add_picture(c,u);step('picture','ok','It reads: '+got['name'] if 0<len(got['name'].split())<7 else 'It found no clear name on the page')
     def work(j,u):
         def step(id,state,text):
             with lock:

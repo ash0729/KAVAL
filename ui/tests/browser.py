@@ -296,6 +296,19 @@ def rules_show_what_they_change(page):
     use(page,'demo'); view(page,'lab'); page.wait_for_selector('#labSites button'); page.click('[data-site="quickprofit-desk.example"]'); page.wait_for_selector('#verdict'); view(page,'rules'); page.wait_for_selector('.signrow'); assert page.locator('.signrow').count()==page.evaluate('()=>Kaval.SIGN_LIST.length')
     page.evaluate("()=>{const i=document.querySelector('.dial [name=careful]');i.value=12;i.dispatchEvent(new Event('input',{bubbles:true}))}"); t=text(page,'#ruleSide'); assert page.input_value('.dial [name=stop]')=='12' and '2 changes not saved' in t and page.locator('#ruleSave').count()==0,t
     page.evaluate("()=>drawRules()"); page.wait_for_function("()=>document.querySelector('.dial [name=careful]').value!=='12'"); page.locator('.signrow').first.locator('label').first.click(); assert '1 change not saved' in text(page,'#ruleSide') and '1 point' in text(page,'.rules')
+def only_finished_checks_get_a_tick(page):
+    """A check that could not run must never look like a check that went well."""
+    ticks=lambda views,status,**more: page.evaluate("""c=>{c.host=Kaval.inspectAddress(c.url).host;return normalOf(c,Kaval.judgeSite(c)).map(x=>x[0])}""",{'url':'https://plain-shop.in/','views':views,'result':{'status':status,'title':'','reasons':[],'flags':[]},**more})
+    ok={'ok':True,'finalUrl':'https://plain-shop.in/','title':'Shop','text':'Welcome','asks':[]}; bad={'ok':False,'error':'No answer'}
+    full=ticks({'scanner':ok,'phone':ok},'same',age={'days':800,'on':'2024-10-01'},certificate={'ok':True})
+    assert len(full)==6 and 'The name is 2 years old' in full,full
+    address=['The address copies no name that KAVAL knows']
+    assert ticks({'scanner':bad,'phone':bad},'unknown')==address,'a page nobody saw got a tick'
+    assert ticks({'scanner':bad,'phone':bad},'unknown',age={'why':'The register did not answer.'},certificate={'ok':False,'why':'Expired'})==address
+    assert ticks({'scanner':ok,'phone':ok},'unknown')==address,'a page behind a captcha got a tick'; assert ticks({'scanner':ok,'phone':ok},'gone')==address
+    secret={**ok,'asks':[{'kind':'secret','label':'OTP'}]}; assert not any('no PIN' in x for x in ticks({'scanner':ok,'phone':secret},'same'))
+    young=ticks({'scanner':ok,'phone':ok},'same',age={'days':12,'on':'2026-12-11'}); assert not any('old' in x for x in young),young
+    assert not any('picture says' in x for x in ticks({'scanner':ok,'phone':ok},'same',picture={'status':'ok','name':'State Bank of India','kind':'bank'})),'a borrowed name got a tick'
 def the_stopwatch_counts_mistakes(page):
     use(page,'demo'); view(page,'proof'); page.wait_for_selector('[data-race=hand]'); assert 'Not measured yet' in text(page,'#race')
     page.click('[data-race=hand]'); page.fill('#raceForm [name=phone]','90000 71101'); page.click('#raceForm .primary'); page.wait_for_selector('.racesum'); assert '1 try, 2 mistakes' in text(page,'#race') and 'Not right yet: payment id and website' in text(page,'#noteText').replace('payment ID','payment id')
@@ -369,7 +382,7 @@ CONTRAST="""()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),lum=c=>{cons
 
 FULL=[sample_is_unchanged,keyboard_only,findings_match_the_text,site_check_shows_the_difference,key_evidence_fits_a_laptop_screen,links_explain_and_navigate,search_and_filters,
  replacing_reviewed_data_can_be_undone,export_is_complete,hostile_text_stays_text,layout_holds,large_batches_stay_quick,print_is_one_page,
- today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,places_are_true_to_the_data,disagreements_show_both_sides,single_page_says_what_needs_the_app,an_officer_corrects_clues,rules_show_what_they_change,the_stopwatch_counts_mistakes,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,ai_misses_are_shown,every_screen_fits_and_escapes,text_is_readable]
+ today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,places_are_true_to_the_data,disagreements_show_both_sides,single_page_says_what_needs_the_app,an_officer_corrects_clues,rules_show_what_they_change,only_finished_checks_get_a_tick,the_stopwatch_counts_mistakes,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,ai_misses_are_shown,every_screen_fits_and_escapes,text_is_readable]
 failed=0
 with sync_playwright() as p:
     browser=p.chromium.launch()
