@@ -144,12 +144,12 @@ function trend(results){
  return {status:'ok',reason:'',days,types,now:{from:iso(last-6*DAY),to:iso(last)},before:{from:iso(start),to:iso(last-7*DAY)}}
 }
 function review(rows,options={}){
- if(options.demoWatchlist===true)options={...options,watchlist:K.demoWatchlist}
+ if(options.demoWatchlist===true)options={...options,watchlist:K.watchlist||K.demoWatchlist}
  const results=K.analyze(rows,options).map(r=>({...r,type:scamType(r.story)}))
  for(const r of results)r.signs=warningSigns(r)
  const {campaigns,notJoined}=findCampaigns(results)
  for(const c of campaigns)for(const id of c.complaints)results.find(r=>r.id===id).campaign=c.id
  return {results,campaigns,notJoined,trend:trend(results)}
 }
-Object.assign(K,{phoneKey,listed:()=>K.demoWatchlist,scamType,warningSigns,findCampaigns,trend,review,KEY_LABEL})
+Object.assign(K,{phoneKey,scamType,warningSigns,findCampaigns,trend,review,KEY_LABEL})
 })(globalThis)

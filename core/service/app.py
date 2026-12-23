@@ -1,21 +1,22 @@
 """KAVAL local app. Listens on this computer only. Run: python -m core.service"""
 import hashlib,json,re,secrets,threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI,File,Form,Request,UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse,HTMLResponse,JSONResponse,RedirectResponse,Response
 from pydantic import BaseModel,Field
-from . import desk,lab,notices,people,practice_sites,reader,rules,sheets
+from . import checks,desk,lab,notices,people,practice_sites,reader,rules,sheets
 from .desk import need
 from .store import Conflict,Store,now
-ROOT=Path(__file__).resolve().parents[2];VERSION='3.0'
+ROOT=Path(__file__).resolve().parents[2];VERSION='4.0'
 SAMPLES={'demo':('Practice complaints','qa/demo.csv'),'six':('Six linked complaints','qa/cases.csv'),'sites':('Site examples','core/tests/narratives.csv'),'big':('500 practice complaints','qa/batch-500.csv')}
 class Problem(Exception):
     def __init__(self,status,code,message,fields=()): self.status,self.body=status,{'code':code,'message':message,'fields':list(fields)}
 class Decision(BaseModel):
     batchId:str;id:str;state:Literal['Flagged','Dismissed','Reopened'];reason:str=Field('',max_length=1000);expectedVersion:int=Field(ge=0)
-class Visit(BaseModel): url:str=Field(max_length=2000)
+class Visit(BaseModel): url:str=Field(max_length=2000);yes:bool=False
 class Draft(BaseModel):
     batchId:str;id:str;url:str=Field('',max_length=2000);ground:str=Field('',max_length=120);approver:str=Field('',max_length=20);reference:str=Field('',max_length=120)
 class Check(BaseModel): ref:str=Field(max_length=60);code:str=Field(max_length=60)
@@ -24,7 +25,11 @@ OPEN={('GET','/api/v1/health'),('GET','/api/v1/session'),('POST','/api/v1/sessio
 OWN_PASSWORD={('GET','/api/v1/session'),('POST','/api/v1/session/end'),('POST','/api/v1/session/password')}
 def create(data):
     data=Path(data);data.mkdir(parents=True,exist_ok=True);shots=data/'shots';store=Store(data/'kaval.db')
-    app=FastAPI(title='KAVAL',docs_url=None,redoc_url=None,openapi_url=None);app.state.store=store;app.state.shots=shots;app.state.people=people.People(store);app.state.setup_lock=threading.Lock()
+    @asynccontextmanager
+    async def life(_):
+        yield
+        reader.stop() # ends the local AI, but only when KAVAL started it
+    app=FastAPI(title='KAVAL',lifespan=life,docs_url=None,redoc_url=None,openapi_url=None);app.state.store=store;app.state.shots=shots;app.state.people=people.People(store);app.state.setup_lock=threading.Lock()
     key=store.secret(lambda:secrets.token_hex(32));analysed={}
     @app.middleware('http')
     async def guard(request:Request,nxt):
@@ -62,13 +67,13 @@ def create(data):
         if not b: raise Problem(404,'not-found','That set of complaints was not found.')
         if id not in analysed:
             if len(analysed)>8: analysed.clear()
-            analysed[id]=rules.call('review',b['rows'],{'demoWatchlist':True})
+            analysed[id]=rules.call('review',b['rows'],{'demoWatchlist':True,'marks':store.marks(id)})
         return {**{k:v for k,v in b.items() if k!='rows'},**{k:v for k,v in analysed[id].items() if k!='results'},'rows':analysed[id]['results']}
     def record(batch,id):
         r=next((r for r in batch['rows'] if r['id']==id),None)
         if not r: raise Problem(404,'not-found','That complaint was not found.')
         return r
-    def sites_of(r): return sorted({f['value'].removeprefix('www.') for f in r['findings'] if f['kind']=='domain'})
+    def sites_of(r): return sorted({f['value'].removeprefix('www.') for f in r['findings'] if f['kind']=='domain' and f.get('mark',{}).get('state')!='rejected' and not (f.get('spoken') and not f.get('mark'))})
     def add(name,sheet,table,mapping,data,u):
         try: rows,warnings=sheets.to_rows(table,mapping)
         except sheets.SheetError as x: raise Problem(422,'cannot-import',str(x))
@@ -113,8 +118,8 @@ def create(data):
     def captures(u=need('read')): return store.captures()
     @app.post('/api/v1/lab/visits')
     def visit(v:Visit,u=need('lab')):
-        try: c=lab.visit(v.url,shots)
-        except lab.LabError as x: raise Problem(422,'not-allowed',str(x),['url'])
+        try: c=lab.visit(v.url,shots,online=v.yes,weights=app.state.weights()[0],lookup=app.state.lookup)
+        except lab.LabError as x: raise Problem(422,x.code,str(x),['url'])
         store.add_capture(c,u);return c
     @app.post('/api/v1/lab/captures/{id}/read')
     def ai(id:str,u=need('lab')):
@@ -131,7 +136,7 @@ def create(data):
         try:
             im=Image.open(io.BytesIO(data),formats=('PNG','JPEG','WEBP'))
             if im.width*im.height>25_000_000: raise ValueError('large')
-            im=im.convert('RGB');im.thumbnail((900,900));f=io.BytesIO();im.save(f,'PNG')
+            im=im.convert('RGB');im.thumbnail((720,1100));f=io.BytesIO();im.save(f,'PNG')
         except Exception: raise Problem(422,'cannot-read','Use a PNG, JPG or WebP picture.')
         try: return {'text':(await run_in_threadpool(reader.read_picture,f.getvalue()))[:4000]}
         except (OSError,ValueError,KeyError): raise Problem(503,'no-ai','The local AI is not running, so pictures cannot be read. You can type the words instead.')
@@ -150,7 +155,7 @@ def create(data):
         return r,c,rules.call('checkNotice',{**{k:d[k] for k in ('url','ground','reference')},'reviewer':reviewer,'approver':approver['name'] if approver else '','rank':approver['rank'] if approver else ''},facts)
     def signer(id):
         a=app.state.people.get(id) if id else None;return a if a and a['active'] and 'approve' in a['can'] else None
-    app.state.capture_facts=lambda c:{'id':c['id'],'at':c['at'],'title':c['result']['title'],'reasons':c['result']['reasons'],'flags':c['result']['flags'],'files':{w:{'sha256':v['sha256']} for w,v in c['views'].items() if v['ok']}}
+    app.state.capture_facts=lambda c:{'id':c['id'],'at':c['at'],'title':c['result']['title'],'reasons':c['result']['reasons'],'signs':[s['label']+'. '+s['reason'] for s in c.get('judged',{}).get('signs',[])][:8],'flags':c['result']['flags'],'files':{w:{'sha256':v['sha256']} for w,v in c['views'].items() if v['ok']}}
     @app.post('/api/v1/drafts/check')
     def check_draft(d:Draft,u=need('notice')): return gate(d.model_dump(),u['name'],signer(d.approver))[2]
     @app.post('/api/v1/drafts')
@@ -164,7 +169,7 @@ def create(data):
     def verify(v:Check,u=need('read')):
         n=store.paper(v.ref.strip().upper());good=bool(n) and n['state'] in ('approved','old')
         if good:
-            body={k:x for k,x in n['data'].items() if k!='fingerprint'};print_=notices.fingerprint(body)
+            body={k:x for k,x in n['data'].items() if k not in ('fingerprint','delivered')};print_=notices.fingerprint(body)
             good=print_==n['data']['fingerprint'] and notices.same_code(v.code,notices.make_code(key,n['ref'],print_))
         return {'genuine':good,**({'ref':n['ref'],'kind':n['kind'],'url':n['data'].get('url') or n['data'].get('title',''),'at':n['data'].get('approvedAt') or n['at'],'approver':n['data']['approver'],'rank':n['data']['rank']} if good else {})}
     @app.get('/api/v1/cases/{id}/pack.zip')
@@ -174,6 +179,7 @@ def create(data):
         store.log('download',{'what':'evidence pack','batch':batchId,'id':id,'state':'evidence pack saved','digest':hashlib.sha256(z).hexdigest()},u)
         return Response(z,media_type='application/zip',headers={'Content-Disposition':f'attachment; filename="KAVAL-{re.sub(chr(91)+"^A-Za-z0-9_-]","_",id)[:60]}-evidence.zip"'})
     desk.add(app,store,shots,data/'papers',key,load,record,gate)
+    checks.add(app,store,shots,data,load,record,lambda id:analysed.pop(id,None))
     @app.get('/')
     def home(): return RedirectResponse('/ui/index.html')
     @app.get('/ui/index.html')

@@ -5,9 +5,9 @@ PRACTICE=json.loads((Path(__file__).resolve().parents[1]/'practice-people.json')
 # What each role may do. Nobody can approve their own paper, whatever the role.
 ROLES={
  'officer':('Officer','Reads complaints, decides, checks sites and prepares papers.',{'read','decide','lab','i4c','source','settle','notice','package','download'}),
- 'supervisor':('Supervisor','Does what an officer does, and approves papers made by others.',{'read','decide','lab','i4c','source','settle','settle-serious','notice','package','download','approve','history'}),
+ 'supervisor':('Supervisor','Does what an officer does, and approves papers made by others.',{'read','decide','lab','i4c','source','settle','settle-serious','notice','package','download','approve','history','tune'}),
  'auditor':('Auditor','Reads everything and checks the history. Changes nothing.',{'read','download','history'}),
- 'admin':('Administrator','Adds people and switches connections. Cannot decide or approve.',{'read','history','people','switch'})}
+ 'admin':('Administrator','Adds people and switches connections. Cannot decide or approve.',{'read','history','people','switch','tune'})}
 RANKS=['Sub-Inspector','Inspector','Deputy Superintendent','Superintendent','Deputy Inspector General','Inspector General','Additional Director General','Director General']
 IDLE,LONGEST,TRIES,WAIT=60*60,12*60*60,5,60
 class PeopleError(ValueError):

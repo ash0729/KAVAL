@@ -26,7 +26,7 @@ class App:
         before=self.now;self.use(name);i=self.get('/api/v1/session').json()['user']['id'];self.use(before);return i
     def start(self):
         self.log=open(self.data/'server.log','ab')
-        self.p=subprocess.Popen([sys.executable,*self.run,'--no-browser'],cwd=ROOT,env={**os.environ,'KAVAL_PORT':str(self.port),'KAVAL_DATA':str(self.data),'PYTHONIOENCODING':'utf8'},stdout=self.log,stderr=self.log)
+        self.p=subprocess.Popen([sys.executable,*self.run,'--no-browser'],cwd=ROOT,env={**os.environ,'KAVAL_PORT':str(self.port),'KAVAL_DATA':str(self.data),'PYTHONIOENCODING':'utf8',**({} if '--ai' in sys.argv else {'KAVAL_AI':'off'})},stdout=self.log,stderr=self.log)
         for _ in range(400):
             try:
                 with socket.create_connection(('127.0.0.1',self.port),timeout=.2): pass

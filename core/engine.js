@@ -241,7 +241,7 @@ function extractFindings(row){
 
 // ---- C2: watchlist ----
 // Suggestions only. A watchlist result never links complaints or changes priority.
-const SECOND_LEVEL=words('co com gov org net ac edu nic res gen firm ind')
+const SECOND_LEVEL=words('co com gov org net ac edu nic res gen firm ind bank fin')
 const LOOKALIKES={'0':'o','1':'l','3':'e','5':'s','\u0430':'a','\u0435':'e','\u043e':'o','\u0440':'p','\u0441':'c','\u0443':'y','\u0445':'x','\u0456':'i','\u0455':'s','\u0458':'j','\u043a':'k','\u043c':'m','\u0442':'t','\u03bf':'o','\u03b1':'a','\u03c1':'p','\u03bd':'v','\u0131':'i'}
 const fold=s=>[...s.normalize('NFKD').replace(/\p{M}/gu,'')].map(c=>LOOKALIKES[c]||c).join('').replace(/-/g,'').replace(/rn/g,'m').replace(/vv/g,'w')
 const editLimit=n=>n<5?0:n<9?1:2
@@ -368,7 +368,8 @@ function analyze(rows,options={}){
    const strong=bothReported(p)&&r.contact&&p.contact===r.contact
    return {otherId:p.id,status:'candidate',basis:strong?['payee','contact']:['payee'],reason:strong?`Same payment recipient (${r.payee}) and same reported contact (${r.contact}).`:`Same payment recipient (${r.payee}) only. Verify independently.`}
   }).concat(excluded.map(p=>({otherId:p.id,status:'excluded',basis:['contact'],reason:`Both list ${r.contact}, but it is ${ROLE[r.role]} in ${r.id} and ${ROLE[p.role]} in ${p.id}.`})))
-  const findings=extractFindings(r)
+  // The officer's own marks count too. Without clues.js this is the plain list.
+  const read=extractFindings(r),findings=root.Kaval.withMarks?root.Kaval.withMarks(read,options.marks?.[r.id],r):read
   return {...r,peers:peers.map(p=>p.id),excluded:excluded.map(p=>p.id),priority:links.some(l=>l.basis.length>1)?'High':peers.length?'Review':'Routine',findings,links,watchlist:checkFindings(findings,index,cache)}
  }).sort((a,b)=>['High','Review','Routine'].indexOf(a.priority)-['High','Review','Routine'].indexOf(b.priority))
 }

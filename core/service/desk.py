@@ -1,5 +1,5 @@
 """Sign-in, connections, I4C look-ups, disagreements, map file, papers and history. Used by app.py."""
-import csv,hashlib,io,json,re,secrets
+import csv,hashlib,io,json,re,secrets,zipfile
 from pathlib import Path
 from typing import Literal
 from fastapi import Depends,File,Request,UploadFile
@@ -16,6 +16,7 @@ class Switch(BaseModel): on:bool
 class Answer(BaseModel): kind:Literal['payment','phone','site'];value:str=Field(max_length=300);outcome:Literal['found','not found','could not check'];ref:str=Field('',max_length=60);note:str=Field('',max_length=500)
 class Settle(BaseModel): batchId:str;id:str=Field(max_length=400);basis:str=Field(max_length=20000);trust:str=Field('',max_length=120);reason:str=Field('',max_length=500)
 class Package(BaseModel): batchId:str;group:str=Field('',max_length=80);purpose:str=Field('',max_length=80);unit:str=Field('',max_length=120);detail:str=Field('clues',max_length=10);why:str=Field('',max_length=300);approver:str=Field('',max_length=20)
+class Handed(BaseModel): to:str=Field(max_length=120);expectedVersion:int=Field(ge=1)
 class Verdict(BaseModel): answer:Literal['approve','return'];note:str=Field('',max_length=500);expectedVersion:int=Field(ge=1)
 def need(right):
     """Every action names the right it needs. The server decides, whatever the screen shows."""
@@ -135,7 +136,7 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
         return Response(body,media_type='application/geo+json',headers={'Content-Disposition':'attachment; filename="KAVAL-places.geojson"'})
     # ---- Papers: made by one person, approved by another ----
     def brief(p):
-        d=p['data'];return {'ref':p['ref'],'kind':p['kind'],'state':p['state'],'version':p['version'],'at':p['at'],'batchId':p['batch'],'subject':p['subject'],'title':d.get('url') or d.get('title',''),'maker':d.get('maker') or d.get('reviewer',''),'makerId':d.get('makerId',''),'approver':d.get('approver',''),'note':d.get('note',''),'decidedAt':d.get('decidedAt',''),'code':p['code'],'ground':d.get('ground') or d.get('purpose',''),'reference':d.get('reference','')}
+        d=p['data'];return {'ref':p['ref'],'kind':p['kind'],'state':p['state'],'version':p['version'],'at':p['at'],'batchId':p['batch'],'subject':p['subject'],'title':d.get('url') or d.get('title',''),'maker':d.get('maker') or d.get('reviewer',''),'makerId':d.get('makerId',''),'approver':d.get('approver',''),'note':d.get('note',''),'decidedAt':d.get('decidedAt',''),'code':p['code'],'ground':d.get('ground') or d.get('purpose',''),'reference':d.get('reference',''),'delivered':d.get('delivered')}
     def paper(ref):
         p=store.paper(ref)
         if not p: raise Problem(404,'not-found','No such paper.')
@@ -197,6 +198,14 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
             papers_dir.mkdir(parents=True,exist_ok=True);(papers_dir/(ref+'.zip')).write_bytes(file)
             out=store.decide_paper(ref,v.expectedVersion,'approved',done,u,code,hashlib.sha256(file).hexdigest());return {**brief(out),'qr':notices.qr_svg(f'KAVAL {ref} {code}'),'fingerprint':done['fingerprint']}
         except Conflict: raise Problem(409,'changed','Someone already decided this paper. It has been refreshed.')
+    @app.post('/api/v1/papers/{ref}/delivered')
+    def delivered(ref:str,d:Handed,u=need('notice')):
+        """KAVAL sends nothing. A person says who they handed the paper to, and the three-hour clock starts."""
+        p=paper(ref);to=d.to.strip()
+        if len(to)<3: raise Problem(422,'missing','Say who received it.',['to'])
+        if p['data'].get('delivered'): raise Problem(409,'changed','This was already marked as handed over.')
+        try: return brief(store.delivered(ref,d.expectedVersion,to,u))
+        except Conflict: raise Problem(409,'changed','Only an approved paper can be handed over. The page has been refreshed.')
     def ready(ref):
         p=paper(ref)
         if p['state'] not in ('approved','old'): raise Problem(409,'not-approved','A second person has not approved this yet, so there is no file.')
@@ -213,6 +222,14 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
         p=ready(ref)
         if p['kind']!='notice': raise Problem(404,'not-found','The summary is inside the ZIP.')
         store.log('download',{'what':'notice draft','ref':ref},u);return Response(notices.docx(p['data'],p['code'],shots),media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',headers={'Content-Disposition':f'attachment; filename="{ref}-DRAFT.docx"'})
+    @app.get('/api/v1/papers/{ref}.pdf')
+    def paper_pdf(ref:str,u=need('download')):
+        p=ready(ref);f=papers_dir/(ref+'.zip')
+        if p['kind']!='notice' or not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest()!=p['file_sha']: raise Problem(404,'not-found','There is no PDF for this paper.')
+        with zipfile.ZipFile(f) as z:
+            if 'notice.pdf' not in z.namelist(): raise Problem(404,'not-found','This paper was made before KAVAL could make a PDF. Use the Word file.')
+            data=z.read('notice.pdf')
+        store.log('download',{'what':'notice draft, PDF','ref':ref},u);return Response(data,media_type='application/pdf',headers={'Content-Disposition':f'attachment; filename="{ref}-DRAFT.pdf"'})
     @app.post('/api/v1/papers/check-file')
     async def check_file(file:UploadFile=File(),u=need('read')):
         """Someone sends a ZIP back. Is it exactly the one this KAVAL made? If not, which file was changed?"""

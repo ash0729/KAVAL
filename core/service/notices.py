@@ -32,6 +32,7 @@ def docx(n,code,shots):
     _facts(d,[('Reference',n['ref']),('Exact address',n['url']),('Reason chosen',n['ground']),('Complaint',n['id']+', '+n['district']),('Reviewed by',n['reviewer']),('Approving officer',n['approver']+', '+n['rank']),('Approval file number',n['reference']),('Prepared',when(n['at'])),*([('Approved',when(n['approvedAt']))] if n.get('approvedAt') else [])])
     d.add_heading('What KAVAL recorded',2)
     d.add_paragraph(n['capture']['title']+'. '+' '.join(n['capture']['reasons']))
+    for x in n['capture'].get('signs',[]): d.add_paragraph(clean(x),style='List Bullet')
     for f in n['capture']['flags']: d.add_paragraph(f'{f["label"]} ({f["how"]}): “{f["text"]}”',style='List Bullet')
     pics=[(w,Path(shots)/(v['sha256']+'.png')) for w,v in n['capture']['files'].items()];pics=[x for x in pics if x[1].exists()]
     if pics:
@@ -73,7 +74,7 @@ def case_pack(record,captures,history,intel,shots):
 def notice_pack(n,code,parts,history_end,shots):
     """The approved notice with everything it rests on."""
     about={'what':'Evidence for one draft notice. Invented practice data. Not issued.','ref':n['ref'],'code':code,'fingerprint':n['fingerprint'],'preparedBy':n['reviewer'],'approvedBy':n['approver'],'rank':n['rank'],'approvedAt':n['approvedAt'],'historyFingerprint':history_end}
-    return zipped({'about.json':dump(about),'notice.docx':docx(n,code,shots),'checks.json':dump(parts['checks']),'complaint.json':dump(parts['complaint']),'other-sources.json':dump(parts['intel']),'history.json':dump(parts['history']),**_captures(parts['captures'],shots)},f'KAVAL evidence for draft notice {n["ref"]}. Invented practice data. Nothing here has been sent or issued.')
+    return zipped({'about.json':dump(about),'notice.docx':docx(n,code,shots),'notice.pdf':pdf(n,code,shots),'checks.json':dump(parts['checks']),'complaint.json':dump(parts['complaint']),'other-sources.json':dump(parts['intel']),'history.json':dump(parts['history']),**_captures(parts['captures'],shots)},f'KAVAL evidence for draft notice {n["ref"]}. Invented practice data. Nothing here has been sent or issued.')
 KIND={'payment':'Payment ID','phone':'Phone','site':'Site'}
 def _i4c(c):
     x=c['i4c']
@@ -138,3 +139,53 @@ def ref_inside(data):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             i=z.getinfo('about.json');return str(json.loads(z.read(i)).get('ref',''))[:60] if i.file_size<100_000 else ''
     except (zipfile.BadZipFile,KeyError,ValueError,AttributeError,NotImplementedError,RuntimeError): return ''
+# ---- The same notice as a PDF, printed by the test browser with the network off ----
+def pdf(n,code,shots):
+    from html import escape as h
+    row=lambda a,b:f'<tr><th>{h(a)}</th><td>{h(clean(b))}</td></tr>';pics=''
+    for w,v in n['capture']['files'].items():
+        p=Path(shots)/(v['sha256']+'.png')
+        if p.exists():
+            from PIL import Image
+            im=Image.open(p).convert('RGB');im=im.crop((0,0,im.width,min(im.height,im.width*(2 if w=='phone' else 1))));im.thumbnail((900,1100));f=io.BytesIO();im.save(f,'JPEG',quality=80);pics+=f'<figure><figcaption>What the {h(w)} was shown</figcaption><img src="data:image/jpeg;base64,{base64.b64encode(f.getvalue()).decode()}"></figure>'
+    facts=[('Reference',n['ref']),('Exact address',n['url']),('Reason chosen',n['ground']),('Complaint',n['id']+', '+n['district']),('Reviewed by',n['reviewer']),('Approving officer',n['approver']+', '+n['rank']),('Approval file number',n['reference']),('Prepared',when(n['at'])),*([('Approved',when(n['approvedAt']))] if n.get('approvedAt') else [])]
+    signs=''.join(f'<li>{h(clean(x))}</li>' for x in n['capture'].get('signs',[]))+''.join(f'<li>{h(f["label"])} ({h(f["how"])}): “{h(clean(f["text"]))}”</li>' for f in n['capture']['flags'])
+    page=f'''<!doctype html><meta charset="utf-8"><title>{h(n["ref"])}</title><style>@page{{size:A4;margin:18mm 18mm 20mm}}*{{box-sizing:border-box}}body{{font:10.5pt/1.5 "Segoe UI","Nirmala UI",sans-serif;color:#111;margin:0}}.draft{{border:2px solid #b3261e;color:#b3261e;font-weight:700;text-align:center;padding:5px}}h1{{font:700 22pt/1.1 Bahnschrift,"Segoe UI",sans-serif;margin:16px 0 6px}}h2{{font:700 13pt Bahnschrift,"Segoe UI",sans-serif;margin:18px 0 4px}}table{{width:100%;border-collapse:collapse}}th,td{{border:1px solid #bbb;padding:5px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}}th{{width:32%;background:#f0f0f0;font-weight:600}}.pics{{display:flex;gap:14px;break-inside:avoid}}figure{{margin:0;flex:1}}figure:last-child{{flex:.42}}figcaption{{font-weight:600;margin-bottom:4px}}img{{width:100%;max-height:75mm;object-fit:contain;object-position:left top;border:1px solid #bbb}}.code{{display:flex;align-items:center;gap:20px;break-inside:avoid}}.code b{{font:700 20pt Bahnschrift,monospace;letter-spacing:.06em}}.code svg{{width:28mm;height:28mm}}.next{{break-before:page}}</style>
+<div class="draft">DRAFT FOR INTERNAL CHECKING. NOT ISSUED. SYNTHETIC DATA.</div><h1>Draft request to remove a web page</h1><p>The legal wording on this page is a placeholder. It must be approved by the police legal team before any use.</p><table>{"".join(row(*f) for f in facts)}</table>
+<h2>What KAVAL recorded</h2><p>{h(n["capture"]["title"])}. {h(clean(" ".join(n["capture"]["reasons"])))}</p><ul>{signs}</ul><div class="pics">{pics}</div>
+<h2>How to check this draft is real</h2><p>Contact the issuing office using a number you already have, not one from this page. Give them the reference and this code:</p><div class="code">{qr_svg(f"KAVAL {n['ref']} {code}")}<b>{h(code)}</b></div>
+<div class="next draft">DRAFT FOR INTERNAL CHECKING. NOT ISSUED. SYNTHETIC DATA.</div><h1>Details to help prepare the Section 63 certificate</h1><p>This page only fills in technical details. The person responsible for the device and an expert must check, complete and sign the certificate themselves.</p>
+<table>{row('Device',platform.node()+', '+platform.system()+' '+platform.release())}{row('Program','KAVAL prototype')}{row('Fingerprint method','SHA-256')}{row('Site checked at',when(n['capture']['at'])+' ('+n['capture']['at']+')')}{"".join(row('Screenshot, '+w,v['sha256']) for w,v in n['capture']['files'].items())}{row('This notice',n['fingerprint'])}</table><p style="margin-top:22mm">Name and signature of person responsible: ______________________________</p><p style="margin-top:14mm">Name and signature of expert: ______________________________</p>'''
+    from .lab import _run
+    async def print_it():
+        from playwright.async_api import async_playwright
+        async with async_playwright() as p:
+            b=await p.chromium.launch()
+            try:
+                c=await b.new_context(offline=True,java_script_enabled=False);g=await c.new_page();await g.set_content(page);foot=f'<div style="font:8px Segoe UI;width:100%;padding:0 18mm;color:#555">{h(n["ref"])} &nbsp; Verification code {h(code)} &nbsp; Page <span class="pageNumber"></span></div>'
+                return await g.pdf(format='A4',prefer_css_page_size=True,print_background=True,display_header_footer=True,header_template='<span></span>',footer_template=foot)
+            finally: await b.close()
+    return _run(print_it())
+# ---- Every result in one table ----
+def results_csv(t):
+    import csv
+    f=io.StringIO();w=csv.writer(f);safe=lambda v:"'"+v if v[:1] in ('=','+','-','@','\t','\r') and not re.fullmatch(r'\+\d[\d ]*',v) else v
+    w.writerow(t['head'])
+    for r in t['rows']: w.writerow([safe(clean(v)) for v in r])
+    return b'\xef\xbb\xbf'+f.getvalue().encode()
+def results_book(b,t):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment,Font,PatternFill
+    from openpyxl.utils import get_column_letter
+    w=Workbook();w.remove(w.active)
+    for name,head,rows,wide in (('Complaints',t['head'],t['rows'],t['wide']),('Linked groups',t['groupHead'],t['groups'],[14,20,12,40,34,12,12,60]),('Kept apart',['Complaints','Why KAVAL did not join them'],t['apart'],[34,90]),('About',['What','Value'],[['Set of complaints',b['name']],['Fingerprint of the file',b['digest']],['Made',when(__import__('datetime').datetime.now(timezone.utc).isoformat())],['Read this first','Everything here is a lead for an officer to check. It is not proof. Unknown never means safe.']],[26,80])):
+        s=w.create_sheet(name)
+        for i,r in enumerate([head,*rows],1):
+            for j,v in enumerate(r,1):
+                cell=s.cell(i,j);number=isinstance(v,int) and i>1;cell.value=v if number else clean(v)[:32000]
+                if not number: cell.data_type='s'  # words stay words, so a cell starting with = never runs
+                cell.alignment=Alignment(wrap_text=True,vertical='top')
+                if i==1: cell.font=Font(bold=True,color='FFFFFF');cell.fill=PatternFill('solid',fgColor='0B4A34')
+        for j,x in enumerate(wide,1): s.column_dimensions[get_column_letter(j)].width=x
+        s.freeze_panes='B2';s.auto_filter.ref=s.dimensions
+    f=io.BytesIO();w.save(f);return f.getvalue()

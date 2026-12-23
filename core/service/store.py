@@ -2,7 +2,7 @@
 import hashlib,json,sqlite3,threading,uuid
 from contextlib import contextmanager
 from datetime import datetime,timezone
-SCHEMA=2
+SCHEMA=3
 TABLES="""
 CREATE TABLE batches(id TEXT PRIMARY KEY,name TEXT NOT NULL,sheet TEXT NOT NULL,digest TEXT NOT NULL UNIQUE,created TEXT NOT NULL,warnings TEXT NOT NULL);
 CREATE TABLE records(batch TEXT NOT NULL REFERENCES batches(id),id TEXT NOT NULL,position INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(batch,id));
@@ -27,6 +27,11 @@ CREATE TABLE papers(ref TEXT PRIMARY KEY,kind TEXT NOT NULL,state TEXT NOT NULL,
 INSERT INTO papers SELECT ref,'notice','old',1,COALESCE(json_extract(data,'$.batchId'),''),COALESCE(json_extract(data,'$.id'),''),at,code,'',data FROM notices;
 DROP TABLE notices;
 """
+# Version 3: what an officer says about each clue, timed trials, and the picture reader's answer.
+MARKS="""
+CREATE TABLE marks(batch TEXT NOT NULL,record TEXT NOT NULL,key TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(batch,record,key),FOREIGN KEY(batch,record) REFERENCES records(batch,id));
+CREATE TABLE trials(id TEXT PRIMARY KEY,at TEXT NOT NULL,data TEXT NOT NULL);
+"""
 class Conflict(Exception):
     def __init__(self,current): self.current=current
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
@@ -36,11 +41,11 @@ class Store:
         self.db=sqlite3.connect(path,check_same_thread=False,isolation_level=None);self.db.row_factory=sqlite3.Row;self.lock=threading.RLock()
         self.db.execute('PRAGMA foreign_keys=ON');self.db.execute('PRAGMA journal_mode=WAL')
         v=self.db.execute('PRAGMA user_version').fetchone()[0]
-        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+f'PRAGMA user_version={SCHEMA};COMMIT;')
-        elif v==1:
+        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+MARKS+f'PRAGMA user_version={SCHEMA};COMMIT;')
+        elif v in (1,2):
             # Keep a full copy of the older file first, so nothing can be lost.
-            copy=sqlite3.connect(str(path)+'.before-v2');self.db.backup(copy);copy.close()
-            try: self.db.executescript('BEGIN;'+UPGRADE+f'PRAGMA user_version={SCHEMA};COMMIT;')
+            copy=sqlite3.connect(f'{path}.before-v{v+1}');self.db.backup(copy);copy.close()
+            try: self.db.executescript('BEGIN;'+(UPGRADE if v==1 else '')+MARKS+f'PRAGMA user_version={SCHEMA};COMMIT;')
             except sqlite3.Error:
                 if self.db.in_transaction: self.db.execute('ROLLBACK')
                 raise
@@ -89,8 +94,43 @@ class Store:
             return {'state':state,'reason':reason,'at':at,'version':version+1,'by':who}
     def add_capture(self,c,by=None):
         with self.change() as db:
-            self._event('site check',{'capture':c['id'],'url':c['url'],'result':c['result']['status'],'files':[v['sha256'] for v in c['views'].values() if v.get('sha256')]},by,c['at'])
+            self._event('site check',{'capture':c['id'],'url':c['url'],'result':c['result']['status'],**({'real':True,'verdict':c['judged']['verdict']} if c.get('real') else {}),'files':[v['sha256'] for v in c['views'].values() if v.get('sha256')]},by,c['at'])
             db.execute('INSERT INTO captures VALUES(?,?,?,?,?)',(c['id'],c['url'],c['host'],c['at'],json.dumps(c,ensure_ascii=False)))
+    def add_picture(self,c,by=None):
+        """The local AI read a name on the picture. The rules then judged again."""
+        with self.change() as db:
+            self._event('picture read',{'capture':c['id'],'url':c['url'],'name':c['picture'].get('name',''),'verdict':c['judged']['verdict']},by);db.execute('UPDATE captures SET data=? WHERE id=?',(json.dumps(c,ensure_ascii=False),c['id']))
+    # ---- What officers say about single clues ----
+    def marks(self,batch):
+        out={}
+        with self.lock:
+            for r in self.db.execute('SELECT record,key,data FROM marks WHERE batch=?',(batch,)): out.setdefault(r['record'],{})[r['key']]=json.loads(r['data'])
+        return out
+    def mark(self,batch,record,key,m,by):
+        """m None takes the mark away. The history keeps both steps."""
+        with self.change() as db:
+            old=db.execute('SELECT data FROM marks WHERE batch=? AND record=? AND key=?',(batch,record,key)).fetchone();old=json.loads(old['data']) if old else {}
+            at=self._event('clue '+(m['state'] if m else 'mark removed'),{'batch':batch,'id':record,'kind':(m or old).get('kind',''),'value':(m or old).get('value',''),**({'was':m['was']} if m and m.get('was') else {}),'reason':(m or {}).get('reason','')},by)
+            if m: db.execute('INSERT INTO marks VALUES(?,?,?,?) ON CONFLICT(batch,record,key) DO UPDATE SET data=excluded.data',(batch,record,key,json.dumps({**m,'by':by['name'],'at':at},ensure_ascii=False)))
+            else: db.execute('DELETE FROM marks WHERE batch=? AND record=? AND key=?',(batch,record,key))
+    # ---- Timed trials: how long a person really took ----
+    def add_trial(self,t,by):
+        with self.change() as db: id='T-'+uuid.uuid4().hex[:8];at=self._event('timed trial',{'trial':id,**t},by);db.execute('INSERT INTO trials VALUES(?,?,?)',(id,at,json.dumps({**t,'by':by['name'],'at':at},ensure_ascii=False)))
+    def trials(self):
+        with self.lock: return [json.loads(r['data']) for r in self.db.execute('SELECT data FROM trials ORDER BY at DESC')]
+    def remember(self,key,value,kind,about,by=None):
+        with self.change() as db: db.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,value));self._event(kind,about,by)
+    def recall(self,key):
+        with self.lock: r=self.db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
+        return r[0] if r else None
+    def delivered(self,ref,expected,to,by):
+        """An officer handed the approved paper over. From then on the three-hour clock can run."""
+        with self.change() as db:
+            r=db.execute('SELECT * FROM papers WHERE ref=?',(ref,)).fetchone()
+            if not r: raise KeyError(ref)
+            if r['version']!=expected or r['state']!='approved': raise Conflict({'version':r['version']})
+            at=self._event(r['kind']+' delivered',{'ref':ref,'batch':r['batch'],'id':r['subject'],'to':to},by)
+            d={**json.loads(r['data']),'delivered':{'at':at,'to':to,'by':by['name']}};db.execute('UPDATE papers SET version=version+1,data=? WHERE ref=?',(json.dumps(d,ensure_ascii=False),ref));return self.paper(ref)
     def captures(self,host=None):
         q,a=('SELECT data FROM captures WHERE host=? ORDER BY at DESC',(host,)) if host else ('SELECT data FROM captures ORDER BY at DESC LIMIT 50',())
         with self.lock: return [json.loads(r['data']) for r in self.db.execute(q,a)]
