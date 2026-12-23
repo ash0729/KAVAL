@@ -109,7 +109,7 @@ function detailHTML(r){
  const open=visible.some(x=>x.id!==r.id&&!decisionOf(x))
  return `<div class="case">
  <p class="print-only"><b>KAVAL case summary</b> · Internal working copy · Synthetic data<br>Printed ${utc(Date.now())} from ${e(state.source)}</p>
- <div class="top"><h2>${e(r.id)} · ${e(r.district)}</h2><em class="${r.priority}">${r.priority}</em><span>${e(reasonFor(r))}</span><span class="paper no-print">${cameFrom?`<button id="back">Back to ${e(cameFrom)}</button>`:''}${d?.state==='Flagged'&&sitesOf(r).length?'<button id="notice">Prepare notice</button>':''}${d&&Api.app?`<a class="button" id="pack" href="${e(Api.packUrl(state,r.id))}" download>Evidence pack</a>`:''}<button id="print" title="Print or save as PDF">Print</button></span></div>
+ <div class="top"><h2>${e(r.id)} · ${e(r.district)}</h2><em class="${r.priority}">${r.priority}</em><span>${e(reasonFor(r))}</span><span class="paper no-print">${cameFrom?`<button id="back">Back to ${e(cameFrom)}</button>`:''}${d?.state==='Flagged'&&sitesOf(r).length&&can('notice')?'<button id="notice">Prepare notice</button>':''}${d&&Api.app&&can('download')?`<a class="button" id="pack" data-file href="${e(Api.packUrl(state,r.id))}">Evidence pack</a>`:''}<button id="print" title="Print or save as PDF">Print</button></span></div>
  <div class="cols"><div class="main">
  <section><h3>Complaint text <span class="soft">${e(r.language)}</span></h3><p class="story" lang="${LANG[r.language]||''}">${storyHTML(r.story,groups)}</p></section>
  <section><h3>Site check <span class="soft">against ${plural(Kaval.demoWatchlist?.length||0,'invented site')}</span></h3>${siteHTML(r)}</section>
@@ -121,9 +121,9 @@ function detailHTML(r){
  ${excluded.length?`<section><h3>Contact match excluded</h3>${linkList(excluded,'Why excluded?')}</section>`:''}
  <section id="log" class="no-print" hidden></section>
  </div></div></div>
- <div class="decision"><p>${d?`<b>${d.state==='Flagged'?'Flagged for review':'Lead dismissed'}</b> <span class="soft">${utc(d.at)}${d.reason?' · '+e(d.reason):''}</span>`:'<b>Not reviewed</b>'}</p>
- ${d?'':'<input id="reason" class="no-print" maxlength="300" placeholder="Reason, if you want" aria-label="Reason for the decision">'}
- <button id="review" class="${d?'':'primary'}" aria-pressed="${d?.state==='Flagged'}">Flag for review</button><button id="dismiss" aria-pressed="${d?.state==='Dismissed'}">Dismiss lead</button>${d?'<button id="undecide" aria-label="Clear decision">Clear</button>':''}<button id="export" ${d?'':'disabled title="Decide first"'}>Export ↓</button><button id="next" ${open?'':'disabled'} aria-label="Next unreviewed complaint">Next →</button></div>
+ <div class="decision"><p>${d?`<b>${d.state==='Flagged'?'Flagged for review':'Lead dismissed'}</b> <span class="soft">${d.by?'by '+e(d.by)+', ':''}${utc(d.at)}${d.reason?' · '+e(d.reason):''}</span>`:'<b>Not reviewed</b>'}</p>
+ ${d||!can('decide')?'':'<input id="reason" class="no-print" maxlength="300" placeholder="Reason, if you want" aria-label="Reason for the decision">'}
+ ${can('decide')?`<button id="review" class="${d?'':'primary'}" aria-pressed="${d?.state==='Flagged'}">Flag for review</button><button id="dismiss" aria-pressed="${d?.state==='Dismissed'}">Dismiss lead</button>${d?'<button id="undecide" aria-label="Clear decision">Clear</button>':''}`:'<span class="soft no-print">Your role can read but not decide.</span>'}<button id="export" ${d?'':'disabled title="Decide first"'}>Export ↓</button><button id="next" ${open?'':'disabled'} aria-label="Next unreviewed complaint">Next →</button></div>
  <p class="print-only">Rule-based lead for an officer to verify. It is not a finding of guilt and not a notice.</p>`
 }
 
@@ -148,15 +148,15 @@ function render(){
  const r=caseOf(state.selected)
  $('detail').innerHTML=r?detailHTML(r):'<div class="case"><p>Select a complaint to inspect the evidence.</p></div>'
  if(r){
-  $('review').onclick=()=>decide([r.id],'Flagged',$('reason')?.value||'')
-  $('dismiss').onclick=()=>decide([r.id],'Dismissed',$('reason')?.value||'')
+  if($('review'))$('review').onclick=()=>decide([r.id],'Flagged',$('reason')?.value||'')
+  if($('dismiss'))$('dismiss').onclick=()=>decide([r.id],'Dismissed',$('reason')?.value||'')
   $('export').onclick=()=>{const {searchText,...record}=r,d=decisionOf(r);save('kaval-'+r.id.replace(/[^\w-]+/g,'_')+'.json',JSON.stringify({demo:true,ruleVersion:2,record,reason:reasonFor(r),decision:{state:d.state,at:d.at,...(d.reason?{reason:d.reason}:{})}},null,2))}
   $('print').onclick=()=>window.print()
   $('next').onclick=()=>{const i=visible.findIndex(x=>x.id===r.id),n=[...visible.slice(i+1),...visible.slice(0,i+1)].find(x=>x.id!==r.id&&!decisionOf(x));if(n)choose(n.id)}
   const s=state
   if(Api.app&&s.decisions.get(r.id))Api.evidence(s,r.id).then(ev=>{
    if(state!==s||state.selected!==r.id||!$('log')||!ev.events.length)return
-   $('log').hidden=false;$('log').innerHTML='<h3>History</h3><ul class="log">'+ev.events.map(x=>`<li>${e(x.data.state)} <span class="soft">${ist(x.at)}${x.data.reason?' · '+e(x.data.reason):''}</span></li>`).join('')+'</ul>'
+   $('log').hidden=false;$('log').innerHTML='<h3>History</h3><ul class="log">'+ev.events.map(x=>`<li>${e(x.data.state)} <span class="soft">${x.data.by?e(x.data.by)+', ':''}${ist(x.at)}${x.data.reason?' · '+e(x.data.reason):''}</span></li>`).join('')+'</ul>'
   }).catch(()=>{})
  }
  // Rebuilding the page must not lose a keyboard user's place.

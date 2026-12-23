@@ -1,14 +1,20 @@
 """Optional local AI reader. It may only copy facts from a page into a fixed form.
 It is never asked whether a site is safe, and any answer that is not on the page is thrown away."""
-import json,re,urllib.error,urllib.request
+import json,re,socket,time,urllib.error,urllib.request
 OLLAMA='http://127.0.0.1:11434';MODEL='qwen2.5vl:3b'
 FORM={'claims_to_be':'Name the page uses for itself','offer':'What it promises','asks_for':'What it asks the visitor to give or do','payment_id':'Payment ID shown','pressure':'Words that rush the visitor'}
 SCHEMA={'type':'object','properties':{k:{'type':'string','maxLength':160} for k in FORM},'required':list(FORM),'additionalProperties':False}
 def _post(path,body,timeout):
     r=urllib.request.Request(OLLAMA+path,json.dumps(body).encode(),{'Content-Type':'application/json'})
     with urllib.request.urlopen(r,timeout=timeout) as f: return json.load(f)
+_seen=[0.0,False]
 def available():
+    """Is the local AI running? Asked often, so the answer is kept for five seconds and a closed door is noticed at once."""
+    if time.monotonic()-_seen[0]<5 and _seen[0]: return _seen[1]
+    _seen[:]=[time.monotonic(),_look()];return _seen[1]
+def _look():
     try:
+        with socket.create_connection(('127.0.0.1',11434),timeout=.25): pass
         with urllib.request.urlopen(OLLAMA+'/api/tags',timeout=1.5) as f: return any(m['name']==MODEL for m in json.load(f)['models'])
     except (OSError,ValueError,KeyError): return False
 def ask(prompt,schema=None,timeout=60,limit=260):

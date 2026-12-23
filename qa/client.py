@@ -7,7 +7,8 @@ class Reply:
     def __init__(self,status,body,headers): self.status,self.body,self.headers=status,body,headers
     def json(self): return json.loads(self.body)
 class App:
-    def __init__(self,data=None,people=True):
+    def __init__(self,data=None,people=True,run=('-m','core.service')):
+        self.run=run
         self.data=Path(data or tempfile.mkdtemp(prefix='kaval-test-'))
         with socket.socket() as s: s.bind(('127.0.0.1',0));self.port=s.getsockname()[1]
         self.url=f'http://127.0.0.1:{self.port}';self.cookies={};self.now='';self.start()
@@ -23,7 +24,7 @@ class App:
         before=self.now;self.use(name);i=self.get('/api/v1/session').json()['user']['id'];self.use(before);return i
     def start(self):
         self.log=open(self.data/'server.log','ab')
-        self.p=subprocess.Popen([sys.executable,'-m','core.service','--no-browser'],cwd=ROOT,env={**os.environ,'KAVAL_PORT':str(self.port),'KAVAL_DATA':str(self.data),'PYTHONIOENCODING':'utf8'},stdout=self.log,stderr=self.log)
+        self.p=subprocess.Popen([sys.executable,*self.run,'--no-browser'],cwd=ROOT,env={**os.environ,'KAVAL_PORT':str(self.port),'KAVAL_DATA':str(self.data),'PYTHONIOENCODING':'utf8'},stdout=self.log,stderr=self.log)
         for _ in range(150):
             try: self.get('/api/v1/batches');return
             except OSError:

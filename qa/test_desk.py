@@ -130,8 +130,8 @@ def no_record_is_never_called_safe(a):
 def disagreements_wait_for_a_person(a):
     b=demo(a);load_sources(a);x=intel(a,b)['disagreements'];by={d['rule']+' '+d['subject']['value']:d for d in x};assert {'list marudham-bank.example','place kurinji.hr@okicici','time-end +919000002201','time-start neithal.pay2@okaxis','role +919000001101','payee TN-007'}<=set(by),sorted(by)
     say=lambda d,trust,reason='I phoned them and asked',**k:a.post(K+'disagreements',{**dict(batchId=b['batchId'],id=d['id'],basis=d['basis'],trust=trust,reason=reason),**k})
-    place,serious=by['place kurinji.hr@okicici'],by['list marudham-bank.example'];assert say(place,'Somebody else').status==422 and say(place,'Bank reply','').status==422 and say(place,'Bank reply',basis='old').status==409
-    got=say(place,'Bank reply').json();assert got['state']=='settled' and got['settled']['by']=='Officer A (practice)';assert say(serious,'KAVAL practice list').status==403,'an officer settled a serious one alone'
+    place,serious=by['place kurinji.hr@okicici'],by['list marudham-bank.example'];assert say(place,'Somebody else').status==422 and say(place,place['claims'][0]['source'],'').status==422 and say(place,place['claims'][0]['source'],basis='old').status==409
+    assert len({c['source'] for c in place['claims']})==2;got=say(place,place['claims'][0]['source']).json();assert got['state']=='settled' and got['settled']['by']=='Officer A (practice)';assert say(serious,'KAVAL practice list').status==403,'an officer settled a serious one alone'
     a.use('dig');assert say(serious,'KAVAL practice list').json()['state']=='settled' and intel(a,b)['disagreements'][-1]['state']=='settled','settled ones go to the end'
     a.upload(K+'sources/bank/file','n.csv','Payment ID,Status,Branch district,Reply number,Reply date\nkurinji.hr@okicici,Closed,Salem,BR-9,2026-12-22\n'.encode())
     d=next(d for d in intel(a,b)['disagreements'] if d['id']==place['id']);assert d['state']=='changed' and d['settled']['reason'],'new facts must reopen it';assert say(d,'').json()['state']=='open'

@@ -1,7 +1,7 @@
 // KAVAL shell: shared helpers, the open set of complaints, page switching and the open menu.
 // Text from complaints and web pages is always escaped and never becomes a link.
 const $=id=>document.getElementById(id), e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-const VIEWS={home:'Today',complaints:'Complaints',groups:'Linked groups',lab:'Site lab',check:'Check a message',notices:'Notices',proof:'Proof',guide:'Guide'}
+const VIEWS={home:'Today',complaints:'Complaints',groups:'Linked groups',places:'Places',lab:'Site lab',check:'Check a message',i4c:'I4C look-up',conflicts:'Disagreements',notices:'Notices',packages:'Packages',sources:'Connections',history:'History',proof:'Proof',guide:'Guide'}
 const drawn={}, ICON={
  pass:'<svg viewBox="0 0 24 24" aria-label="Passed"><circle cx="12" cy="12" r="11" fill="#08685d"/><path d="M7 12.500l3.500 3.500L17 9" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/></svg>',
  block:'<svg viewBox="0 0 24 24" aria-label="Not ready"><circle cx="12" cy="12" r="11" fill="#9b2f17"/><path d="M8 8l8 8M16 8l-8 8" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/></svg>',
@@ -41,7 +41,21 @@ function open(get,message){
   return got.then(s=>{if(turn===loading)show(s,s.repeat&&message?'This file is already open here. Your earlier decisions are kept.':message)}).catch(fail)
  }catch(err){fail(err);return Promise.resolve()}
 }
-function redraw(){for(const k in drawn)delete drawn[k];refilter();draw()}
+function redraw(){for(const k in drawn)delete drawn[k];refilter();draw();counts()}
+// What banks, phone companies, I4C and other lists add to this set. Read once, and again after any change.
+const others=(s=state)=>s.others||=Api.intel(s).catch(err=>{s.others=null;throw err})
+function changed(...views){state.others=null;for(const v of views)delete drawn[v];draw();counts()}
+// Small numbers in the menu: what is waiting for this person.
+let waitingPapers=[]
+async function counts(){
+ const s=state
+ try{
+  const [x,papers]=await Promise.all([others(s),Api.papers()]);if(s!==state)return
+  waitingPapers=papers.filter(p=>p.state==='waiting'&&can('approve')&&p.makerId!==me?.id)
+  const put=(id,n)=>{$(id).textContent=n||''},half=x.checks.filter(c=>c.state==='waiting'&&c.byId!==me?.id&&can('i4c')).length
+  put('navConflicts',x.disagreements.filter(d=>d.state!=='settled').length);put('navI4c',half);put('navNotices',waitingPapers.filter(p=>p.kind==='notice').length);put('navPackages',waitingPapers.filter(p=>p.kind==='package').length)
+ }catch{}
+}
 function shell(){
  const {data}=state,done=decidedCount(state),high=data.filter(r=>r.priority==='High').length,shared=new Set(data.filter(r=>r.peers.length).map(r=>r.payee.toLowerCase())).size
  $('stats').innerHTML=[[data.length,data.length===1?'complaint':'complaints'],[shared,shared===1?'shared payee':'shared payees'],[high,'high priority'],[done+' / '+data.length,'reviewed']].map(([n,k])=>`<span><b>${n}</b> ${k}</span>`).join('')+`<span class="soft">${e(state.source)}</span>`
@@ -52,7 +66,7 @@ function draw(){
  for(const v in VIEWS)$('view-'+v).hidden=v!==view
  document.querySelectorAll('#rail a').forEach(a=>a.hash==='#'+view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))
  $('title').textContent=VIEWS[view]
- if(!drawn[view]){drawn[view]=true;({home:drawHome,complaints:render,groups:drawGroups,lab:drawLab,check:drawCheck,notices:drawNotices,proof:drawProof,guide:drawGuide})[view]()}
+ if(!drawn[view]){drawn[view]=true;({home:drawHome,complaints:render,groups:drawGroups,places:drawPlaces,lab:drawLab,check:drawCheck,i4c:drawI4c,conflicts:drawConflicts,notices:drawNotices,packages:drawPackages,sources:drawSources,history:drawHistory,proof:drawProof,guide:drawGuide})[view]()}
 }
 function go(to,focus=true){
  if(location.hash!=='#'+to)location.hash=to
@@ -70,7 +84,8 @@ async function decide(ids,value,reason=''){
   fail(err)
  }
  for(const k in drawn)if(k!=='lab'&&k!=='check')delete drawn[k]
- render();if(view!=='complaints')draw();else shell()
+ state.others=null;render();if(view!=='complaints')draw();else shell()
+ counts()
 }
 
 // ---- Open menu ----
@@ -117,4 +132,6 @@ function chooseColumns(file,p,at=0){
   try{const b=await Api.importFile(file,s.name,m);d.close();show(b,b.repeat?'This file is already open here. Your earlier decisions are kept.':'Import complete.')}catch(err){$('mapError').textContent=err.message;$('mapGo').disabled=false}
  }
 }
+// Every file link: fetched first, so a refusal is shown in words.
+document.addEventListener('click',ev=>{const a=ev.target.closest?.('a[data-file]');if(!a)return;ev.preventDefault();$('msg').textContent='';Api.download(a.href).then(()=>{delete drawn.history}).catch(fail)})
 window.onbeforeunload=ev=>{if(!Api.app&&state&&decidedCount(state))ev.preventDefault()}

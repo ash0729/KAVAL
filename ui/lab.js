@@ -25,10 +25,10 @@ function resultHTML(c){
  <details class="panel"><summary><b>Fingerprints of what was saved</b></summary><p class="soft">If one dot of a picture changes, its fingerprint changes completely.</p>${Object.entries(c.views).filter(x=>x[1].ok).map(([w,v])=>`<p><b>${w==='phone'?'Phone':'Scanner'} picture</b><br><span class="print">${v.sha256}</span></p>`).join('')}</details>`
 }
 function drawLab(){
- $('view-lab').innerHTML=`<div class="page"><section><h2 style="font-size:clamp(25px,2.6vw,37px);margin-bottom:14px">Does this site show police the same page as the victim?</h2><form class="ask" id="labAsk"><input id="labUrl" aria-label="Web address" placeholder="https://neithal-lnvest.example/" value="${e(labUrl)}" autocomplete="off" spellcheck="false"><button class="primary" ${labBusy?'disabled':''}>${labBusy?'Checking':Api.app?'Check it twice':'Show recording'}</button></form>
+ $('view-lab').innerHTML=`<div class="page"><section><h2 style="font-size:clamp(25px,2.6vw,37px);margin-bottom:14px">Does this site show police the same page as the victim?</h2><form class="ask" id="labAsk"><input id="labUrl" aria-label="Web address" placeholder="https://neithal-lnvest.example/" value="${e(labUrl)}" autocomplete="off" spellcheck="false"><button class="primary" ${labBusy||!can('lab')?'disabled title="Your role cannot do this"':''}>${labBusy?'Checking':Api.app?'Check it twice':'Show recording'}</button></form>
  <div class="sites" id="labSites"></div><p class="soft" style="margin-top:10px">${Api.app?'These are practice sites stored inside KAVAL. Visits to real sites are switched off.':'You are seeing recordings of practice sites. Start the KAVAL app to run the check yourself.'}</p></section>
  <div id="labResult" style="display:grid;gap:22px" aria-live="polite">${labBusy?eyesHTML(null):labCapture?resultHTML(labCapture):''}</div></div>`
- const chips=()=>{if($('labSites'))$('labSites').innerHTML=(labSites||[]).map(s=>`<button data-site="${e(s.host)}" title="${e(s.note)}" ${labBusy?'disabled':''}>${e(s.host)}</button>`).join('')}
+ const chips=()=>{if($('labSites'))$('labSites').innerHTML=(labSites||[]).map(s=>`<button data-site="${e(s.host)}" title="${e(s.note)}" ${labBusy||!can('lab')?'disabled':''}>${e(s.host)}</button>`).join('')}
  if(labSites)chips();else Api.sites().then(s=>{labSites=s;chips()}).catch(fail)
 }
 async function checkSite(url){

@@ -85,6 +85,8 @@ function disagreements(input){
  const {results,records=[],checks=[],captures=[],watchlist=[],settled={}}=input,uses=new Map(),out=[]
  for(const r of results)for(const c of cluesOf(r)){const k=c.kind+'|'+c.value;if(!uses.has(k))uses.set(k,{...c,rows:[]});uses.get(k).rows.push(r)}
  const add=(rule,level,title,subject,claims,ids,reason,next)=>{
+  // One source can speak twice, so add the reply number and an officer can say which one they trust.
+  const twice=claims.some((c,i)=>claims.findIndex(x=>x.source===c.source)!==i);if(twice)claims=claims.map(c=>c.ref?{...c,source:c.source+' '+c.ref}:c)
   const id=rule+':'+subject.kind+':'+subject.value,basis=JSON.stringify(claims.map(c=>[c.source,c.says,c.on||'',c.ref||'']).sort()),old=settled[id]
   out.push({id,rule,level,title,subject,claims,complaints:[...new Set(ids)],reason,next,basis,state:!old?'open':old.basis===basis?'settled':'changed',...(old?{settled:old}:{})})
  }

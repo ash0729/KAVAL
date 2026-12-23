@@ -166,6 +166,7 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
     def one_paper(ref:str,u=need('read')):
         p=paper(ref);d=p['data'];out={**brief(p),'details':{k:v for k,v in d.items() if k not in ('content','evidence')}}
         if p['kind']=='package': out['content']=d['content']
+        if p['code']: out['qr']=notices.qr_svg(f'KAVAL {ref} {p["code"]}')
         if p['state']=='waiting':
             who_signs=u if 'approve' in u['can'] and u['id']!=d['makerId'] else approver(d['approverId'],u)
             if p['kind']=='notice': r,c,g=gate(d,d['reviewer'],who_signs);out['checks']=g;out['capture']=c;out['stale']=False
