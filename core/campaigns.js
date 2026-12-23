@@ -151,5 +151,5 @@ function review(rows,options={}){
  for(const c of campaigns)for(const id of c.complaints)results.find(r=>r.id===id).campaign=c.id
  return {results,campaigns,notJoined,trend:trend(results)}
 }
-Object.assign(K,{listed:()=>K.demoWatchlist,scamType,warningSigns,findCampaigns,trend,review,KEY_LABEL})
+Object.assign(K,{phoneKey,listed:()=>K.demoWatchlist,scamType,warningSigns,findCampaigns,trend,review,KEY_LABEL})
 })(globalThis)

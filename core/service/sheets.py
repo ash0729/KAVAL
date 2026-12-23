@@ -46,7 +46,8 @@ def _xlsx(data):
             if rows: out[ws.title]=rows
     finally: book.close()
     return out
-def read(name,data):
+def raw(name,data):
+    """Every sheet as [(row number, cells), ...], before anyone decides which row holds the headings."""
     if not data: raise SheetError('This file is empty.')
     if len(data)>MAX_BYTES: raise SheetError('This file is larger than 5 MB.')
     if data[:8]==b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1': raise SheetError('This is a password-protected or old .xls workbook. Save it as .xlsx without a password.')
@@ -54,7 +55,8 @@ def read(name,data):
     elif name.lower().endswith('.csv'): sheets=_csv(data)
     else: raise SheetError('Use a .csv or .xlsx file.')
     if not sheets: raise SheetError('No rows were found in this file.')
-    return {name:_table(rows) for name,rows in sheets.items()}
+    return sheets
+def read(name,data): return {name:_table(rows) for name,rows in raw(name,data).items()}
 def _table(found):
     '''Office files often have a title above the headings. The headings are the first row that matches the most column names.'''
     score=[sum(v is not None for v in guess([c if len(c)<=40 else '' for c in r]).values()) for _,r in found[:TITLES]];best=max(score)

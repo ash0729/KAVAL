@@ -1,8 +1,8 @@
 """SQLite storage. Every change adds one event, and each event is chained to the one before by SHA-256."""
-import hashlib,json,sqlite3,threading
+import hashlib,json,sqlite3,threading,uuid
 from contextlib import contextmanager
 from datetime import datetime,timezone
-SCHEMA=1
+SCHEMA=2
 TABLES="""
 CREATE TABLE batches(id TEXT PRIMARY KEY,name TEXT NOT NULL,sheet TEXT NOT NULL,digest TEXT NOT NULL UNIQUE,created TEXT NOT NULL,warnings TEXT NOT NULL);
 CREATE TABLE records(batch TEXT NOT NULL REFERENCES batches(id),id TEXT NOT NULL,position INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(batch,id));
@@ -13,6 +13,20 @@ CREATE TABLE notices(ref TEXT PRIMARY KEY,code TEXT NOT NULL,at TEXT NOT NULL,da
 CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE events(n INTEGER PRIMARY KEY AUTOINCREMENT,at TEXT NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL,previous TEXT NOT NULL,hash TEXT NOT NULL);
 """
+# Version 2: people, other sources, I4C look-ups, settled disagreements and papers that a second person approves.
+UPGRADE="""
+ALTER TABLE decisions ADD COLUMN person TEXT NOT NULL DEFAULT '';
+CREATE TABLE people(id TEXT PRIMARY KEY,username TEXT NOT NULL UNIQUE,name TEXT NOT NULL,role TEXT NOT NULL,rank TEXT NOT NULL,salt TEXT NOT NULL,hash TEXT NOT NULL,active INTEGER NOT NULL,practice INTEGER NOT NULL,must_change INTEGER NOT NULL,created TEXT NOT NULL);
+CREATE TABLE sessions(token TEXT PRIMARY KEY,person TEXT NOT NULL REFERENCES people(id),created REAL NOT NULL,seen REAL NOT NULL);
+CREATE TABLE source_files(id TEXT PRIMARY KEY,source TEXT NOT NULL,name TEXT NOT NULL,digest TEXT NOT NULL,at TEXT NOT NULL,person TEXT NOT NULL,left_out INTEGER NOT NULL,warnings TEXT NOT NULL,UNIQUE(source,digest));
+CREATE TABLE source_records(file TEXT NOT NULL REFERENCES source_files(id) ON DELETE CASCADE,position INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(file,position));
+CREATE TABLE checks(id TEXT PRIMARY KEY,kind TEXT NOT NULL,value TEXT NOT NULL,state TEXT NOT NULL,at TEXT NOT NULL,data TEXT NOT NULL);
+CREATE INDEX checks_clue ON checks(kind,value,at);
+CREATE TABLE settled(batch TEXT NOT NULL REFERENCES batches(id),id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(batch,id));
+CREATE TABLE papers(ref TEXT PRIMARY KEY,kind TEXT NOT NULL,state TEXT NOT NULL,version INTEGER NOT NULL,batch TEXT NOT NULL,subject TEXT NOT NULL,at TEXT NOT NULL,code TEXT NOT NULL,file_sha TEXT NOT NULL,data TEXT NOT NULL);
+INSERT INTO papers SELECT ref,'notice','old',1,COALESCE(json_extract(data,'$.batchId'),''),COALESCE(json_extract(data,'$.id'),''),at,code,'',data FROM notices;
+DROP TABLE notices;
+"""
 class Conflict(Exception):
     def __init__(self,current): self.current=current
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
@@ -22,8 +36,14 @@ class Store:
         self.db=sqlite3.connect(path,check_same_thread=False,isolation_level=None);self.db.row_factory=sqlite3.Row;self.lock=threading.RLock()
         self.db.execute('PRAGMA foreign_keys=ON');self.db.execute('PRAGMA journal_mode=WAL')
         v=self.db.execute('PRAGMA user_version').fetchone()[0]
-        if v==0:
-            self.db.executescript('BEGIN;'+TABLES+f'PRAGMA user_version={SCHEMA};COMMIT;')
+        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+f'PRAGMA user_version={SCHEMA};COMMIT;')
+        elif v==1:
+            # Keep a full copy of the older file first, so nothing can be lost.
+            copy=sqlite3.connect(str(path)+'.before-v2');self.db.backup(copy);copy.close()
+            try: self.db.executescript('BEGIN;'+UPGRADE+f'PRAGMA user_version={SCHEMA};COMMIT;')
+            except sqlite3.Error:
+                if self.db.in_transaction: self.db.execute('ROLLBACK')
+                raise
         elif v!=SCHEMA: raise RuntimeError(f'This data file is version {v} and this app needs {SCHEMA}.')
     def close(self): self.db.close()
     @contextmanager
@@ -32,15 +52,21 @@ class Store:
             self.db.execute('BEGIN IMMEDIATE')
             try: yield self.db; self.db.execute('COMMIT')
             except BaseException: self.db.execute('ROLLBACK'); raise
-    def _event(self,kind,data,at=None):
+    def _event(self,kind,data,by=None,at=None):
+        """by is the signed-in person. Their name becomes part of the chained record."""
+        if by: data={**data,'by':by['name'],'byId':by['id']}
         at=at or now();text=json.dumps(data,ensure_ascii=False,sort_keys=True)
         last=self.db.execute('SELECT hash FROM events ORDER BY n DESC LIMIT 1').fetchone();previous=last['hash'] if last else '0'*64
         self.db.execute('INSERT INTO events(at,kind,data,previous,hash) VALUES(?,?,?,?,?)',(at,kind,text,previous,_hash(previous,at,kind,text)));return at
-    def add_batch(self,name,sheet,digest,rows,warnings):
+    def log(self,kind,data,by=None):
+        with self.change(): return self._event(kind,data,by)
+    def version(self):
+        with self.lock: return self.db.execute('SELECT COALESCE(MAX(n),0) FROM events').fetchone()[0]
+    def add_batch(self,name,sheet,digest,rows,warnings,by=None):
         with self.change() as db:
             old=db.execute('SELECT id FROM batches WHERE digest=?',(digest,)).fetchone()
             if old: return old['id'],False
-            id='B-'+digest[:12];at=self._event('import',{'batch':id,'file':name,'sheet':sheet,'digest':digest,'records':len(rows)})
+            id='B-'+digest[:12];at=self._event('import',{'batch':id,'file':name,'sheet':sheet,'digest':digest,'records':len(rows)},by)
             db.execute('INSERT INTO batches VALUES(?,?,?,?,?,?)',(id,name,sheet,digest,at,json.dumps(warnings,ensure_ascii=False)))
             db.executemany('INSERT INTO records VALUES(?,?,?,?)',[(id,r['id'],i,json.dumps(r,ensure_ascii=False)) for i,r in enumerate(rows)])
             return id,True
@@ -51,33 +77,94 @@ class Store:
             b=self.db.execute('SELECT * FROM batches WHERE id=?',(id,)).fetchone()
             if not b: return None
             rows=[json.loads(r['data']) for r in self.db.execute('SELECT data FROM records WHERE batch=? ORDER BY position',(id,))]
-            d={r['id']:{'state':r['state'],'reason':r['reason'],'at':r['at'],'version':r['version']} for r in self.db.execute('SELECT * FROM decisions WHERE batch=?',(id,))}
+            d={r['id']:{'state':r['state'],'reason':r['reason'],'at':r['at'],'version':r['version'],'by':r['person']} for r in self.db.execute('SELECT * FROM decisions WHERE batch=?',(id,))}
             return {'batchId':b['id'],'name':b['name'],'sheet':b['sheet'],'created':b['created'],'digest':b['digest'],'rows':rows,'decisions':d,'warnings':json.loads(b['warnings'])}
-    def decide(self,batch,id,state,reason,expected):
+    def decide(self,batch,id,state,reason,expected,by=None):
         with self.change() as db:
             if not db.execute('SELECT 1 FROM records WHERE batch=? AND id=?',(batch,id)).fetchone(): raise KeyError(id)
             old=db.execute('SELECT * FROM decisions WHERE batch=? AND id=?',(batch,id)).fetchone();version=old['version'] if old else 0
             if version!=expected: raise Conflict(dict(old) if old else {'version':0})
-            at=self._event('decision',{'batch':batch,'id':id,'state':state,'reason':reason,'version':version+1})
-            db.execute('INSERT INTO decisions VALUES(?,?,?,?,?,?) ON CONFLICT(batch,id) DO UPDATE SET state=excluded.state,reason=excluded.reason,at=excluded.at,version=excluded.version',(batch,id,state,reason,at,version+1))
-            return {'state':state,'reason':reason,'at':at,'version':version+1}
-    def add_capture(self,c):
+            at=self._event('decision',{'batch':batch,'id':id,'state':state,'reason':reason,'version':version+1},by);who=by['name'] if by else ''
+            db.execute('INSERT INTO decisions VALUES(?,?,?,?,?,?,?) ON CONFLICT(batch,id) DO UPDATE SET state=excluded.state,reason=excluded.reason,at=excluded.at,version=excluded.version,person=excluded.person',(batch,id,state,reason,at,version+1,who))
+            return {'state':state,'reason':reason,'at':at,'version':version+1,'by':who}
+    def add_capture(self,c,by=None):
         with self.change() as db:
-            self._event('site check',{'capture':c['id'],'url':c['url'],'result':c['result']['status'],'files':[v['sha256'] for v in c['views'].values() if v.get('sha256')]},c['at'])
+            self._event('site check',{'capture':c['id'],'url':c['url'],'result':c['result']['status'],'files':[v['sha256'] for v in c['views'].values() if v.get('sha256')]},by,c['at'])
             db.execute('INSERT INTO captures VALUES(?,?,?,?,?)',(c['id'],c['url'],c['host'],c['at'],json.dumps(c,ensure_ascii=False)))
     def captures(self,host=None):
         q,a=('SELECT data FROM captures WHERE host=? ORDER BY at DESC',(host,)) if host else ('SELECT data FROM captures ORDER BY at DESC LIMIT 50',())
         with self.lock: return [json.loads(r['data']) for r in self.db.execute(q,a)]
-    def add_notice(self,ref,code,data):
+    # ---- Other sources ----
+    def add_source(self,source,name,digest,records,left,warnings,by):
         with self.change() as db:
-            at=self._event('notice draft',{'ref':ref,'code':code,'url':data['url'],'complaint':data['id'],'fingerprint':data['fingerprint']})
-            db.execute('INSERT INTO notices VALUES(?,?,?,?)',(ref,code,at,json.dumps(data,ensure_ascii=False)));return at
-    def notice(self,ref):
-        with self.lock: r=self.db.execute('SELECT * FROM notices WHERE ref=?',(ref,)).fetchone()
-        return r and {**dict(r),'data':json.loads(r['data'])}
+            old=db.execute('SELECT id FROM source_files WHERE source=? AND digest=?',(source,digest)).fetchone()
+            if old: return old['id'],False
+            id='S-'+hashlib.sha256((source+digest).encode()).hexdigest()[:10];at=self._event('source file',{'file':name,'source':source,'digest':digest,'records':len(records),'leftOut':left},by)
+            db.execute('INSERT INTO source_files VALUES(?,?,?,?,?,?,?,?)',(id,source,name,digest,at,by['name'],left,json.dumps(warnings,ensure_ascii=False)))
+            db.executemany('INSERT INTO source_records VALUES(?,?,?)',[(id,i,json.dumps(r,ensure_ascii=False)) for i,r in enumerate(records)]);return id,True
+    def source_files(self):
+        with self.lock: return [{**dict(r),'warnings':json.loads(r['warnings'])} for r in self.db.execute('SELECT f.*,(SELECT COUNT(*) FROM source_records r WHERE r.file=f.id) records FROM source_files f ORDER BY at DESC')]
+    def remove_source(self,id,by):
+        with self.change() as db:
+            f=db.execute('SELECT * FROM source_files WHERE id=?',(id,)).fetchone()
+            if not f: raise KeyError(id)
+            self._event('source file removed',{'file':f['name'],'source':f['source'],'digest':f['digest']},by);db.execute('DELETE FROM source_files WHERE id=?',(id,))
+    def source_records(self,without=()):
+        with self.lock: return [{**json.loads(r['data']),'file':r['file']} for r in self.db.execute('SELECT r.file,r.data,f.source FROM source_records r JOIN source_files f ON f.id=r.file ORDER BY f.at,r.position') if r['source'] not in without]
+    # ---- I4C look-ups ----
+    def checks(self):
+        with self.lock: return [json.loads(r['data']) for r in self.db.execute('SELECT data FROM checks ORDER BY at')]
+    def answer_check(self,kind,value,outcome,ref,note,by):
+        """First answer: saved and kept back. Second answer, from someone else: compared with the first."""
+        with self.change() as db:
+            r=db.execute("SELECT data FROM checks WHERE kind=? AND value=? AND state='waiting' ORDER BY at DESC LIMIT 1",(kind,value)).fetchone();c=json.loads(r['data']) if r else None
+            if c and c['byId']==by['id']: raise Conflict(c)
+            if not c:
+                id='I-'+uuid.uuid4().hex[:8].upper();at=self._event('i4c look-up',{'check':id,'kind':kind,'value':value,'answer':'kept back until a second person has looked'},by)
+                c={'id':id,'kind':kind,'value':value,'state':'waiting','outcome':outcome,'ref':ref,'note':note,'at':at,'by':by['name'],'byId':by['id']};db.execute('INSERT INTO checks VALUES(?,?,?,?,?,?)',(id,kind,value,'waiting',at,json.dumps(c,ensure_ascii=False)));return c
+            state='confirmed' if outcome==c['outcome'] else 'differs'
+            at=self._event('i4c second look-up',{'check':c['id'],'kind':kind,'value':value,'first':c['outcome'],'second':outcome,'result':state},by)
+            c={**c,'state':state,'second':{'outcome':outcome,'ref':ref,'note':note,'by':by['name'],'byId':by['id'],'at':at}};db.execute('UPDATE checks SET state=?,data=? WHERE id=?',(state,json.dumps(c,ensure_ascii=False),c['id']));return c
+    # ---- Settled disagreements ----
+    def settled(self,batch):
+        with self.lock: return {r['id']:json.loads(r['data']) for r in self.db.execute('SELECT id,data FROM settled WHERE batch=?',(batch,))}
+    def settle(self,batch,id,basis,trust,reason,about,by):
+        with self.change() as db:
+            at=self._event('disagreement settled' if trust else 'disagreement reopened',{'batch':batch,'about':about,'rule':id,'trust':trust,'reason':reason},by)
+            if trust: db.execute('INSERT INTO settled VALUES(?,?,?) ON CONFLICT(batch,id) DO UPDATE SET data=excluded.data',(batch,id,json.dumps({'basis':basis,'trust':trust,'reason':reason,'by':by['name'],'at':at},ensure_ascii=False)))
+            else: db.execute('DELETE FROM settled WHERE batch=? AND id=?',(batch,id))
+    # ---- Papers: notices and packages ----
+    def _paper(self,r): return {**dict(r),'data':json.loads(r['data'])}
+    def add_paper(self,ref,kind,batch,subject,data,by):
+        with self.change() as db:
+            at=self._event(kind+' sent for approval',{'ref':ref,'batch':batch,'id':subject,'state':'waiting for approval','approver':data['approver']},by)
+            db.execute('INSERT INTO papers VALUES(?,?,?,?,?,?,?,?,?,?)',(ref,kind,'waiting',1,batch,subject,at,'','',json.dumps(data,ensure_ascii=False)));return self.paper(ref)
+    def paper(self,ref):
+        with self.lock: r=self.db.execute('SELECT * FROM papers WHERE ref=?',(ref,)).fetchone()
+        return r and self._paper(r)
+    def paper_by_file(self,sha):
+        with self.lock: r=self.db.execute("SELECT * FROM papers WHERE file_sha=? AND file_sha!=''",(sha,)).fetchone()
+        return r and self._paper(r)
+    def papers(self):
+        with self.lock: return [self._paper(r) for r in self.db.execute('SELECT * FROM papers ORDER BY at DESC LIMIT 200')]
+    def decide_paper(self,ref,expected,state,data,by,code='',sha='',note=''):
+        with self.change() as db:
+            r=db.execute('SELECT * FROM papers WHERE ref=?',(ref,)).fetchone()
+            if not r: raise KeyError(ref)
+            if r['version']!=expected or r['state']!='waiting': raise Conflict({'version':r['version']})
+            self._event(f'{r["kind"]} {state}',{'ref':ref,'batch':r['batch'],'id':r['subject'],'state':state,'reason':note,**({'code':code,'fingerprint':data['fingerprint'],'file':sha} if code else {})},by)
+            db.execute('UPDATE papers SET state=?,version=version+1,code=?,file_sha=?,data=? WHERE ref=?',(state,code,sha,json.dumps(data,ensure_ascii=False),ref));return self.paper(ref)
+    def setting(self,key,value=None,by=None,about=None):
+        if value is not None:
+            with self.change() as db: db.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,value));self._event('connection switched',about or {},by)
+        with self.lock: r=self.db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
+        return r[0] if r else None
     def secret(self,make):
         with self.change() as db:
             db.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',('notice-key',make()));return db.execute("SELECT value FROM settings WHERE key='notice-key'").fetchone()[0]
+    def last_hash(self):
+        with self.lock: r=self.db.execute('SELECT hash FROM events ORDER BY n DESC LIMIT 1').fetchone()
+        return r['hash'] if r else '0'*64
     def events(self,batch=None,id=None,limit=200):
         with self.lock: rows=[dict(r) for r in self.db.execute('SELECT * FROM events ORDER BY n DESC')]
         out=[{**r,'data':json.loads(r['data'])} for r in rows]

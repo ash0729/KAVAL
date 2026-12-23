@@ -1,0 +1,11 @@
+{
+ "about": "Invented people for practice. The password is public on purpose and works only when KAVAL was set up for practice.",
+ "password": "practice-only-2026",
+ "people": [
+  {"username": "officer", "name": "Officer A (practice)", "role": "officer", "rank": "Inspector"},
+  {"username": "dig", "name": "DIG B (practice)", "role": "supervisor", "rank": "Deputy Inspector General"},
+  {"username": "sp", "name": "SP C (practice)", "role": "supervisor", "rank": "Superintendent"},
+  {"username": "auditor", "name": "Auditor D (practice)", "role": "auditor", "rank": ""},
+  {"username": "admin", "name": "Admin E (practice)", "role": "admin", "rank": ""}
+ ]
+}

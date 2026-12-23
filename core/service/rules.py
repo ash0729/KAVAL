@@ -20,3 +20,10 @@ def call(fn,*args):
     out=json.loads(p.stdout or b'{"error":"The rules did not answer."}')
     if 'error' in out: raise ValueError(out['error'])
     return out['ok']
+_kept={}
+def _once(fn):
+    """For lists that never change while KAVAL runs."""
+    if fn not in _kept: _kept[fn]=call(fn)
+    return _kept[fn]
+def sources(): return _once('sourceKinds')
+def listed(): return _once('listed')

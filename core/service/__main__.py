@@ -1,4 +1,4 @@
-import json,os,socket,sys,threading,urllib.request,webbrowser
+import json,os,socket,sys,threading,time,urllib.request,webbrowser
 def busy(port):
     with socket.socket() as s: s.settimeout(1);return s.connect_ex(('127.0.0.1',port))==0
 def is_kaval(port):
@@ -8,17 +8,28 @@ def is_kaval(port):
 def main():
     import uvicorn
     from .app import ROOT,create
-    first=int(os.environ.get('KAVAL_PORT','8765'));show='--no-browser' not in sys.argv
+    first=int(os.environ.get('KAVAL_PORT','8765'));show='--no-browser' not in sys.argv;demo='--demo' in sys.argv
     for port in range(first,first+10):
         if not busy(port): break
-        if is_kaval(port):
+        if is_kaval(port) and not demo:
             print(f'KAVAL is already running at http://127.0.0.1:{port}/')
             if show: webbrowser.open(f'http://127.0.0.1:{port}/')
             return
     else: sys.exit('KAVAL could not find a free place to run. Restart the computer and try again.')
     url=f'http://127.0.0.1:{port}/'
-    app=create(os.environ.get('KAVAL_DATA') or ROOT/'data')
-    if show: threading.Timer(1.2,webbrowser.open,[url]).start()
+    if demo:
+        from .demo import fill,fresh_folder
+        folder=fresh_folder(os.environ.get('KAVAL_DATA') or ROOT/'data/demo');print('\n  Preparing a fresh demo. This takes a few seconds.',flush=True)
+    app=create(folder if demo else os.environ.get('KAVAL_DATA') or ROOT/'data')
+    def ready():
+        for _ in range(100):
+            if is_kaval(port): break
+            time.sleep(.1)
+        if demo:
+            try: fill(url.rstrip('/'));print('  The demo is ready. Your own work was not touched.',flush=True)
+            except Exception as x: print('  The demo could not be filled:',x,'\n  You can still use KAVAL and load the practice files by hand.',flush=True)
+        if show: webbrowser.open(url)
     print(f'\n  KAVAL is running at {url}\n  Keep this window open. Close it to stop KAVAL.\n',flush=True)
+    threading.Thread(target=ready,daemon=True).start()
     uvicorn.run(app,host='127.0.0.1',port=port,log_level='warning')
 if __name__=='__main__': main()
