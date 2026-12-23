@@ -24,7 +24,7 @@ if errorlevel 1 goto failed
 "%PY%" scripts\setup_check.py >nul 2>&1
 if %errorlevel%==0 goto run
 :browser
-echo   Getting the test browser for the Site lab.
+echo   Getting the test browser that checks websites.
 "%PY%" -m playwright install --only-shell chromium
 if errorlevel 1 goto failed
 
