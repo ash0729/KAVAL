@@ -13,7 +13,7 @@ class Mark(BaseModel):
     batchId:str;id:str;key:str=Field(max_length=120);state:Literal['confirmed','rejected','edited','added','cleared'];kind:str=Field('',max_length=20);value:str=Field('',max_length=300);start:int=Field(-1,ge=-1);end:int=Field(-1,ge=-1);reason:str=Field('',max_length=300)
 class Look(BaseModel): batchId:str
 class Trial(BaseModel): way:Literal['hand','kaval'];seconds:float=Field(gt=0,lt=3600);wrong:int=Field(0,ge=0,le=50);case:str=Field('',max_length=80)
-STEPS={'address':'Reading the address','age':'Asking when the name was registered','scanner':'Opening it as a scanner','phone':'Opening it as a phone','compare':'Comparing the two pages','picture':'Reading the picture with local AI'}
+STEPS={'address':'Reading the address','age':'Asking who registered and hosts it','scanner':'Opening it as a scanner','phone':'Opening it as a phone','compare':'Comparing the two pages','picture':'Reading the picture with local AI'}
 def add(app,store,shots,data,load,record,forget):
     from .app import Problem
     file=data/'weights.yaml';jobs={};lock=threading.Lock();pool=ThreadPoolExecutor(2,thread_name_prefix='site-check');kept={}
@@ -65,11 +65,16 @@ def add(app,store,shots,data,load,record,forget):
                 for s in j['steps']:
                     if s['id']==id: s.update(state=state,text=text or s['text'],at=round(time.monotonic()-j['began'],1))
         try:
-            c=lab.visit(j['url'],shots,online=j['yes'],step=step,weights=weights()[0],lookup=app.state.lookup,**({'ask_age':app.state.ask_age} if app.state.ask_age else {}));store.add_capture(c,u);j['capture']=json.loads(json.dumps(c));look_at_picture(c,step,u);j['capture']=c
+            c=lab.visit(j['url'],shots,online=j['yes'],step=step,weights=weights()[0],turn=app.state.turn(j['url']),**app.state.hooks());store.add_capture(c,u);j['capture']=json.loads(json.dumps(c));look_at_picture(c,step,u);j['capture']=c
         except lab.LabError as x: j['error']={'code':x.code,'message':str(x)}
         except Exception as x: j['error']={'code':'failed','message':'The test browser stopped before it finished. Try again.'};app.state.last_error=repr(x)
         finally: j['done']=True
-    app.state.lookup=app.state.ask_age=None # tests put their own address book here
+    app.state.lookup=app.state.about=None # tests put their own address book here
+    app.state.hooks=lambda:{'lookup':app.state.lookup,**({'ask':app.state.about} if app.state.about else {})}
+    def turn(url):
+        try: return store.looked(lab.parse(url)[1])
+        except lab.LabError: return 0
+    app.state.turn=turn
     @app.post('/api/v1/lab/jobs')
     def begin(d:Go,u=need('lab')):
         try: url,host,practice=lab.parse(d.url)

@@ -48,7 +48,7 @@ Load after engine.js.
 - **Groups.** Complaints join on one strong clue (payment ID, phone, reported contact, site, Telegram) or on two different weak ones (wording or amount, same imitated name, unclear handle). Wording and amount count as one clue because both come from the scammer's script. A clue seen in three or more kinds of scam is treated as a common service and joins nothing. `notJoined` says what was left apart and why.
 - **Warning signs.** Each has the exact words that triggered it. An empty list never means safe.
 - **Trend.** Compares two full seven-day windows. A type needs 5 complaints in one window and a change of 3 before it is called rising or falling.
-- **Notice gate.** `Kaval.checkNotice(draft, facts)` returns eleven items, each `pass`, `block` or `unknown`. `ready` is true only when all pass. Ranks and reasons are settings for police to approve, not legal advice.
+- **Notice gate.** `Kaval.checkNotice(draft, facts)` returns twelve items, each `pass`, `block` or `unknown`. `ready` is true only when all pass. Ranks and reasons are settings for police to approve, not legal advice.
 
 ## Places, sources and packages (places.js, sources.js, gate.js)
 - **Places.** `Kaval.placeOf(text)` turns a spelling into one of the 38 districts, or `''`. `Kaval.places(results, filters)` counts complaints per district, pairs of districts that share a scam, and what was left out. `Kaval.geojson(...)` writes the map file. Points are district centres, never the place where something happened.

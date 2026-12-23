@@ -1,5 +1,5 @@
 // Complaints: the queue on the left and one complaint with its evidence on the right.
-const KIND={url:'Web address',domain:'site name',phone:'Phone',whatsapp:'WhatsApp',telegram:'Telegram',upi:'UPI ID',email:'Email',handle:'Handle'}
+const KIND={url:'Web address',domain:'site name',phone:'Phone',whatsapp:'WhatsApp',telegram:'Telegram',upi:'UPI ID',email:'Email',handle:'Handle',instagram:'Instagram',facebook:'Facebook',account:'Bank account',crypto:'Coin wallet'}
 const STATUS={observed:'Stated',inferred:'Inferred',unknown:'Unclear',excluded:'Excluded'}
 const ROLE={reported:'Reported contact',support:'Support contact',victim:"Complainant's own contact",unknown:'Contact, role not stated'}
 const LANG={Tamil:'ta',Tanglish:'ta-Latn',English:'en'}
@@ -90,13 +90,15 @@ function compareHTML(m){
  }
  return `<div class="compare" aria-hidden="true"><small>Listed</small><span>${top.join('')}</span><small>In complaint</small><span>${low.join('')}</span></div>`
 }
+// What the Websites page already knows about this site.
+function knownHTML(host){const s=siteList?.sites.find(s=>s.host===host);return s?.opened?`<p class="known">${plateHTML(s.status,true)} <span>${s.percent==null?'':s.percent+'% of the checks raised a warning. '}</span><button class="plain no-print" data-site-open="${e(host)}">See the full check</button></p>`:''}
 function siteHTML(r){
  const w=r.watchlist
  if(!w||!w.checks.length)return `<p>Unknown. ${e(w?.reason||'This build has no watchlist.')}</p>`
  return w.checks.slice(0,showAll?Infinity:PAGE).map(c=>{
   const [label,tone]=c.status==='lookalike'?['Look-alike','amber']:c.status==='unknown'?['Not compared','']:c.status==='no-match'?['Not on the list','']:reportedMatch(c)?['Previously reported','red']:['Listed genuine site','teal']
   const shown=c.matches.filter(m=>c.status!=='match'||m.type==='exact'||reportedMatch(c))
-  return `<div class="check"><p><span class="id">${e(c.host)}</span> <b class="${tone}">${label}</b></p>${shown.map(m=>`${compareHTML(m)}<p>${e(m.reason)}${m.type==='exact'?'':` <span class="soft">Listed as ${e(m.name)}.</span>`}</p>`).join('')}<p class="soft">${e(c.reason)}</p>${c.matches.some(m=>m.type==='exact'&&m.list==='genuine')?'':`<button class="no-print" data-visit="${e(c.host)}">Open this site twice and compare</button>`}</div>`
+  return `<div class="check"><p><span class="id">${e(c.host)}</span> <b class="${tone}">${label}</b></p>${knownHTML(c.host)}${shown.map(m=>`${compareHTML(m)}<p>${e(m.reason)}${m.type==='exact'?'':` <span class="soft">Listed as ${e(m.name)}.</span>`}</p>`).join('')}<p class="soft">${e(c.reason)}</p>${c.matches.some(m=>m.type==='exact'&&m.list==='genuine')?'':`<button class="no-print" data-visit="${e(c.host)}">Open this site twice and compare</button>`}</div>`
  }).join('')
 }
 // ---- What the officer says about a clue ----
@@ -237,6 +239,7 @@ $('detail').onclick=ev=>{
  if(d.add!==undefined){marking={what:'added',...takeWords()};if(marking.quote)marking.kind=['upi','phone','domain','telegram'].find(k=>Kaval.readClue(k,marking.quote))||'phone';render();$('detail').querySelector('#addClue [name=value]').focus();return}
  if(d.point!==undefined){askToPoint();return}
  if(d.take){const g=pointed.list[+d.take];marking={what:'added',start:g.start,end:g.end,quote:g.words,value:g.value,kind:g.kind};render();$('detail').querySelector('#addClue [name=value]').focus();return}
+ if(b.dataset.siteOpen)return openSite(b.dataset.siteOpen)
  if(b.dataset.visit){go('lab');checkSite('https://'+b.dataset.visit+'/')}
  else if(b.dataset.group){group=b.dataset.group;delete drawn.groups;go('groups')}
  else if(b.id==='notice'){startNotice(state.selected)}

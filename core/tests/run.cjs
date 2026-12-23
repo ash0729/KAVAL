@@ -102,7 +102,7 @@ check('phone next to the word WhatsApp','WhatsApp number 98765 43210, call 90000
 check('WhatsApp after the phone, not before the next one','98765 43210 on WhatsApp. Call 90000 00001, WhatsApp 90000 00002',
  ['phone observed 98765 43210'+P,'whatsapp inferred 98765 43210'+P,'phone observed 90000 00001 -> +919000000001','phone observed 90000 00002 -> +919000000002','whatsapp inferred 90000 00002 -> +919000000002'])
 check('Telegram link and invite','t.me/Kaval_Demo t.me/+AbCdEf12',['telegram observed t.me/Kaval_Demo -> @kaval_demo','url observed t.me/Kaval_Demo','telegram observed t.me/+AbCdEf12','url observed t.me/+AbCdEf12'])
-check('handles need a platform','Telegram group @Kaval_Desk; Instagram @kaval.shop. Also @kaval_other',['telegram inferred @Kaval_Desk -> @kaval_desk','handle unknown @kaval.shop','handle unknown @kaval_other'])
+check('handles need a platform','Telegram group @Kaval_Desk; Instagram @kaval.shop. Also @kaval_other',['telegram inferred @Kaval_Desk -> @kaval_desk','instagram inferred @kaval.shop','handle unknown @kaval_other'])
 
 // ---- C1: the complainant's own details ----
 check('own number in English','My number is 98765 43210. He called from 90000 00001',['phone excluded 98765 43210'+P,'phone observed 90000 00001 -> +919000000001'])

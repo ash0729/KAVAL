@@ -51,7 +51,7 @@ function warningSigns(r){
 }
 
 // ---- Keys that can join complaints ----
-const KEY_LABEL={payment:'Payment ID',phone:'Phone or WhatsApp',contact:'Reported contact',site:'Site',telegram:'Telegram',wording:'Similar wording',amount:'Same unusual amount',brand:'Imitates the same site',handle:'Same handle, platform unclear'}
+const KEY_LABEL={payment:'Payment ID',phone:'Phone or WhatsApp',contact:'Reported contact',site:'Site',telegram:'Telegram',instagram:'Instagram',facebook:'Facebook',account:'Bank account',crypto:'Coin wallet',wording:'Similar wording',amount:'Same unusual amount',brand:'Imitates the same site',handle:'Same handle, platform unclear'}
 const phoneKey=v=>{const d=v.replace(/\D/g,'');return d.length===10?'+91'+d:d.length===12&&d.startsWith('91')?'+'+d:d.length===11&&d[0]==='0'?'+91'+d.slice(1):null}
 function keysOf(r){
  const strong=new Map(),weak=new Map(),add=(map,type,value,from)=>{const k=type+'|'+value;if(!map.has(k))map.set(k,{type,value,from})}
@@ -64,7 +64,7 @@ function keysOf(r){
   if(!usable(f))continue
   if(f.kind==='upi')add(strong,'payment',f.value,'text')
   else if((f.kind==='phone'||f.kind==='whatsapp')&&f.value[0]==='+')add(strong,'phone',f.value,'text')
-  else if(f.kind==='telegram')add(strong,'telegram',f.value,'text')
+  else if(['telegram','instagram','facebook','account','crypto'].includes(f.kind))add(strong,f.kind,f.value,'text')
   else if(f.kind==='domain'&&!genuine.has(f.value.replace(/^www\./,'')))add(strong,'site',f.value.replace(/^www\./,''),'text')
  }
  for(const c of r.watchlist?.checks||[])if(c.status==='lookalike')add(weak,'brand',c.matches[0].reference,'text')

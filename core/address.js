@@ -238,7 +238,7 @@ function judgeSite(facts,weights){
  const p=facts.views?.phone,s=facts.views?.scanner,r=facts.result,opened=!!p?.ok,end=opened&&/^https?:\/\/(?:www\.)?([^\/?#:]+)/i.exec(p.finalUrl||'')?.[1]?.toLowerCase()||a.host,home=inspectAddress(p?.finalUrl||facts.url),owner=end&&end!==a.host&&home.ok?home.owner||(brandOf(end)?a.owner:null):a.owner
  for(const x of a.signs)add(x.id,x.reason,x.part)
  if(opened&&end!==a.host&&!sameOwner(end,a.host)){add('moved',`It opened ${readable(end)} instead.`);if(!owner)for(const x of home.signs)add(x.id,`${readable(end)}: ${x.reason}`)}
- if(!a.practice){
+ if(!a.practice||facts.age?.days>=0){
   if(facts.age?.days>=0){if(!owner&&facts.age.days<30)add('new',`The name was registered ${ago(facts.age.days)}.`);else if(!owner&&facts.age.days<183)add('young',`The name was registered ${ago(facts.age.days)}.`)}
   else unknown.push(facts.age?.why||'How old the site is.')
   if(facts.certificate?.ok===false)add('certificate',facts.certificate.why);else if(!facts.certificate)unknown.push('Whether its security certificate is good.')

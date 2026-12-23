@@ -35,11 +35,13 @@ function weeksHTML(){
 }
 function leadText(c){const k=c.keys.find(k=>k.value===c.lead),name=`<span class="id">${e(tidy(c.lead))}</span>`,more=c.keys.length-1;return !k?'They match on two or more weaker clues.':`${k.ids.length===c.complaints.length?'All of them':k.ids.length+' of them'} name ${name}.${more?' '+plural(more,'other shared clue')+(more===1?' ties':' tie')+' the rest together.':''}`}
 function firstHTML(){
- const t=new Map(state.trend.types.map(x=>[x.id,x.status])),out=[]
- for(const c of state.campaigns.slice(0,5)){
+ const t=new Map(state.trend.types.map(x=>[x.id,x.status])),out=[],sites=siteList?.sites||[],waiting=sites.filter(s=>s.opened&&s.checked==='Pending'&&['high','critical'].includes(s.level))
+ if(Api.app)for(const a of (siteList?.alerts||[]).filter(a=>!a.seen).slice(0,2))out.push({n:'!',title:a.host+' changed',text:a.changes.map(c=>c.label).join(', ')+'.',badge:['bad','Changed'],go:'site',id:a.host})
+ for(const c of state.campaigns.slice(0,5-out.length)){
   const left=c.complaints.filter(id=>!decisionOf(caseOf(id))).length
   if(left)out.push({n:c.complaints.length,title:tidy(c.lead),text:`${c.label} in ${plural(c.districts.length,'district')}. ${left===c.complaints.length?'None reviewed yet':left+' still to review'}.`,badge:c.signs.includes('Look-alike site')?['warn','Look-alike site']:t.get(c.type)==='rising'?['bad','Rising']:null,go:'group',id:c.id})
  }
+ if(waiting.length)out.push({n:waiting.length,title:waiting.length===1?waiting[0].host:'Websites wait for an officer',text:`${waiting.length===1?'This website has':'They have'} many red flags and nobody has answered yet.`,badge:null,go:waiting.length===1?'site':'go',id:waiting.length===1?waiting[0].host:'sites'})
  const single=state.data.filter(r=>!r.campaign&&!decisionOf(r)&&r.signs.length).sort((a,b)=>b.signs.length-a.signs.length).slice(0,6-out.length)
  for(const r of single)out.push({n:1,title:r.id+', '+r.district,text:'Not linked to others. '+r.signs.map(s=>s.label).join(', ')+'.',badge:null,go:'case',id:r.id})
  return out.length?`<ul class="act">${out.map((a,i)=>`<li data-in style="--i:${i}"><button data-${a.go}="${e(a.id)}"><span class="n">${a.n}</span><b>${e(a.title)}</b>${a.badge?`<em class="${a.badge[0]}">${a.badge[1]}</em>`:''}<small>${e(a.text)}</small></button></li>`).join('')}</ul>`:'<p>Every linked group has been reviewed.</p>'
@@ -100,7 +102,7 @@ function roadHTML(){
  const R=globalThis.RESULTS,F=R?.findings,L=R?.lab,A=R?.ai,G=R?.groups
  const signs=[['Catch a site that hides','Every site is opened twice, as a computer and as a phone.',L&&`${L.caught} of ${L.hiding}`,'hiding practice sites caught','lab'],
  ['An AI nobody can sweet-talk','It only copies words into a form. Fixed rules decide.',A&&`${A.pages-A.kavalFooled} of ${A.pages}`,`tricky scam pages still flagged. An AI alone flagged ${A?A.pages-A.plainFooled:''}.`,'proof'],
- ['A notice that is hard to get wrong','Every check must pass. Then a second, senior officer signs.','11','checks before a draft exists','notices'],
+ ['A notice that is hard to get wrong','Every check must pass. Then a second, senior officer signs.','12','checks before a draft exists','notices'],
  ['Is that broker real?','Real brokers take money on IDs that end in @valid. Fake ones cannot.','@valid','is the ending SEBI gives to real brokers','broker'],
  ['Joined only with proof','One strong clue, or two weaker ones. Near misses are shown too.',G&&String(G.wrong),`wrong joins in ${G?.complaints} test complaints`,'groups'],
  ['Tamil, English, Tanglish','The way people really write, all three mixed.',F&&F.all.right+' of '+(F.all.right+F.all.missed),'clues found in the written test','check']]
@@ -114,7 +116,7 @@ function drawHome(){
  ${cs.length>1?`<div class="pick" role="group" aria-label="Show a group on the map">${cs.slice(0,6).map(x=>`<button data-focus="${e(x.id)}" aria-pressed="${x===c}">${e(x.label)} <b>${x.complaints.length}</b></button>`).join('')}</div>`:''}`:`<h2><span class="line"><span>${plural(state.data.length,'complaint')} read.</span></span> <span class="line sun"><span>No linked groups.</span></span></h2><p>No two complaints here share a clue that is strong enough. That does not mean any of them is safe.</p><button class="go" data-go="complaints">Open the complaints</button>`}</div>
  <div class="mapfoot">${all.length>1?`<div class="player"><button id="play">Play the days</button><input type="range" id="mapDay" min="0" max="${all.length-1}" value="${all.length-1}" aria-label="Day"><b id="dayName">${day(all.at(-1))}</b><span id="dayCount"></span></div>`:''}<p id="mapNote"></p></div>
  <form class="askboard" id="homeAsk"><label for="homeUrl">Can you trust a website?</label><input id="homeUrl" placeholder="Paste its address here" autocomplete="off" spellcheck="false"><button>Check it</button></form></div>
- <div class="two work"><section class="panel"><h2>Open these first</h2><p>Biggest linked groups, then single complaints with the most warning signs.</p>${firstHTML()}</section><section class="panel">${weeksHTML()}</section></div>
+ <div class="two work"><section class="panel"><h2>Open these first</h2><p>Biggest linked groups, then single complaints with the most warning signs.</p><div id="firstList">${firstHTML()}</div></section><section class="panel">${weeksHTML()}</section></div>
  ${cs.length?`<section class="gather scene" id="gather"><div class="hold"><div class="says"><div class="say"><h2>${plural(state.data.length,'person','people')} complained.</h2><p>Each dot is one person${all.length>1?`, from ${day(all[0])} to ${day(all.at(-1))}`:''}. Read one by one, they look like ${state.data.length} different problems.</p></div><div class="say"><h2>Some share a clue.</h2><p>The same payment ID, phone or site ties two complaints together. A weaker clue needs a second one beside it.</p></div><div class="say"><h2>${plural(cs.length,'scam')}. ${single} on their own.</h2><p>${apart?plural(apart,'near miss','near misses')+' stayed apart, and KAVAL says why.':'Nothing else came close.'} Press a dot to read that complaint.</p><button class="primary" data-go="groups">See the groups</button></div></div><canvas id="gatherDots" role="img" aria-label="${state.data.length} complaints. ${state.data.length-single} of them gather into ${plural(cs.length,'group')} and ${single} stay alone."></canvas><div class="heaps" id="heaps"></div></div></section>`:''}
  ${facesHTML()}${roadHTML()}
  <footer class="foot"><div class="brand big"><b>KAVAL</b><span lang="ta">காவல்</span></div><p>A working prototype for cyber patrolling in Tamil Nadu. It is not connected to I4C, and it never sends anything to anyone. Every name, number and practice site in it is invented.</p><p>${Api.app?'You are using the KAVAL app. Your work is saved on this computer only.':'This is the single page. It saves nothing, and its site checks are recordings.'}</p><div class="acts"><button data-tour>Show me around</button><button data-go="guide">Read the guide</button><button data-go="proof">See how often it is wrong</button></div></footer></div>`
@@ -134,6 +136,7 @@ $('view-home').onclick=ev=>{
   if($('mapDay'))showDay(+$('mapDay').max);else mapAt(c)}
  else if(d.group){group=d.group;delete drawn.groups;go('groups')}
  else if(d.case)openCase(d.case)
+ else if(d.site)openSite(d.site)
  else if(d.siteCheck){go('lab');checkSite(d.siteCheck)}
  else if(d.trySign){if(d.trySign==='broker'){tryText=TRY[1][1];delete drawn.check;go('check')}else go(d.trySign)}
  else if(d.go)go(d.go)

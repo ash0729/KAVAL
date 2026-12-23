@@ -9,6 +9,7 @@ const TOUR=[
  {v:'complaints',at:'.story',t:'Every clue is marked in the words',p:'KAVAL underlines exactly what it found, in Tamil, English or both mixed. You can always check it yourself.',run(){const c=flagShip();if(c)choose(c.complaints.find(id=>siteFlag(caseOf(id)))||c.complaints[0])}},
  {v:'lab',at:'#verdict',t:'Check any website',p:'KAVAL reads the address, opens it twice and gives a plain answer. This one showed a computer a garden blog and a person a trading scam.',run:lookFirst,soon:'#labResult',need:'lab'},
  {v:'lab',at:'#whisper',t:'It even whispers to the AI',p:'The scam page hides a message telling AI checkers to call it safe. KAVAL finds the message and does not obey it.',run:lookFirst,soon:'#labResult',need:'lab'},
+ {v:'lab',at:'.milestone',t:'Count the red flags',p:'KAVAL asks more than 40 questions about the name, the page, the money and other cases. The percentage says how many raised a warning. It never says that someone is guilty.',run:lookFirst,soon:'#labResult',need:'lab'},
  {v:'conflicts',at:'.versus',t:'When two sources disagree',p:'One says the site works. The other says it is gone. KAVAL shows both and waits for an officer to decide.',run:()=>drawConflicts()},
  {v:'notices',at:'#view-notices .panel',t:'Slow down before blocking',p:'Every check must pass. Then a second, senior officer must approve. Nothing is ever sent by itself.',run:()=>drawNotices()},
  {v:'proof',at:'.scores',t:'We show our mistakes too',p:'These numbers were measured, and the failures are listed beside them.'}]

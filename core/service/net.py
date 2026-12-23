@@ -1,6 +1,6 @@
 """The only way out of KAVAL. A site check on a real address goes through this small gate on this computer.
 The gate looks a name up once, refuses anything that is not a public address, and keeps a list of who was contacted."""
-import asyncio,ipaddress,json,re,socket,time,urllib.error,urllib.request
+import asyncio,hashlib,ipaddress,json,os,re,socket,ssl,time,urllib.error,urllib.request
 from datetime import datetime,timezone
 from urllib.parse import urlsplit
 PORTS={80,443,8000,8080,8443,8888};MOST=60_000_000;LINES=400
@@ -58,8 +58,9 @@ class Gate:
             self.open-=1
             try: w.close()
             except OSError: pass
-# ---- When was the name registered? The registries answer this for everyone (RDAP, RFC 9083). ----
+# ---- Who holds the name, and who hosts it? The registries answer this for everyone (RDAP, RFC 9083). ----
 ASK={'in':'https://rdap.nixiregistry.in/rdap/','com':'https://rdap.verisign.com/com/v1/','net':'https://rdap.verisign.com/net/v1/','org':'https://rdap.publicinterestregistry.org/rdap/'};_book={'at':0,'map':{}}
+HIDDEN=re.compile(r'redacted|privacy|private|proxy|whois ?guard|protect|not disclosed|withheld|identity shield|gdpr|masked|data removed',re.I)
 def _json(url,timeout,limit=2_000_000):
     r=urllib.request.Request(url,headers={'Accept':'application/rdap+json, application/json','User-Agent':'Mozilla/5.0 (compatible; site-check)'})
     with urllib.request.urlopen(r,timeout=timeout) as f: return json.loads(f.read(limit))
@@ -68,16 +69,106 @@ def _registry(tld):
     if time.time()-_book['at']>86400:
         d=_json('https://data.iana.org/rdap/dns.json',6);_book.update(at=time.time(),map={t.lower():next((u for u in urls if u.startswith('https:')),'') for ts,urls in d['services'] for t in ts})
     return _book['map'].get(tld,'')
-def age(name,free=False):
-    """{'days','on','who'} or {'why'} when nobody could say. Not knowing is never treated as old."""
-    if free: return {'why':'How old the page is. Free pages have no registration date.'}
-    if not re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+',name): return {'why':'How old the site is.'}
+def _day(text):
+    try: when=datetime.fromisoformat(re.sub(r'\.\d+','',text).replace('Z','+00:00'));return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    except (ValueError,TypeError,AttributeError): return None
+def _cards(d,roles=()):
+    """Every contact card in a registry answer, however deep: [(its roles and those above it, {field: words})]."""
+    out=[]
+    for e in d.get('entities') or []:
+        if not isinstance(e,dict): continue
+        mine=(*roles,*(str(r) for r in e.get('roles') or []));card={}
+        for f in (e.get('vcardArray') or [None,[]])[1] or []:
+            v=f[3] if len(f)>3 else '';v=' '.join(str(x) for x in v if isinstance(x,str)) if isinstance(v,list) else str(v or '')
+            if v.strip(): card.setdefault(str(f[0]),v.strip()[:160])
+        out.append((mine,card));out+=_cards(e,mine)
+    return out
+MAIL=lambda c:(c.get('email','').removeprefix('mailto:') if re.fullmatch(r'(?:mailto:)?[\w.+-]+@[\w.-]+\.\w+',c.get('email','')) else '')
+def read_registration(d,who,today=None):
+    """Turns one registry answer into the few facts an officer needs. Anything missing stays missing."""
+    today=today or datetime.now(timezone.utc);on={str(e.get('eventAction')):_day(e.get('eventDate')) for e in d.get('events') or []};cards=_cards(d);made,ends=on.get('registration'),on.get('expiration');state=[str(s)[:60] for s in d.get('status') or []]
+    pick=lambda role,last=False:next((c for r,c in cards if role in (r[-1:] if last else r)),{})
+    holder=pick('registrant',True);name=holder.get('org') or holder.get('fn') or '';name='' if HIDDEN.search(name) else name;boss=pick('registrar',True);bad=next((MAIL(c) for r,c in cards if 'abuse' in r and MAIL(c)),'');legal=next((MAIL(c) for r,c in cards if r and r[-1] in('administrative','legal','registrant') and MAIL(c) and not HIDDEN.search(MAIL(c))),'')
+    return {'age':{'on':made.date().isoformat(),'days':max(0,(today-made).days),'who':who} if made else {'why':'How old the site is. The registry gave no date.'},'registrar':(boss.get('org') or boss.get('fn') or '')[:100],'registrant':name[:100],'private':not name,'updated':on['last changed'].date().isoformat() if on.get('last changed') else '','expires':ends.date().isoformat() if ends else '','expired':bool(ends and ends<today) or any(re.search('redemption|pending ?delete',s,re.I) for s in state),'state':state[:8],'abuse':bad,'contact':legal,'ns':sorted({str(n.get('ldhName','')).lower().rstrip('.') for n in d.get('nameservers') or [] if n.get('ldhName')})[:12]}
+def registration(name,free=False):
+    """What the registry says about a name. Not knowing is never treated as old."""
+    no=lambda why:{'age':{'why':why}}
+    if free: return no('How old the page is. Free pages have no registration date.')
+    if not re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+',name): return no('How old the site is.')
     try:
         base=_registry(name.rsplit('.',1)[-1])
-        if not base: return {'why':'How old the site is. This registry does not share dates.'}
-        d=_json(base.rstrip('/')+'/domain/'+name,7);on=next((e['eventDate'] for e in d.get('events',[]) if e.get('eventAction')=='registration'),None)
-        if not on: return {'why':'How old the site is. The registry gave no date.'}
-        when=datetime.fromisoformat(re.sub(r'\.\d+','',on).replace('Z','+00:00'));when=when if when.tzinfo else when.replace(tzinfo=timezone.utc)
-        return {'on':when.date().isoformat(),'days':max(0,(datetime.now(timezone.utc)-when).days),'who':urlsplit(base).hostname}
-    except urllib.error.HTTPError as x: return {'why':'How old the site is. The registry does not know this name.' if x.code==404 else 'How old the site is. The registry did not answer.'}
-    except (OSError,ValueError,KeyError,TypeError): return {'why':'How old the site is. The registry did not answer.'}
+        if not base: return no('How old the site is. This registry does not share dates.')
+        return read_registration(_json(base.rstrip('/')+'/domain/'+name,7),urlsplit(base).hostname)
+    except urllib.error.HTTPError as x: return no('How old the site is. The registry does not know this name.' if x.code==404 else 'How old the site is. The registry did not answer.')
+    except (OSError,ValueError,KeyError,TypeError,IndexError): return no('How old the site is. The registry did not answer.')
+# ---- The address book of the internet (DNS), asked through Windows itself, so nobody new sees the question ----
+KIND={'NS':2,'CNAME':5,'MX':15,'TXT':16}
+def records(name,kind):
+    """The records behind a name, or None when nobody could say."""
+    if os.name!='nt' or not re.fullmatch(r'[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+',name): return None
+    import ctypes
+    from ctypes import wintypes as w
+    class Data(ctypes.Union):
+        class Mx(ctypes.Structure): _fields_=[('name',w.LPWSTR),('order',w.WORD),('pad',w.WORD)]
+        class Text(ctypes.Structure): _fields_=[('count',w.DWORD),('first',w.LPWSTR*1)]
+        _fields_=[('name',w.LPWSTR),('mx',Mx),('text',Text)]
+    class Record(ctypes.Structure): pass
+    Record._fields_=[('next',ctypes.POINTER(Record)),('owner',w.LPWSTR),('type',w.WORD),('size',w.WORD),('flags',w.DWORD),('ttl',w.DWORD),('reserved',w.DWORD),('data',Data)]
+    dll=ctypes.WinDLL('dnsapi');dll.DnsQuery_W.argtypes=[w.LPCWSTR,w.WORD,w.DWORD,ctypes.c_void_p,ctypes.POINTER(ctypes.POINTER(Record)),ctypes.c_void_p];dll.DnsQuery_W.restype=ctypes.c_long;dll.DnsFree.argtypes=[ctypes.c_void_p,ctypes.c_int]
+    head=ctypes.POINTER(Record)();said=dll.DnsQuery_W(name,KIND[kind],0,None,ctypes.byref(head),None)
+    if said in (9501,9003): return [] # no such record, no such name
+    if said: return None
+    out=[];p=head
+    try:
+        while p:
+            r=p.contents
+            if r.type==KIND[kind]:
+                if kind=='MX': out.append((r.data.mx.order,(r.data.mx.name or '').lower().rstrip('.')))
+                elif kind=='TXT': out.append(''.join(x or '' for x in (w.LPWSTR*min(r.data.text.count,50)).from_address(ctypes.addressof(r.data.text.first)))[:600])
+                else: out.append((r.data.name or '').lower().rstrip('.'))
+            p=r.next
+    finally: dll.DnsFree(head,1)
+    return [n for _,n in sorted(out) if n] if kind=='MX' else sorted(out)
+# ---- Who owns the server address? ----
+CDN=[('Cloudflare',r'cloudflare'),('Akamai',r'akamai|edgekey|edgesuite'),('Fastly',r'fastly'),('Amazon CloudFront',r'cloudfront'),('Google',r'ghs\.google|googlehosted|firebase'),('Microsoft Azure',r'azureedge|azurefd|t-msedge'),('Imperva',r'incapsula|imperva|impervadns'),('Sucuri',r'sucuri'),('Bunny',r'b-cdn|bunny'),('Vercel',r'vercel'),('Netlify',r'netlify'),('Gcore',r'gcore|g-core')]
+def owner_of(ip):
+    """The network, its number and the company behind an address, from public lists. Nothing is sent to the site itself."""
+    a=ipaddress.ip_address(ip);out={};flip='.'.join(reversed(str(a).split('.'))) if a.version==4 else '.'.join(reversed(a.exploded.replace(':','')))
+    line=next(iter(records(flip+('.origin' if a.version==4 else '.origin6')+'.asn.cymru.com','TXT') or []),'').split('|')
+    if len(line)>2 and line[0].split():
+        n=line[0].split()[0];out.update(asn='AS'+n,range=line[1].strip(),country=line[2].strip());said=next(iter(records(f'AS{n}.asn.cymru.com','TXT') or []),'').split('|')
+        if len(said)>4: out['network']=said[-1].strip()[:100]
+    try:
+        d=_json('https://rdap.arin.net/registry/ip/'+ip,7);cards=_cards(d);org=next((c.get('org') or c.get('fn') for r,c in cards if r[-1:]==('registrant',) and (c.get('org') or c.get('fn'))),'');out['hosting']=(org or str(d.get('name') or ''))[:100];out['hostAbuse']=next((MAIL(c) for r,c in cards if 'abuse' in r and MAIL(c)),'')
+        if not out.get('country') and d.get('country'): out['country']=str(d['country'])[:2]
+    except (OSError,ValueError,KeyError,TypeError,IndexError): pass
+    return out
+def certificate_of(host,ip,port=443):
+    """Only the greeting of a secure connection. No page is asked for. Returns the print of the certificate and every name on it."""
+    for strict in (True,False):
+        c=ssl.create_default_context()
+        if not strict: c.check_hostname=False;c.verify_mode=ssl.CERT_NONE
+        try:
+            with socket.create_connection((ip,port),5) as s,c.wrap_socket(s,server_hostname=host) as t:
+                d=t.getpeercert() or {};out={'sha256':hashlib.sha256(t.getpeercert(True)).hexdigest()}
+                if d: out.update(names=sorted({v.lower() for k,v in d.get('subjectAltName',()) if k=='DNS'})[:60],since=time.strftime('%Y-%m-%d',time.gmtime(ssl.cert_time_to_seconds(d['notBefore']))),until=time.strftime('%Y-%m-%d',time.gmtime(ssl.cert_time_to_seconds(d['notAfter']))),issuer=next((v for x in d.get('issuer',()) for k,v in x if k=='organizationName'),'')[:80])
+                return out
+        except ssl.SSLError: continue
+        except (OSError,ValueError): return {}
+    return {}
+def about(host,name,ips=(),free=False,port=443):
+    """Everything public about one site: its registration, address records, hosting company and certificate. Asked only after a yes."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(6) as x:
+        jobs={'reg':x.submit(registration,name,free),'ns':x.submit(records,name,'NS'),'mx':x.submit(records,name,'MX'),'also':x.submit(records,host,'CNAME')}
+        if ips: jobs['who']=x.submit(owner_of,ips[0]);jobs['cert']=x.submit(certificate_of,host,ips[0],port if port not in (80,8000,8080,8888) else 443)
+        got={}
+        for k,j in jobs.items():
+            try: got[k]=j.result()
+            except Exception: got[k]=None # one silent helper must not stop the check
+    out={**(got['reg'] or {'age':{'why':'How old the site is.'}}),'ips':list(ips)[:6],**(got.get('who') or {}),'mx':(got['mx'] or [])[:8]};out['ns']=(got['ns'] or out.get('ns') or [])[:12]
+    if got.get('cert'): out['cert']=got['cert']
+    if got['also']: out['also']=got['also'][0]
+    said=' '.join([out.get('network',''),*(got['also'] or [])]).lower();out['cdn']=next((n for n,r in CDN if re.search(r,said)),'')
+    out['missing']=[t for t,bad in (('Name servers',got['ns'] is None and not out['ns']),('Mail servers',got['mx'] is None),('The hosting company',not out.get('hosting') and not out.get('network')),('The registrar',not out.get('registrar'))) if bad]
+    return out

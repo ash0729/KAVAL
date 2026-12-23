@@ -1,8 +1,8 @@
 """SQLite storage. Every change adds one event, and each event is chained to the one before by SHA-256."""
-import hashlib,json,sqlite3,threading,uuid
+import hashlib,json,re,sqlite3,threading,uuid
 from contextlib import contextmanager
 from datetime import datetime,timezone
-SCHEMA=3
+SCHEMA=4
 TABLES="""
 CREATE TABLE batches(id TEXT PRIMARY KEY,name TEXT NOT NULL,sheet TEXT NOT NULL,digest TEXT NOT NULL UNIQUE,created TEXT NOT NULL,warnings TEXT NOT NULL);
 CREATE TABLE records(batch TEXT NOT NULL REFERENCES batches(id),id TEXT NOT NULL,position INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(batch,id));
@@ -32,6 +32,14 @@ MARKS="""
 CREATE TABLE marks(batch TEXT NOT NULL,record TEXT NOT NULL,key TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(batch,record,key),FOREIGN KEY(batch,record) REFERENCES records(batch,id));
 CREATE TABLE trials(id TEXT PRIMARY KEY,at TEXT NOT NULL,data TEXT NOT NULL);
 """
+# Version 4: what was seen at each check of a website, the officer's answer about it, sites that are watched, and what changed.
+SITES="""
+CREATE TABLE facts(capture TEXT PRIMARY KEY REFERENCES captures(id),host TEXT NOT NULL,at TEXT NOT NULL,data TEXT NOT NULL);
+CREATE INDEX facts_host ON facts(host,at);
+CREATE TABLE reviews(host TEXT PRIMARY KEY,version INTEGER NOT NULL,data TEXT NOT NULL);
+CREATE TABLE watches(host TEXT PRIMARY KEY,state TEXT NOT NULL,next REAL NOT NULL,data TEXT NOT NULL);
+CREATE TABLE alerts(id TEXT PRIMARY KEY,host TEXT NOT NULL,at TEXT NOT NULL,seen TEXT NOT NULL,data TEXT NOT NULL);
+"""
 class Conflict(Exception):
     def __init__(self,current): self.current=current
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
@@ -41,11 +49,11 @@ class Store:
         self.db=sqlite3.connect(path,check_same_thread=False,isolation_level=None);self.db.row_factory=sqlite3.Row;self.lock=threading.RLock()
         self.db.execute('PRAGMA foreign_keys=ON');self.db.execute('PRAGMA journal_mode=WAL')
         v=self.db.execute('PRAGMA user_version').fetchone()[0]
-        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+MARKS+f'PRAGMA user_version={SCHEMA};COMMIT;')
-        elif v in (1,2):
+        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+MARKS+SITES+f'PRAGMA user_version={SCHEMA};COMMIT;')
+        elif v in (1,2,3):
             # Keep a full copy of the older file first, so nothing can be lost.
             copy=sqlite3.connect(f'{path}.before-v{v+1}');self.db.backup(copy);copy.close()
-            try: self.db.executescript('BEGIN;'+(UPGRADE if v==1 else '')+MARKS+f'PRAGMA user_version={SCHEMA};COMMIT;')
+            try: self.db.executescript('BEGIN;'+(UPGRADE if v==1 else '')+(MARKS if v<3 else '')+SITES+f'PRAGMA user_version={SCHEMA};COMMIT;')
             except sqlite3.Error:
                 if self.db.in_transaction: self.db.execute('ROLLBACK')
                 raise
@@ -92,14 +100,15 @@ class Store:
             at=self._event('decision',{'batch':batch,'id':id,'state':state,'reason':reason,'version':version+1},by);who=by['name'] if by else ''
             db.execute('INSERT INTO decisions VALUES(?,?,?,?,?,?,?) ON CONFLICT(batch,id) DO UPDATE SET state=excluded.state,reason=excluded.reason,at=excluded.at,version=excluded.version,person=excluded.person',(batch,id,state,reason,at,version+1,who))
             return {'state':state,'reason':reason,'at':at,'version':version+1,'by':who}
-    def add_capture(self,c,by=None):
+    def add_capture(self,c,by=None,facts=None):
         with self.change() as db:
-            self._event('site check',{'capture':c['id'],'url':c['url'],'result':c['result']['status'],**({'real':True,'verdict':c['judged']['verdict']} if c.get('real') else {}),'files':[v['sha256'] for v in c['views'].values() if v.get('sha256')]},by,c['at'])
+            self._event('site check',{'capture':c['id'],'url':c['url'],'result':c['result']['status'],**({'real':True,'verdict':c['judged']['verdict']} if c.get('real') else {}),**({'timed':True} if c.get('timed') else {}),'files':[v['sha256'] for v in c['views'].values() if v.get('sha256')]},by,c['at'])
             db.execute('INSERT INTO captures VALUES(?,?,?,?,?)',(c['id'],c['url'],c['host'],c['at'],json.dumps(c,ensure_ascii=False)))
+            if facts: db.execute('INSERT OR REPLACE INTO facts VALUES(?,?,?,?)',(facts['id'],facts['host'],facts['at'],json.dumps(facts,ensure_ascii=False)))
     def add_picture(self,c,by=None):
         """The local AI read a name on the picture. The rules then judged again."""
         with self.change() as db:
-            self._event('picture read',{'capture':c['id'],'url':c['url'],'name':c['picture'].get('name',''),'verdict':c['judged']['verdict']},by);db.execute('UPDATE captures SET data=? WHERE id=?',(json.dumps(c,ensure_ascii=False),c['id']))
+            self._event('picture read',{'capture':c['id'],'url':c['url'],'name':c['picture'].get('name',''),'verdict':c['judged']['verdict']},by);db.execute('UPDATE captures SET data=? WHERE id=?',(json.dumps(c,ensure_ascii=False),c['id']));db.execute('DELETE FROM facts WHERE capture=?',(c['id'],)) # worked out again when it is next needed
     # ---- What officers say about single clues ----
     def marks(self,batch):
         out={}
@@ -131,6 +140,66 @@ class Store:
             if r['version']!=expected or r['state']!='approved': raise Conflict({'version':r['version']})
             at=self._event(r['kind']+' delivered',{'ref':ref,'batch':r['batch'],'id':r['subject'],'to':to},by)
             d={**json.loads(r['data']),'delivered':{'at':at,'to':to,'by':by['name']}};db.execute('UPDATE papers SET version=version+1,data=? WHERE ref=?',(json.dumps(d,ensure_ascii=False),ref));return self.paper(ref)
+    # ---- Websites: every check in short, the officer's answer, and sites that are looked at again ----
+    def add_facts(self,f):
+        with self.change() as db: db.execute('INSERT OR REPLACE INTO facts VALUES(?,?,?,?)',(f['id'],f['host'],f['at'],json.dumps(f,ensure_ascii=False)))
+    def facts(self):
+        """{host: [oldest check, ..., newest check]}, at most the last 40 for each site."""
+        out={}
+        with self.lock:
+            for r in self.db.execute('SELECT host,data FROM facts ORDER BY at'): out.setdefault(r['host'],[]).append(json.loads(r['data']))
+        return {h:v[-40:] for h,v in out.items()}
+    def looked(self,host):
+        with self.lock: return self.db.execute('SELECT COUNT(*) FROM captures WHERE host=?',(host,)).fetchone()[0]
+    def latest_captures(self,most=300):
+        """The newest check of every site."""
+        with self.lock: rows=self.db.execute('SELECT c.data FROM captures c JOIN (SELECT host,MAX(at) at FROM captures GROUP BY host) l ON l.host=c.host AND l.at=c.at ORDER BY c.at DESC LIMIT ?',(most,)).fetchall()
+        return [json.loads(r['data']) for r in rows]
+    def without_facts(self):
+        with self.lock: return [json.loads(r['data']) for r in self.db.execute('SELECT data FROM captures WHERE id NOT IN (SELECT capture FROM facts) ORDER BY at')]
+    def mentions(self,values,sites=False):
+        """Which complaints, in every set, write one of these values. sites: also when it is part of a longer address."""
+        out={v:[] for v in values}
+        if not values: return out
+        tests={v:re.compile(r'(?<![\w-])'+re.escape(v)+r'(?![\w-])' if sites else r'(?<![\w.-])'+re.escape(v)+r'(?![\w])',re.I) for v in values}
+        with self.lock: rows=self.db.execute('SELECT batch,id,data FROM records').fetchall()
+        seen=set()
+        for r in rows:
+            low=r['data'].lower()
+            for v,t in tests.items():
+                if v.lower() in low and t.search(r['data']) and (v,r['id'],r['data']) not in seen: seen.add((v,r['id'],r['data']));d=json.loads(r['data']);out[v].append({'batch':r['batch'],'id':r['id'],'district':d.get('district',''),'story':d.get('story','')})
+        return out
+    def reviews(self):
+        with self.lock: return {r['host']:{**json.loads(r['data']),'version':r['version']} for r in self.db.execute('SELECT * FROM reviews')}
+    def review(self,host,d,expected,about,by):
+        with self.change() as db:
+            old=db.execute('SELECT version FROM reviews WHERE host=?',(host,)).fetchone();v=old['version'] if old else 0
+            if v!=expected: raise Conflict({'version':v})
+            at=self._event('website reviewed',{'site':host,**about},by);db.execute('INSERT INTO reviews VALUES(?,?,?) ON CONFLICT(host) DO UPDATE SET version=excluded.version,data=excluded.data',(host,v+1,json.dumps({**d,'by':by['name'],'byId':by['id'],'at':at},ensure_ascii=False)))
+    def watches(self):
+        with self.lock: return {r['host']:{**json.loads(r['data']),'state':r['state'],'next':r['next']} for r in self.db.execute('SELECT * FROM watches')}
+    def watch(self,host,d,next_,by):
+        with self.change() as db:
+            at=self._event('watch started',{'site':host,'url':d['url'],'every':f'{d["every"]} minute'+('' if d['every']==1 else 's'),'until':d['until']},by);db.execute('INSERT INTO watches VALUES(?,?,?,?) ON CONFLICT(host) DO UPDATE SET state=excluded.state,next=excluded.next,data=excluded.data',(host,'on',next_,json.dumps({**d,'by':by['name'],'byId':by['id'],'at':at,'looks':0,'last':''},ensure_ascii=False)))
+    def unwatch(self,host,why,by=None):
+        with self.change() as db:
+            r=db.execute("SELECT data FROM watches WHERE host=? AND state='on'",(host,)).fetchone()
+            if not r: raise KeyError(host)
+            self._event('watch stopped',{'site':host,'reason':why},by);db.execute("UPDATE watches SET state='off',data=? WHERE host=?",(json.dumps({**json.loads(r['data']),'why':why},ensure_ascii=False),host))
+    def watched(self,host,next_,more):
+        with self.change() as db:
+            r=db.execute('SELECT data FROM watches WHERE host=?',(host,)).fetchone();d=json.loads(r['data']);db.execute('UPDATE watches SET next=?,data=? WHERE host=?',(next_,json.dumps({**d,'looks':d['looks']+1,'last':now(),**more},ensure_ascii=False),host))
+    def add_alert(self,host,changes,capture,before,by=None):
+        with self.change() as db:
+            id='A-'+uuid.uuid4().hex[:10];at=self._event('website changed',{'alert':id,'site':host,'changes':[c['label']+': '+c['from']+' to '+c['to'] for c in changes][:12],'capture':capture},by)
+            db.execute('INSERT INTO alerts VALUES(?,?,?,?,?)',(id,host,at,'',json.dumps({'changes':changes,'capture':capture,'before':before},ensure_ascii=False)));return id
+    def alerts(self):
+        with self.lock: return [{'id':r['id'],'host':r['host'],'at':r['at'],'seen':r['seen'],**json.loads(r['data'])} for r in self.db.execute('SELECT * FROM alerts ORDER BY at DESC LIMIT 200')]
+    def saw_alert(self,id,by):
+        with self.change() as db:
+            r=db.execute('SELECT host,seen FROM alerts WHERE id=?',(id,)).fetchone()
+            if not r: raise KeyError(id)
+            if not r['seen']: self._event('alert read',{'alert':id,'site':r['host']},by);db.execute('UPDATE alerts SET seen=? WHERE id=?',(by['name'],id))
     def captures(self,host=None):
         q,a=('SELECT data FROM captures WHERE host=? ORDER BY at DESC',(host,)) if host else ('SELECT data FROM captures ORDER BY at DESC LIMIT 50',())
         with self.lock: return [json.loads(r['data']) for r in self.db.execute(q,a)]

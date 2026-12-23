@@ -17,7 +17,11 @@ GOOD=[['Complaint No','District','Details of complaint','Beneficiary UPI','Suspe
 def demo(a): return a.post('/api/v1/samples/demo').json()
 def case(b): return next(r for r in b['rows'] if any(f['kind']=='domain' and f['value']=='neithal-lnvest.example' for f in r['findings']))
 def flag(a,b,id,v=0,state='Flagged',**k): return a.post('/api/v1/decisions',{'batchId':b['batchId'],'id':id,'state':state,'reason':k.get('reason',''),'expectedVersion':v})
-def draft(a,b,r,**k): return {**dict(batchId=b['batchId'],id=r['id'],url=URL,ground='Cheating by a fake investment scheme',approver=a.id('dig'),reference='EX/2026/1'),**k}
+def confirm(a,url):
+    """An officer answers what kind of site it is, when it was opened and nobody has answered yet."""
+    h=url.split('/')[2];p=a.get('/api/v1/sites/'+h)
+    if p.status==200 and p.json()['opened'] and p.json()['checked']=='Pending': assert a.post(f'/api/v1/sites/{h}/review',{'answer':'accepted' if p.json()['type']['id'] not in('','genuine') else 'changed','type':'suspicious','remarks':'Confirmed for the test','expectedVersion':0}).status==200
+def draft(a,b,r,**k): confirm(a,k.get('url') or URL);return {**dict(batchId=b['batchId'],id=r['id'],url=URL,ground='Cheating by a fake investment scheme',approver=a.id('dig'),reference='EX/2026/1'),**k}
 
 def pages_and_headers(a):
     r=a.get('/ui/index.html');t=r.body.decode();assert r.status==200 and "connect-src 'self'" in t and "default-src 'none'" in t
@@ -104,7 +108,7 @@ def lab_never_leaves_this_computer(a):
         r=a.post('/api/v1/lab/visits',{'url':u});assert r.status==422,(u,r.status)
     assert a.get('/api/v1/lab/captures').json()==[] and a.get('/api/v1/lab/shots/../kaval.png').status==404
 def notice_gate(a):
-    b=demo(a);r=case(b);x=a.post('/api/v1/drafts',draft(a,b,r));assert x.status==422 and set(x.json()['fields'])=={'decision','fresh','live'}
+    b=demo(a);r=case(b);x=a.post('/api/v1/drafts',draft(a,b,r));assert x.status==422 and set(x.json()['fields'])=={'decision','fresh','live','kind'}
     n=notice(a,b)
     for k,v,want in (('approver',a.id('sp'),'rank'),('approver',a.id('officer'),'people'),('approver','','people'),('url','https://neithal-lnvest.example','url'),('url','https://neithal-invest.example/','innocent'),('reference','','reference'),('ground','x','ground')):
         x=a.post('/api/v1/drafts',draft(a,b,r,**{k:v}));assert x.status==422 and want in x.json()['fields'],(k,x.body)

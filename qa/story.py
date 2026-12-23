@@ -28,7 +28,7 @@ with App(people=False,run=('qa/walled.py',)) as a,sync_playwright() as p:
         with g.expect_download() as d: g.click(click)
         return Path(d.value.path()).read_bytes(),d.value.suggested_filename
     g.goto(a.url);g.wait_for_selector('.cards');shot('sign-in');g.click('[data-as=officer]');says('.herotext h2','17 complaints');shot('today')
-    page('sources');says('#view-sources .lead','connections working');assert g.locator('.conn').count()==12;shot('connections')
+    page('sources');says('#view-sources .lead','connections working');assert g.locator('.conn').count()==13;shot('connections')
     page('places');says('#town','62 complaints');g.click('#town [data-town=Madurai]');says('#town','Shares a scam with');shot('places')
     raw,name=saved('#mapFile');m=json.loads(raw);assert name=='KAVAL-places.geojson' and m['type']=='FeatureCollection';step(f'map file saved with {len(m["features"])} shapes')
     # The second look-up, by another person who cannot see the first answer.
@@ -49,7 +49,9 @@ with App(people=False,run=('qa/walled.py',)) as a,sync_playwright() as p:
         for x in z.namelist(): o.writestr(x,z.read(x).replace(b'neithal.pay1@ybl',b'innocent@ybl') if x=='everything.json' else z.read(x))
     g.set_input_files('#zipFile',{'name':'back.zip','mimeType':'application/zip','buffer':f.getvalue()});says('#zipOut','everything.json');g.locator('#zipOut').scroll_into_view_if_needed();shot('changed-file-caught');step('a changed ZIP is caught, and the changed file is named')
     # A notice against the fake bank site.
-    person('officer');page('complaints');g.fill('#search','marudham-bank-kyc');g.locator('.row').first.click();g.click('#review');g.click('#notice');says('#gates','checks passed');g.click('#example');g.fill('#n-url','https://marudham-bank-kyc.example/verify');says('#gates','11 of 11');shot('notice-ready')
+    person('officer');page('complaints');g.fill('#search','marudham-bank-kyc');g.locator('.row').first.click();g.click('#review');g.click('#notice');says('#gates','checks passed');g.click('#example');g.fill('#n-url','https://marudham-bank-kyc.example/verify');says('#gates','11 of 12');shot('notice-wants-the-kind')
+    g.click('[data-kind]');says('#jKind','Fake banking');shot('website-profile');g.locator('.flags [data-said=confirmed]').first.click();g.locator('#pfForm [value=accepted]').check(force=True);g.click('#pfForm .primary');says('#jKind .answer','I agree');step('the officer agreed with the kind of website and one red flag')
+    page('sites');says('.sitelist','Said by an officer');shot('websites');page('notices');says('#gates','12 of 12');shot('notice-ready')
     g.click('#makeDraft');says('#view-notices .desk','Waiting for');person('dig');page('notices');says('#view-notices .desk','Read it yourself');g.click('#view-notices .desk [data-answer=approve]');says('#view-notices .ticket','is approved');shot('notice-approved')
     raw,name=saved('#view-notices [data-get=zip]');z=zipfile.ZipFile(io.BytesIO(raw));assert 'notice.docx' in z.namelist() and sum(x.endswith('.png') for x in z.namelist())==2;about=json.loads(z.read('about.json'));word,_=saved('#view-notices [data-get=docx]');assert word[:2]==b'PK';step('notice approved, evidence and Word file saved')
     g.fill('#vRef',about['ref']);g.fill('#vCode',about['code']);g.click('#verifyForm button');says('#vOut','Real draft');g.fill('#vCode','AAAA-AAAA-AAAA');g.click('#verifyForm button');says('#vOut','Not real')

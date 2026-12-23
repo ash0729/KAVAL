@@ -7,10 +7,10 @@ from fastapi import FastAPI,File,Form,Request,UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse,HTMLResponse,JSONResponse,RedirectResponse,Response
 from pydantic import BaseModel,Field
-from . import checks,desk,lab,notices,people,practice_sites,reader,rules,sheets
+from . import checks,desk,lab,notices,people,practice_sites,reader,rules,sheets,sites
 from .desk import need
 from .store import Conflict,Store,now
-ROOT=Path(__file__).resolve().parents[2];VERSION='4.0'
+ROOT=Path(__file__).resolve().parents[2];VERSION='5.0'
 SAMPLES={'demo':('Practice complaints','qa/demo.csv'),'six':('Six linked complaints','qa/cases.csv'),'sites':('Site examples','core/tests/narratives.csv'),'big':('500 practice complaints','qa/batch-500.csv')}
 class Problem(Exception):
     def __init__(self,status,code,message,fields=()): self.status,self.body=status,{'code':code,'message':message,'fields':list(fields)}
@@ -27,7 +27,9 @@ def create(data):
     data=Path(data);data.mkdir(parents=True,exist_ok=True);shots=data/'shots';store=Store(data/'kaval.db')
     @asynccontextmanager
     async def life(_):
+        begin,end=app.state.timed;begin()
         yield
+        end()
         reader.stop() # ends the local AI, but only when KAVAL started it
     app=FastAPI(title='KAVAL',lifespan=life,docs_url=None,redoc_url=None,openapi_url=None);app.state.store=store;app.state.shots=shots;app.state.people=people.People(store);app.state.setup_lock=threading.Lock()
     key=store.secret(lambda:secrets.token_hex(32));analysed={}
@@ -90,7 +92,7 @@ def create(data):
     @app.post('/api/v1/preview')
     async def preview(file:UploadFile=File(),u=need('source')):
         name,_,book=await opened(file)
-        return {'name':name,'sheets':[{'name':n,'headerRow':t.nums[0],'header':t[0],'rows':t[1:4],'count':len(t)-1,'mapping':sheets.guess(t[0])} for n,t in book.items()],'fields':sheets.FIELDS,'required':sheets.REQUIRED}
+        return {'name':name,'sheets':[{'name':n,'headerRow':t.nums[0],'header':t[0],'rows':t[1:4],'count':len(t)-1,'mapping':sheets.guess(t[0])} for n,t in book.items()],'fields':sheets.FIELDS+sheets.EXTRA,'required':sheets.REQUIRED}
     @app.post('/api/v1/batches')
     async def import_batch(file:UploadFile=File(),mapping:str=Form(''),sheet:str=Form(''),u=need('source')):
         name,data,book=await opened(file);sheet=sheet or next(iter(book))
@@ -115,10 +117,10 @@ def create(data):
     @app.get('/api/v1/lab/sites')
     def practice(u=need('read')): return [{'host':h,'note':s['note']} for h,s in practice_sites.SITES.items()]
     @app.get('/api/v1/lab/captures')
-    def captures(u=need('read')): return store.captures()
+    def captures(host:str='',u=need('read')): return store.captures(host.lower()[:253]) if host else store.captures()
     @app.post('/api/v1/lab/visits')
     def visit(v:Visit,u=need('lab')):
-        try: c=lab.visit(v.url,shots,online=v.yes,weights=app.state.weights()[0],lookup=app.state.lookup)
+        try: c=lab.visit(v.url,shots,online=v.yes,weights=app.state.weights()[0],turn=app.state.turn(v.url),**app.state.hooks())
         except lab.LabError as x: raise Problem(422,x.code,str(x),['url'])
         store.add_capture(c,u);return c
     @app.post('/api/v1/lab/captures/{id}/read')
@@ -151,7 +153,7 @@ def create(data):
         try: host=lab.check_url(d['url'])[1]
         except lab.LabError: host=''
         c=next(iter(store.captures(host)),None) if host else None
-        facts={'now':now(),'decision':dec.get('state'),'decidedBy':dec.get('by'),'complaintId':d['id'],'sites':sites_of(r),'watchlist':rules.listed(),'capture':c and {'at':c['at'],'live':c['live']},'disagreements':app.state.intel(d['batchId'])['disagreements']}
+        facts={'now':now(),'decision':dec.get('state'),'decidedBy':dec.get('by'),'complaintId':d['id'],'sites':sites_of(r),'watchlist':rules.listed(),'capture':c and {'at':c['at'],'live':c['live']},'disagreements':app.state.intel(d['batchId'])['disagreements'],'site':app.state.site_gate(host) if host else None}
         return r,c,rules.call('checkNotice',{**{k:d[k] for k in ('url','ground','reference')},'reviewer':reviewer,'approver':approver['name'] if approver else '','rank':approver['rank'] if approver else ''},facts)
     def signer(id):
         a=app.state.people.get(id) if id else None;return a if a and a['active'] and 'approve' in a['can'] else None
@@ -163,7 +165,7 @@ def create(data):
         a=signer(d.approver);r,c,g=gate(d.model_dump(),u['name'],a)
         if not g['ready'] or a['id']==u['id']: raise Problem(422,'not-ready','This notice is not ready. '+str(sum(i['status']!='pass' for i in g['items']))+' checks still need attention.',[i['id'] for i in g['items'] if i['status']!='pass'] or ['people'])
         ref='KVL-'+now()[:10].replace('-','')+'-'+secrets.token_hex(3).upper()
-        n={**d.model_dump(),'ref':ref,'at':now(),'district':r['district'],'reviewer':u['name'],'makerId':u['id'],'approver':a['name'],'approverId':a['id'],'rank':a['rank'],'capture':app.state.capture_facts(c)}
+        n={**d.model_dump(),'ref':ref,'at':now(),'district':r['district'],'reviewer':u['name'],'makerId':u['id'],'approver':a['name'],'approverId':a['id'],'rank':a['rank'],'capture':app.state.capture_facts(c),'site':app.state.site_facts(c['host'],d.ground)}
         p=store.add_paper(ref,'notice',d.batchId,d.id,n,u);return JSONResponse({'ref':ref,'state':p['state'],'version':p['version'],'at':p['at'],'approver':a['name']},201)
     @app.post('/api/v1/verify')
     def verify(v:Check,u=need('read')):
@@ -179,7 +181,8 @@ def create(data):
         store.log('download',{'what':'evidence pack','batch':batchId,'id':id,'state':'evidence pack saved','digest':hashlib.sha256(z).hexdigest()},u)
         return Response(z,media_type='application/zip',headers={'Content-Disposition':f'attachment; filename="KAVAL-{re.sub(chr(91)+"^A-Za-z0-9_-]","_",id)[:60]}-evidence.zip"'})
     desk.add(app,store,shots,data/'papers',key,load,record,gate)
-    checks.add(app,store,shots,data,load,record,lambda id:analysed.pop(id,None))
+    def forget(id): analysed.pop(id,None);app.state.forget_site_index(id)
+    checks.add(app,store,shots,data,load,record,forget);app.state.timed=sites.add(app,store,shots,data,load,sites_of)
     @app.get('/')
     def home(): return RedirectResponse('/ui/index.html')
     @app.get('/ui/index.html')

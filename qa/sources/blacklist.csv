@@ -1,0 +1,4 @@
+Site,Listed as,Entry number,Date,Reason,How reliable
+marudham-bank-kyc.example,Blacklisted,BL-901,2026-12-18,Fake bank page that asks for card details,High. Checked by two offices
+vaigai-gold.example,Blacklisted,BL-902,2026-12-14,Takes cryptocurrency for a gold plan that does not exist,High. Checked by two offices
+kadan-now.example,Suspected,BL-903,2026-12-20,Loan app with a file charge,Low. One phone call

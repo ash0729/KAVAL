@@ -8,9 +8,9 @@ from core.service.rules import _node
 node,py=_node(),sys.executable
 sp.run([py,'scripts/bundle.py'],cwd=root,check=True)
 # The slowest go first, so nothing long is left running alone at the end.
-jobs=[[py,'qa/story.py']]+[[py,'qa/test_desk.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/app_browser.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/test_service.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_checks.py','--part',f'{i}/5'] for i in range(1,6)]
+jobs=[[py,'qa/story.py']]+[[py,'qa/test_desk.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/app_browser.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/test_service.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_checks.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_sites.py','--part',f'{i}/5'] for i in range(1,6)]
 jobs+=[[py,'ui/tests/browser.py',*x,'--part',f'{i}/4'] for x in (['--built'],[]) for i in (4,2,3,1)]
-jobs+=[[py,'qa/browser.py'],[node,'core/tests/address.cjs'],[node,'core/tests/groups.cjs'],[node,'core/tests/sources.cjs'],[node,'core/tests/run.cjs'],[node,'qa/test.cjs']]
+jobs+=[[py,'qa/browser.py'],[node,'core/tests/address.cjs'],[node,'core/tests/groups.cjs'],[node,'core/tests/sources.cjs'],[node,'core/tests/risk.cjs'],[node,'core/tests/run.cjs'],[node,'qa/test.cjs']]
 only=[a for a in sys.argv[1:] if not a.startswith('--')]
 if '--ai' in sys.argv: jobs.append([py,'qa/app_browser.py','--ai'])
 if only: jobs=[j for j in jobs if any(o in ' '.join(j[1:]) for o in only)]

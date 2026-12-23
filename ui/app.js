@@ -1,7 +1,7 @@
 // KAVAL shell: shared helpers, the open set of complaints, page switching and the open menu.
 // Text from complaints and web pages is always escaped and never becomes a link.
 const $=id=>document.getElementById(id), e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-const VIEWS={home:'Today',complaints:'Complaints',groups:'Linked groups',places:'Places',lab:'Check a website',check:'Check a message',rules:'Set the rules',i4c:'I4C look-up',conflicts:'Disagreements',notices:'Notices',packages:'Packages',sources:'Connections',history:'History',proof:'Proof',guide:'Guide'}
+const VIEWS={home:'Today',complaints:'Complaints',groups:'Linked groups',places:'Places',lab:'Check a website',sites:'Websites',check:'Check a message',rules:'Set the rules',i4c:'I4C look-up',conflicts:'Disagreements',notices:'Notices',packages:'Packages',sources:'Connections',history:'History',proof:'Proof',guide:'Guide'}
 const drawn={}, ICON={
  pass:'<svg viewBox="0 0 24 24" aria-label="Passed"><circle cx="12" cy="12" r="11" fill="#00704d"/><path class="tick" pathLength="1" d="M7 12.500l3.500 3.500L17 9" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/></svg>',
  block:'<svg viewBox="0 0 24 24" aria-label="Not ready"><path d="M7.600 1.200h8.800l6.400 6.400v8.800l-6.400 6.400H7.600l-6.400-6.400V7.600z" fill="#b9241a"/><path d="M8.300 8.300l7.400 7.400M15.700 8.300l-7.400 7.400" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/></svg>',
@@ -41,7 +41,7 @@ function open(get,message){
   return got.then(s=>{if(turn===loading)show(s,s.repeat&&message?'This file is already open here. Your earlier decisions are kept.':message)}).catch(fail)
  }catch(err){fail(err);return Promise.resolve()}
 }
-function redraw(){for(const k in drawn)delete drawn[k];refilter();draw();counts()}
+function redraw(){for(const k in drawn)delete drawn[k];pfNow=null;refilter();draw();counts()}
 // What banks, phone companies, I4C and other lists add to this set. Read once, and again after any change.
 const others=(s=state)=>s.others||=Api.intel(s).catch(err=>{s.others=null;throw err})
 function changed(...views){state.others=null;for(const v of views)delete drawn[v];draw();counts()}
@@ -53,10 +53,12 @@ async function counts(){
   const [x,papers]=await Promise.all([others(s),Api.papers()]);if(s!==state)return
   waitingPapers=papers.filter(p=>p.state==='waiting'&&can('approve')&&p.makerId!==me?.id)
   const put=(id,n)=>{$(id).textContent=n||''},half=x.checks.filter(c=>c.state==='waiting'&&c.byId!==me?.id&&can('i4c')).length
-  put('navConflicts',x.disagreements.filter(d=>d.state!=='settled').length);put('navI4c',half);put('navNotices',waitingPapers.filter(p=>p.kind==='notice').length);put('navPackages',waitingPapers.filter(p=>p.kind==='package').length)
+  siteCount();put('navConflicts',x.disagreements.filter(d=>d.state!=='settled').length);put('navI4c',half);put('navNotices',waitingPapers.filter(p=>p.kind==='notice').length);put('navPackages',waitingPapers.filter(p=>p.kind==='package').length)
   for(const k of ['i4c','notices']){const s=document.querySelector(`#rail [data-set=${k}]`),n=[...s.querySelectorAll('.count')].reduce((a,c)=>a+(+c.textContent||0),0);s.firstElementChild.classList.toggle('wait',n>0);s.firstElementChild.title=n?n+' waiting':''}
  }catch{}
 }
+let siteList=null
+const siteCount=()=>Api.allSites(state).then(x=>{siteList=x;if($('firstList')){const h=firstHTML();if($('firstList').dataset.was!==h){$('firstList').dataset.was=h;$('firstList').innerHTML=h}}const n=x.alerts.filter(a=>!a.seen).length;$('navSites').textContent=Api.app&&n||'';const s=document.querySelector('#rail [data-set=lab]');s.firstElementChild.classList.toggle('wait',Api.app&&n>0);return x}).catch(()=>null)
 function shell(){
  const {data}=state,done=decidedCount(state),high=data.filter(r=>r.priority==='High').length,shared=new Set(data.filter(r=>r.peers.length).map(r=>r.payee.toLowerCase())).size
  $('stats').innerHTML=[[data.length,data.length===1?'complaint':'complaints'],[shared,shared===1?'shared payee':'shared payees'],[high,'high priority'],[done+' / '+data.length,'reviewed']].map(([n,k])=>`<span><b>${n}</b> ${k}</span>`).join('')+`<span class="from">${e(state.source)}</span>`
@@ -68,7 +70,7 @@ function draw(){
  for(const v in VIEWS)$('view-'+v).hidden=v!==view
  document.body.dataset.view=view;$('title').textContent=VIEWS[view];mark()
  if(opened)arrive($('view-'+view))
- if(!drawn[view]){drawn[view]=true;({home:drawHome,complaints:render,groups:drawGroups,places:drawPlaces,lab:drawLab,check:drawCheck,rules:drawRules,i4c:drawI4c,conflicts:drawConflicts,notices:drawNotices,packages:drawPackages,sources:drawSources,history:drawHistory,proof:drawProof,guide:drawGuide})[view]()}
+ if(!drawn[view]){drawn[view]=true;({home:drawHome,complaints:render,groups:drawGroups,places:drawPlaces,lab:drawLab,sites:drawSites,check:drawCheck,rules:drawRules,i4c:drawI4c,conflicts:drawConflicts,notices:drawNotices,packages:drawPackages,sources:drawSources,history:drawHistory,proof:drawProof,guide:drawGuide})[view]()}
 }
 // The header: a word for each group of pages, and the pages of the open group below it in large letters.
 addEventListener('scroll',()=>document.body.classList.toggle('down',scrollY>60),{passive:true})
@@ -134,7 +136,7 @@ $('file').onchange=async ev=>{
   else await chooseColumns(f,await Api.preview(f))
  }catch(err){fail(Error('Import failed. Nothing was changed. '+err.message))}finally{ev.target.value=''}
 }
-const FIELD={id:'Complaint number',district:'District',language:'Language',story:'What happened',payee:'Money was sent to',contact:'Phone or contact',role:'Whose contact it is',date:'Date'}
+const FIELD={id:'Complaint number',district:'District',language:'Language',story:'What happened',payee:'Money was sent to',contact:'Phone or contact',role:'Whose contact it is',date:'Date',more:'More details (Crime Additional Information)',suspect:'Details about the suspect'}
 function chooseColumns(file,p,at=0){
  const s=p.sheets[at],exact=s.header.every((h,i)=>h===p.fields[i])&&s.header.length>=7
  if(exact&&p.sheets.length===1)return Api.importFile(file,s.name,s.mapping).then(b=>show(b,b.repeat?'This file is already open here. Your earlier decisions are kept.':'Import complete.'))

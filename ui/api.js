@@ -23,6 +23,20 @@ const recorded=()=>(globalThis.RECORDED?.captures||[])
 let kept=null
 const records=()=>kept||=Object.entries(practiceSources).flatMap(([id,text])=>Kaval.readSource(id,text.trim().split('\n').map(l=>l.split(','))).records)
 const given=s=>({results:s.data,records:records(),checks:[],captures:recorded().map(c=>({id:c.id,host:c.host,at:c.at,live:c.live})),watchlist:Kaval.watchlist,settled:{},now:new Date().toISOString()})
+// The single page works out the full picture of every site itself, from the recordings and the open complaints.
+const answers={};let riskHere=null
+const board=s=>{
+ const by={},ids={},caps=new Map(recorded().map(c=>[c.host,c])),past=globalThis.RECORDED?.earlier||[]
+ for(const r of s?.data||[]){for(const h of sitesOf(r))(by[h]||=[]).push({id:r.id,type:r.type.id,typeLabel:r.type.label});for(const v of new Set(r.findings.filter(f=>['upi','account','crypto'].includes(f.kind)&&f.status!=='excluded').map(f=>f.value)))ids[v]=(ids[v]||0)+1}
+ return Kaval.siteTable({sites:[...caps.keys(),...Object.keys(by).filter(h=>!caps.has(h))].map(host=>({host,capture:caps.get(host),past:past.filter(c=>c.host===host).map(c=>Kaval.keyFacts(c)),complaints:by[host]||[],internal:[],review:answers[host]})),records:records(),settings:riskHere||undefined,mentions:ids})
+}
+const facts2=h=>[...(globalThis.RECORDED?.earlier||[]).filter(c=>c.host===h),...recorded().filter(c=>c.host===h)].map(c=>Kaval.keyFacts(c))
+const oneSite=(s,host)=>{
+ const p=board(s).sites.find(p=>p.host===host);if(!p)throw Error('KAVAL knows no site with this name.')
+ const f=facts2(host);return {...p,looks:f.map(x=>({at:x.at,id:x.id,outcome:x.outcome,verdict:x.verdict,shot:x.shot})),history:Kaval.changesOf(f).map((changes,i)=>({at:f[i+1].at,id:f[i+1].id,changes})).reverse(),alerts:[],choices:Kaval.typeList(riskHere)}
+}
+const siteGate=(s,h)=>{const p=oneSite(s,h),r=p.review;return {checked:p.checked,suggested:p.type.id?p.type.label:'',kind:p.saidType?.label||'',by:r?.by||'',answer:r?.answer||'',stale:r?.stale||[]}}
+const markOf=f=>f.state==='yes'&&f.said!=='rejected'?f.light?'l':'y':f.state==='no'||f.state==='yes'?'n':f.state==='unknown'?'u':'a'
 const query=o=>'?'+new URLSearchParams(Object.entries(o).filter(x=>x[1]!==''&&x[1]!=null))
 // Files are fetched first, so a refusal is shown as words and never saved as a broken file.
 async function download(url){
@@ -68,6 +82,17 @@ return {
   if(!calm())for(let i=0;i<ids.length;i++){on({host,real:false,recorded:true,steps:ids.map((id,n)=>({id,label:label[id],state:n<i?'ok':n===i?'now':'wait',text:n<i?said[id]:''}))});await wait(300)}
   on({host,recorded:true,capture:c,done:true,steps:[]});return c
  },
+ // Websites: the table, the full picture of one, the officer's answer and timed looks.
+ allSites:s=>{if(app)return call('sites');const t=board(s);return Promise.resolve({...t,sites:t.sites.map(p=>({...p,black:p.blacklist.label,mode:p.payment.mode,hosting:p.about.hosting||'',days:p.age?.days,visit:p.outcome.phone?.label||'',marks:Object.fromEntries(p.flags.map(f=>[f.id,markOf(f)]))})),alerts:[...new Set((globalThis.RECORDED?.earlier||[]).map(c=>c.host))].map(h=>{const f=facts2(h);return {id:h,host:h,at:f.at(-1).at,seen:'',changes:Kaval.siteChanges(f.at(-2),f.at(-1))}})})},
+ site:(s,h)=>app?call('sites/'+encodeURIComponent(h)):new Promise(r=>r(oneSite(s,h))),capturesOf:h=>app?call('lab/captures'+query({host:h})):Promise.resolve(recorded().filter(c=>c.host===h)),
+ reviewSite:async(s,h,d)=>{
+  if(app)return post('sites/'+encodeURIComponent(h)+'/review',d)
+  if(d.answer!=='accepted'&&(d.remarks||'').trim().length<3)throw Error('Write a short remark that says why.')
+  if(d.answer==='changed'&&!d.type)throw Error('Choose the kind of website from the list.')
+  const p=oneSite(s,h);answers[h]={...d,type:d.answer==='accepted'?p.type.id:d.answer==='benign'?'genuine':d.answer==='changed'?d.type:'',by:'you',at:new Date().toISOString(),capture:p.id,version:(answers[h]?.version||0)+1};return oneSite(s,h)
+ },
+ watchSite:(h,d)=>post('sites/'+encodeURIComponent(h)+'/watch',d),unwatchSite:h=>post('sites/'+encodeURIComponent(h)+'/unwatch'),seenAlert:id=>post('alerts/'+id+'/seen'),sitesUrl:(kind,host='')=>'/api/v1/sites.'+kind+query({host}),
+ risk:()=>app?call('risk'):Promise.resolve({settings:riskHere||Kaval.firstRisk(),wrong:[],file:'',text:Kaval.riskText(riskHere||{}),...Kaval.riskChoices(riskHere||undefined)}),saveRisk:d=>post('risk',d),tryRisk:s=>{riskHere=s},
  ai:()=>call('ai'),aiStart:()=>post('ai/start'),
  weights:()=>app?call('weights'):Promise.resolve({weights:Kaval.parseWeights('').weights,first:Kaval.parseWeights('').weights,wrong:[],file:'',text:Kaval.weightsText({})}),saveWeights:weights=>post('weights',{weights}),
  // What an officer says about one clue. The rules then run again with it.
@@ -92,7 +117,7 @@ return {
  checkNotice:async(s,d,r)=>{
   if(app)return post('drafts/check',{batchId:s.batchId,id:r.id,...d})
   const host=/^https?:\/\/(?:www\.)?([^\/?#:]+)/i.exec(d.url||'')?.[1]?.toLowerCase(),c=recorded().find(c=>c.host===host)
-  return Kaval.checkNotice(d,{now:new Date().toISOString(),decision:s.decisions.get(r.id)?.state,complaintId:r.id,sites:sitesOf(r),watchlist:Kaval.watchlist,capture:c&&{at:c.at,live:c.live},disagreements:Kaval.intel(given(s)).disagreements})
+  return Kaval.checkNotice(d,{now:new Date().toISOString(),decision:s.decisions.get(r.id)?.state,complaintId:r.id,sites:sitesOf(r),watchlist:Kaval.watchlist,capture:c&&{at:c.at,live:c.live},site:c?siteGate(s,host):null,disagreements:Kaval.intel(given(s)).disagreements})
  },
  draft:(s,d,r)=>post('drafts',{batchId:s.batchId,id:r.id,...d}),
  verify:(ref,code)=>post('verify',{ref,code}),

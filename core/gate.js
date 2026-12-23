@@ -4,7 +4,22 @@
 const K=root.Kaval
 const SENIOR=['Deputy Inspector General','Inspector General','Additional Director General','Director General']
 const RANKS=['Inspector','Deputy Superintendent','Superintendent',...SENIOR]
-const GROUNDS=['Impersonation of a bank or company','Cheating by a fake investment scheme','Cheating by a fake job offer','Sale of goods that do not exist','Collection of OTP, PIN or card details']
+// Each reason with one plain sentence about the page, and the kinds of website it fits. Placeholder wording for the Wing to approve.
+const REASONS=[
+ ['Impersonation of a bank or company','The page presents itself as a bank or company that does not own this address, so that people trust it.',['bank','impersonation','support']],
+ ['Cheating by a fake investment scheme','The page invites people to put money into an investment with promises that no honest adviser makes.',['investment']],
+ ['Cheating by a fake job offer','The page offers work and asks people to pay before they are hired.',['job']],
+ ['Sale of goods that do not exist','The page takes payment for goods. According to the complaint, they do not arrive.',['shop','payment']],
+ ['Collection of OTP, PIN or card details','The page asks visitors for secrets, such as an OTP, a PIN or card details.',['phishing','social']],
+ ['Impersonation of a government office','The page presents itself as a government office, although this address does not belong to one.',['government']],
+ ['Cheating by a fake loan offer','The page offers a loan and asks for money or personal details first.',['loan']],
+ ['Spreading a harmful app or file','The page offers an app file or a download outside the official app stores.',['malware']],
+ ['Cheating through cryptocurrency','The page asks people to send cryptocurrency, which is very hard to get back.',['crypto']],
+ ['Online betting or gambling','The page offers betting or gambling.',['betting']],
+ ['Other online cheating','The page is used to cheat people in the way the complaint describes.',['fake','service','landing','illegal','other','suspicious']]
+]
+const GROUNDS=REASONS.map(r=>r[0]),groundFor=type=>REASONS.find(r=>r[2].includes(type))?.[0]||(type&&type!=='genuine'?'Other online cheating':'')
+const noticeWords=(ground,kind)=>({heading:'Reason for the request under Section 79(3)(b)',text:[REASONS.find(r=>r[0]===ground)?.[1]||'',kind?`An officer confirmed it as: ${kind}.`:'','The service that carries the page is asked to remove it or to stop access to it, and to keep its records.'].filter(Boolean)})
 const PLATFORMS=['t.me','telegram.me','wa.me','whatsapp.com','instagram.com','facebook.com','youtube.com','x.com','google.com','play.google.com']
 const FRESH_HOURS=24
 function parseTarget(url){
@@ -23,7 +38,12 @@ function checkNotice(draft,facts){
  item('complaint','The address appears in the complaint',!t?'unknown':(facts.sites||[]).includes(t.host)?'pass':'block',!t?'Needs the web address first.':(facts.sites||[]).includes(t.host)?'Named in '+facts.complaintId+'.':t.host+' is not in '+(facts.complaintId||'the complaint')+'. Check for a typing mistake.')
  item('fresh','The site was checked in the last '+FRESH_HOURS+' hours',!c?'block':age>FRESH_HOURS||age<0?'block':'pass',!c?'Check the website again first. Press Check a website.':age>FRESH_HOURS?'The last check is '+Math.round(age)+' hours old. Run it again.':age<0?'The check has a time in the future. Run it again.':'Checked and saved with a fingerprint.')
  item('live','The site was still working when checked',!c?'unknown':c.live?'pass':'block',!c?'Unknown until the site is checked.':c.live?'It answered when checked.':'It did not answer. There may be nothing to take down.')
- // Added when other sources are known. Callers that pass nothing get the ten checks they always had.
+ // Added when KAVAL knows the whole picture of the site. A suggestion by the rules is never enough for a notice.
+ if('site' in facts){
+  const s=facts.site,done=s?.checked==='Confirmed',old=done&&s.stale?.length
+  item('kind','An officer confirmed the kind of website',!t?'unknown':done&&!old?'pass':'block',!t?'Needs the web address first.':!s?'Check the website first. Then confirm what kind of site it is.':old?'The site changed after that answer: '+s.stale.join(', ')+'. Look again and confirm it.':done?`${s.kind}. Confirmed by ${s.by}.`:s.answer==='benign'?`${s.by} marked it as genuine.`:s.answer==='examine'?`${s.by} asked for a further look.`:s.answer==='rejected'?`${s.by} rejected the suggested kind. Choose the right one.`:`KAVAL suggests: ${s.suggested||'no kind'}. Open the website and confirm it, or choose another kind.`)
+ }
+ // Added when other sources are known. Callers that pass nothing get the ten checks they always had. The app and the page pass both, which makes twelve.
  if(Array.isArray(facts.disagreements)){
   const open=t?facts.disagreements.filter(d=>d.state!=='settled'&&d.level==='stop'&&d.subject.kind==='site'&&d.subject.value===t.host):[]
   item('sources','No source disagrees about this site',!t?'unknown':open.length?'block':'pass',!t?'Needs the web address first.':open.length?open[0].title+' '+open[0].reason+' Settle it on the Disagreements page.':'Nothing open about '+t.host+'.')
@@ -50,5 +70,5 @@ function checkPackage(draft,facts){
  item('people','A second person will approve it',!!text(draft.maker)&&!!text(draft.approver)&&text(draft.maker).toLowerCase()!==text(draft.approver).toLowerCase(),text(draft.approver)+' will check it.',!text(draft.approver)?'Choose who approves it.':'The maker and the approver must be different people.')
  return {ready:items.every(i=>i.status==='pass'),items}
 }
-Object.assign(K,{checkPackage,PURPOSES,checkNotice,RANKS,GROUNDS,SENIOR})
+Object.assign(K,{checkPackage,PURPOSES,checkNotice,RANKS,GROUNDS,SENIOR,groundFor,noticeWords})
 })(globalThis)

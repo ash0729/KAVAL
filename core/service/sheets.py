@@ -2,10 +2,11 @@
 import csv,datetime,io,re,zipfile
 from xml.etree.ElementTree import ParseError
 FIELDS=['id','district','language','story','payee','contact','role','date']
+EXTRA=['more','suspect'] # joined to the story, so clues in them are found too. The state portal calls the first one “Crime Additional Information”.
 REQUIRED=['id','district','story']
 MAX_BYTES,MAX_UNPACKED,MAX_ROWS,MAX_COLS,MAX_SCAN,TITLES,MAX_TEXT=5*2**20,40*2**20,500,60,20000,10,20000
 # In order of preference. Tamil headings are common in station files.
-GUESS={'id':r'\bid\b|ack|complaint no|complaint number|case no|fir no|புகார் எண்|number|எண்|sl','district':r'district|dist\b|மாவட்டம்|city|place|location|ஊர்','language':r'lang|மொழி','story':r'story|narrat|descri|detail|brief|incident|விவரம்|சம்பவம்','payee':r'payee|upi|beneficiar|paid to|recipient|பெறுநர்','contact':r'contact|phone|mobile|suspect no|தொலைபேசி|கைபேசி|செல்','role':r'role|whose','date':r'date|reported on|தேதி|நாள்|day'}
+GUESS={'id':r'\bid\b|ack|complaint no|complaint number|case no|fir no|புகார் எண்|number|எண்|sl','district':r'district|dist\b|மாவட்டம்|city|place|location|ஊர்','language':r'lang|மொழி','story':r'story|narrat|descri|detail|brief|incident|விவரம்|சம்பவம்','payee':r'payee|upi|beneficiar|paid to|recipient|பெறுநர்','contact':r'contact|phone|mobile|suspect no|தொலைபேசி|கைபேசி|செல்','role':r'role|whose','date':r'date|reported on|தேதி|நாள்|day','more':r'additional info|additional detail|crime additional|கூடுதல்','suspect':r'suspect|accused|fraudster|சந்தேக'}
 class Table(list):
     '''Heading row first, then the complaints. nums holds the row number each line has in the file.'''
     def __init__(self,rows,nums,skipped=0): super().__init__(rows);self.nums=nums;self.skipped=skipped
@@ -64,7 +65,7 @@ def _table(found):
     return Table([r for _,r in found[at:]],[n for n,_ in found[at:]],at)
 def guess(header):
     used,out=set(),{}
-    for field in ['story','payee','role','language','district','date','id','contact']:
+    for field in ['story','payee','role','language','district','date','id','contact',*EXTRA]:
         exact=[i for i,h in enumerate(header) if h.strip().lower()==field and i not in used]
         near=[i for word in GUESS[field].split('|') for i,h in enumerate(header) if i not in used and re.search(word,h.strip().lower()) and not (field=='id' and re.search(GUESS['contact'],h.strip().lower()))]
         pick=(exact or near or [None])[0]
@@ -83,7 +84,7 @@ def to_rows(table,mapping):
     header,body=table[0],table[1:]
     missing=[f for f in REQUIRED if mapping.get(f) is None]
     if missing: raise SheetError('Choose a column for: '+', '.join(missing)+'.')
-    if any(not isinstance(i,int) or not 0<=i<len(header) for i in mapping.values() if i is not None) or any(f not in FIELDS for f in mapping): raise SheetError('One of the chosen columns does not exist.')
+    if any(not isinstance(i,int) or not 0<=i<len(header) for i in mapping.values() if i is not None) or any(f not in FIELDS+EXTRA for f in mapping): raise SheetError('One of the chosen columns does not exist.')
     if not body: raise SheetError('There are no complaints under the heading row.')
     if len(body)>MAX_ROWS: raise SheetError(f'This prototype takes up to {MAX_ROWS} complaints at a time.')
     rows,warnings,seen=[],[],{}
@@ -91,6 +92,7 @@ def to_rows(table,mapping):
     for n,cells in zip(table.nums[1:],body):
         get=lambda f:(cells[mapping[f]] if mapping.get(f) is not None and mapping[f]<len(cells) else '').strip()
         row={f:get(f) for f in FIELDS}
+        if row['story']: row['story']='\n'.join([row['story'],*(f'{header[mapping[f]] or "More details"}: {get(f)}' for f in EXTRA if get(f))])
         if any(len(v)>MAX_TEXT for v in row.values()): raise SheetError(f'Row {n} has more than 20,000 characters in one box. Shorten it and try again. Nothing was imported.')
         for f in REQUIRED:
             if not row[f]: raise SheetError(f'Row {n} has no {f}. Nothing was imported.')

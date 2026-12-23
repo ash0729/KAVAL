@@ -53,3 +53,11 @@ If an interface change is needed, send proposed JSON, default behavior and faili
 - The AI may read a name, fill the form or point at words. The value and the answer always come from `core/*.js`.
 - Weights live in `data/weights.yaml`. A wrong line keeps the first value and is shown on the page.
 - `qa/unseen/` is frozen. Do not change a rule to raise a score there. If a list is used while writing a rule, make a new one and say so on the Proof page.
+
+## Changes since version 4 (version 5)
+- The owner approved a red-flag percentage. It says how many of the checks raised a warning, by weight. Everywhere it is shown, say that it is not a measure of guilt. "No numeric guilt scores" still holds for people and complaints.
+- A check that could not be done is "unknown". It is left out of the percentage and counted beside it. A site nobody opened has no percentage.
+- "Never on a timer" now has one exception: timed looks at one site, after an officer says yes for that site, with a gap and an end date. They run only while KAVAL is open, only through `core/service/net.py`, can be stopped, and each look is in the history.
+- Red flags, website kinds and payment companies are in `core/risk.js`. The picture of one site is in `core/profile.js`. Codes in pictures are read by `core/qr.js`. The office's own settings live in `data/`, and a wrong line keeps the first value.
+- A notice needs a twelfth check: an officer has confirmed the kind of website. The wording for Section 79(3)(b) stays a placeholder until the Wing approves it.
+- Past DNS answers come only from KAVAL's own earlier checks. Do not write that KAVAL has outside DNS history.

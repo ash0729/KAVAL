@@ -1,7 +1,7 @@
 """Site check. Opens one address twice at the same time, as a desktop scanner and as an Android phone, then compares.
 Practice sites are answered from practice_sites.py and stay offline. Real sites need a clear yes for every visit
 and can only be reached through net.py. KAVAL reads pages. It never types, signs in, downloads or passes a captcha."""
-import asyncio,hashlib,json,re,sys,uuid
+import asyncio,base64,gzip,hashlib,io,json,re,sys,uuid
 from pathlib import Path
 from urllib.parse import urlsplit,urlunsplit
 from . import net,practice_sites,rules
@@ -31,7 +31,13 @@ READ=r"""()=>{
  const fields=[...document.querySelectorAll('input,select,textarea')].filter(i=>!/^(submit|button|image|reset|checkbox|radio)$/.test(i.type)&&shown(i)).slice(0,40).map(i=>{const r=i.getBoundingClientRect();return {label:(i.closest('label')?.innerText||(i.id&&document.querySelector(`label[for="${CSS.escape(i.id)}"]`)?.innerText)||i.placeholder||i.getAttribute('aria-label')||i.name||i.type).trim().slice(0,60),type:i.type,name:(i.name+' '+i.id).trim().slice(0,80),fill:i.autocomplete,box:[r.left+scrollX,r.top+scrollY,r.width,r.height].map(Math.round)}})
  const host=u=>{try{const x=new URL(u,location.href);return /^https?:$/.test(x.protocol)?x.hostname.replace(/^www\./,''):''}catch{return ''}}
  const links=[...document.querySelectorAll('a[href]')],apps=links.filter(a=>/\.apk(?:$|[?#])/i.test(a.href)&&shown(a));for(const a of apps.slice(0,4))mark('app',a.innerText||a.href,a.getBoundingClientRect())
- return {title:document.title.slice(0,200),text:seen.join('\n').slice(0,20000),hidden:hidden.map(h=>({...h,text:h.text.slice(0,600)})).slice(0,3000),fields,marks,
+ // Ways to pay: buttons that open a payment app or site, frames and scripts from payment companies, and square pictures that may be a QR code.
+ const PAY=/\b(?:pay|buy|deposit|donate|checkout|recharge|upi)\b|செலுத்த/i,FIRM=/razorpay|rzp\.io|payu|cashfree|cfre\.in|ccavenue|billdesk|paytm|phonepe|instamojo|imojo|easebuzz|stripe|paypal|pay\.google/i
+ const pays=[...document.querySelectorAll('a[href]')].filter(a=>shown(a)&&(/^upi:/i.test(a.href)||/^https?:/.test(a.href)&&(PAY.test(a.innerText)||FIRM.test(a.hostname)))).slice(0,12).map(a=>({url:a.href.slice(0,500),host:/^upi:/i.test(a.href)?'':host(a.href),text:a.innerText.trim().slice(0,60)}))
+ const from=(sel,at)=>[...new Set([...document.querySelectorAll(sel)].map(x=>host(x[at])).filter(Boolean))].slice(0,30)
+ const squares=[...document.querySelectorAll('img,canvas,svg')].filter(shown).map(x=>{const r=x.getBoundingClientRect(),hint=/qr|scan|upi|pay/i.test((x.alt||'')+' '+(x.src||'').slice(0,200)+' '+(x.id||'')+' '+(x.getAttribute('class')||''));return {r,hint}}).filter(({r})=>r.width>=70&&r.width<=720&&r.width/r.height>.82&&r.width/r.height<1.22).sort((a,b)=>b.hint-a.hint||b.r.width-a.r.width).slice(0,8).map(({r})=>[r.left+scrollX,r.top+scrollY,r.width,r.height].map(Math.round))
+ const m=n=>document.querySelector(`meta[name="${n}" i],meta[property="${n}" i]`)?.content?.slice(0,300)||''
+ return {pays,frames:from('iframe[src]','src'),scripts:from('script[src]','src'),squares,about:{language:document.documentElement.lang.slice(0,12),description:m('description'),generator:m('generator'),siteName:m('og:site_name'),canonical:(document.querySelector('link[rel=canonical]')?.href||'').slice(0,300)},title:document.title.slice(0,200),text:seen.join('\n').slice(0,20000),hidden:hidden.map(h=>({...h,text:h.text.slice(0,600)})).slice(0,3000),fields,marks,
   formsTo:[...new Set([...document.forms].filter(f=>f.getAttribute('action')).map(f=>host(f.action)).filter(Boolean))].slice(0,10),apps:[...new Set(apps.map(a=>a.href))].slice(0,5),linksTo:[...new Set(links.map(a=>host(a.href)).filter(Boolean))].slice(0,40),
   size:[document.documentElement.clientWidth,Math.max(innerHeight,document.documentElement.scrollHeight)]}}"""
 SECRET=re.compile(r'\b(?:otp|cvv2?|cvc|mpin|upi[\s_-]*pin|atm[\s_-]*pin|tpin|debit[\s_-]*card|credit[\s_-]*card|card[\s_-]*(?:number|no|num|details)|one[\s_-]*time|cc-(?:number|csc|exp)|net[\s_-]*banking|seed[\s_-]*phrase|recovery[\s_-]*phrase|private[\s_-]*key|aadhaa?r)|\bpin\b(?![\s_-]*code)|\bcard\b(?=\s*$|\W)',re.I)
@@ -51,9 +57,9 @@ def parse(url):
     host=host.removeprefix('www.');return clean,host,host in practice_sites.SITES
 def check_url(url): return parse(url)[:2]
 def words(text): return set(re.findall(r'[^\W\d_]{3,}',text.lower()))
-def practice_door(agent,refused):
+def practice_door(agent,refused,turn=0):
     async def serve(route):
-        try: u=urlsplit(route.request.url);reply=practice_sites.answer(u.hostname or '',u.path,agent)
+        try: u=urlsplit(route.request.url);reply=practice_sites.answer(u.hostname or '',u.path,agent,turn)
         except Exception: u,reply=None,None
         if reply is None: refused.add(u.hostname or u.scheme if u else 'unreadable address');await route.abort()
         elif 300<=reply[0]<400: await route.fulfill(status=200,headers={'content-type':'text/html'},body='<!doctype html><script>location.replace('+json.dumps(reply[1]['location'])+')</script>') # the test browser does not follow an answered redirect
@@ -71,14 +77,27 @@ def real_door(refused,blocked):
     return serve
 CERT={'ERR_CERT_DATE_INVALID':'Its certificate has expired.','ERR_CERT_COMMON_NAME_INVALID':'Its certificate belongs to a different name.','ERR_CERT_AUTHORITY_INVALID':'Nobody trusted has signed its certificate.','ERR_CERT_REVOKED':'Its certificate was cancelled.'}
 WHY={'ERR_NAME_NOT_RESOLVED':'No site with this name was found.','ERR_TUNNEL_CONNECTION_FAILED':'The site did not answer.','ERR_CONNECTION':'The site did not answer.','ERR_HTTP2':'The site turned the visit away.','ERR_EMPTY_RESPONSE':'The site did not answer.','ERR_TIMED_OUT':'The site took too long.','Timeout':'The site took too long.','ERR_ABORTED':'The address gave a file, not a page. KAVAL does not download files.','Download':'The address gave a file, not a page. KAVAL does not download files.','ERR_TOO_MANY_REDIRECTS':'The site keeps sending visitors in a circle.'}
-async def look(browser,name,url,shots,practice,step,trust=False,again=True):
+def codes_on(png,squares,scale):
+    """Cuts each square picture out of the screenshot and lets the rules read it as a QR code."""
+    if not squares: return []
+    from PIL import Image
+    im=Image.open(io.BytesIO(png)).convert('L');cuts=[];kept=[]
+    for x,y,w,h in squares:
+        box=(max(0,int((x-6)*scale)),max(0,int((y-6)*scale)),min(im.width,int((x+w+6)*scale)),min(im.height,int((y+h+6)*scale)))
+        if box[2]-box[0]<60 or box[3]-box[1]<60: continue
+        c=im.crop(box)
+        if c.width>460: c=c.resize((460,round(460*c.height/c.width)),Image.LANCZOS)
+        cuts.append({'w':c.width,'h':c.height,'data':base64.b64encode(c.tobytes()).decode()});kept.append([x,y,w,h])
+    return [{'says':t[:600],'box':b} for t,b in zip(rules.call('readCodes',cuts),kept) if t is not None] if cuts else []
+async def look(browser,name,url,shots,practice,step,trust=False,again=True,turn=0):
     """One visit with one identity. Nothing is typed or clicked."""
     from playwright.async_api import Error
     profile=PROFILES[name];refused,blocked=set(),set();out={'ok':False}
     context=await browser.new_context(offline=practice,service_workers='block',accept_downloads=False,permissions=[],locale='en-IN',timezone_id='Asia/Kolkata',ignore_https_errors=trust,**profile)
     try:
-        await context.route('**/*',practice_door(profile['user_agent'],refused) if practice else real_door(refused,blocked));page=await context.new_page();page.set_default_timeout(8000 if practice else 12000)
+        await context.route('**/*',practice_door(profile['user_agent'],refused,turn) if practice else real_door(refused,blocked));page=await context.new_page();page.set_default_timeout(8000 if practice else 12000)
         context.on('page',lambda p:asyncio.ensure_future(p.close()) if p is not page else None)
+        hops=[];page.on('response',lambda r:hops.append({'url':r.url[:500],'status':r.status}) if r.request.is_navigation_request() and r.request.frame==page.main_frame and len(hops)<12 else None)
         response=await page.goto(url,wait_until='load' if practice else 'domcontentloaded',timeout=8000 if practice else 25000)
         if practice: await page.wait_for_timeout(250)
         else:
@@ -99,38 +118,43 @@ async def look(browser,name,url,shots,practice,step,trust=False,again=True):
         try: png=await page.screenshot(animations='disabled',timeout=9000)
         except Error: png=await page.screenshot(timeout=9000)
         sha=hashlib.sha256(png).hexdigest();(shots/(sha+'.png')).write_bytes(png)
+        try: code=(await page.content()).encode()[:2_000_000]
+        except Error: code=b''
+        source=hashlib.sha256(code).hexdigest() if code else ''
+        if code: (shots/(source+'.html.gz')).write_bytes(gzip.compress(code,6,mtime=0)) # kept packed, so nobody opens it by accident
+        seen['qr']=await asyncio.to_thread(codes_on,png,seen.pop('squares'),profile.get('device_scale_factor',1));seen['marks']+=[{'kind':'qr','text':q['says'][:80],**dict(zip('xywh',q['box']))} for q in seen['qr']]
         asks=[]
         for f in seen['fields']:
             kind='secret' if SECRET.search(' '.join([f['label'],f['name'].replace('_',' '),f['fill']])) else 'password' if f['type']=='password' else 'contact' if f['type'] in('tel','email') or CONTACT.search(f['label']+' '+f['name']) else ''
             if kind:
-                asks.append({'kind':kind,'label':f['label'].split('\n')[0]})
+                asks.append({'kind':kind,'label':f['label'].split('\n')[0],'name':f['name'][:40]})
                 if kind!='contact': seen['marks'].append({'kind':'secret' if kind=='secret' else 'password','text':f['label'].split('\n')[0],**dict(zip('xywh',f['box']))})
         told=[x for x in seen['hidden'] if talks_to_ai(x['text'])];odd=[x for x in seen['hidden'] if x not in told and len(x['text'].split())>3 and ODD.search(x['text'])];seen['hidden']=told[:10]+odd[:8]+[x for x in seen['hidden'] if x not in told and x not in odd[:8] and x['how'] not in('inside the page code','inside a code comment','not displayed')][:12]
         cert=None
         if not practice:
             d=await response.security_details() if response else None
             cert={'ok':True,'issuer':d.get('issuer','')[:80],'until':d.get('validTo',0)} if d and not trust else None if trust or page.url.startswith('https:') else {'ok':None,'why':'The page came without a secure connection.'}
-        del seen['size'];out={**seen,'ok':True,'status':response.status if response else 0,'finalUrl':page.url[:2000],'sha256':sha,'bytes':len(png),'view':[w,h],'asks':asks,'marks':[m for m in seen['marks'] if m['y']<h],'textSha256':hashlib.sha256(seen['text'].encode()).hexdigest()}
+        del seen['size'];out={**seen,'ok':True,'status':response.status if response else 0,'finalUrl':page.url[:2000],'hops':hops,'sha256':sha,'pageSha256':source,'bytes':len(png),'view':[w,h],'asks':asks,'marks':[m for m in seen['marks'] if m['y']<h],'textSha256':hashlib.sha256(seen['text'].encode()).hexdigest()}
         if cert: out['certificate']=cert
     except Error as x:
         said=str(x).split('\n')[0];bad=next((v for k,v in CERT.items() if k in said),'Its certificate is broken.' if 'ERR_CERT' in said or 'ERR_SSL' in said else '')
         if bad and not trust and not practice:
-            out=await look(browser,name,url,shots,practice,step,True);out['certificate']={'ok':False,'why':bad};return out
-        if again and not practice and re.search('ERR_(CONNECTION|EMPTY|TUNNEL|SSL_PROTOCOL)',said): return await look(browser,name,url,shots,practice,step,trust,False)
+            out=await look(browser,name,url,shots,practice,step,True,turn=turn);out['certificate']={'ok':False,'why':bad};return out
+        if again and not practice and re.search('ERR_(CONNECTION|EMPTY|TUNNEL|SSL_PROTOCOL)',said): return await look(browser,name,url,shots,practice,step,trust,False,turn)
         out={'ok':False,'error':next((v for k,v in WHY.items() if k in said),'The page could not be opened.')}
         if bad: out['certificate']={'ok':False,'why':bad}
     finally: await context.close()
     out['refused']=sorted(refused)[:20]
     if blocked: out['kept']=sorted(blocked)[:20]
     return out
-async def _open(url,shots,practice,step,lookup):
+async def _open(url,shots,practice,step,lookup,turn=0):
     from playwright.async_api import async_playwright
     async with async_playwright() as p,net.Gate(lookup or net.public) as gate:
         extra={} if practice else dict(chromium_sandbox=True,proxy={'server':f'http://127.0.0.1:{gate.port}'},args=['--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--disable-background-networking','--dns-prefetch-disable'])
         browser=await p.chromium.launch(**extra)
         async def one(name):
             step(name,'now','')
-            try: v=await asyncio.wait_for(look(browser,name,url,shots,practice,step),70)
+            try: v=await asyncio.wait_for(look(browser,name,url,shots,practice,step,turn=turn),70)
             except asyncio.TimeoutError: v={'ok':False,'error':'The site took too long.','refused':[]}
             step(name,'ok' if v['ok'] else 'warn',(v['title'] or 'The page has no title')[:90] if v['ok'] else v['error']);return name,v
         try: views=dict(await asyncio.gather(*(one(n) for n in PROFILES)))
@@ -147,8 +171,8 @@ def _run(job):
             if left: loop.run_until_complete(asyncio.gather(*left,return_exceptions=True))
             loop.run_until_complete(loop.shutdown_asyncgens())
         finally: loop.close()
-def visit(url,shots,online=False,step=lambda id,state,text:None,lookup=None,weights=None,ask_age=net.age):
-    """The whole check, without the local AI. online: the officer said yes to opening this real site now."""
+def visit(url,shots,online=False,step=lambda id,state,text:None,lookup=None,weights=None,ask=net.about,turn=0):
+    """The whole check, without the local AI. online: the officer said yes to opening this real site now. turn: how often it was checked before."""
     clean,host,practice=parse(url);shots=Path(shots);shots.mkdir(parents=True,exist_ok=True);step('address','now','');typed=url if '://' in (url or '') else clean;a=rules.call('inspectAddress',typed)
     if not practice:
         if host.endswith(('.example','.test','.invalid','.localhost')) or host=='localhost': raise LabError('Names like this are kept for examples. No real site can use them.')
@@ -162,28 +186,33 @@ def visit(url,shots,online=False,step=lambda id,state,text:None,lookup=None,weig
         except net.Refused: raise LabError('This address is inside a private network, so KAVAL will not open it.')
         if (urlsplit(clean).port or 443) not in net.PORTS: raise LabError('This address uses an unusual door number. KAVAL will not open it.')
     step('address','warn' if a.get('signs') else 'ok',a['signs'][0]['label'] if a.get('signs') else a['owner']['why'] if a.get('owner') else 'Nothing odd in the address itself')
-    age=None;network=None
-    if practice: views,_=_run(_open(clean,shots,True,step,None))
+    network=None
+    if practice: views,_=_run(_open(clean,shots,True,step,None,turn));about=practice_sites.about(host,turn)
     else:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(1) as x:
-            step('age','now','');later=x.submit(ask_age,a.get('registered',host),any(s['id']=='free' for s in a.get('signs',[])))
+            step('age','now','');later=x.submit(ask,urlsplit(clean).hostname,a.get('registered',host),found or [],any(s['id']=='free' for s in a.get('signs',[])),urlsplit(clean).port or 443)
             if not found: views={n:{'ok':False,'error':'No site with this name was found.','refused':[]} for n in PROFILES};[step(n,'warn','No site with this name was found.') for n in PROFILES]
             else:
                 views,network=_run(_open(clean,shots,False,step,lookup))
                 if not any(v['ok'] for v in views.values()) and clean.startswith('https:') and '://' not in url:
                     plain='http'+clean[5:];v,n=_run(_open(plain,shots,False,step,lookup)) # nobody typed https, and the site may not have it
                     if any(x['ok'] for x in v.values()): clean,views,network=plain,v,n
-            age=later.result();step('age','ok' if 'on' in age else 'warn',('Registered on '+age['on']) if 'on' in age else 'The registry could not say')
+            about=later.result();age=about['age'];step('age','ok' if 'on' in age else 'warn','. '.join(t for t in (('Registered on '+age['on']) if 'on' in age else 'The registry could not say',('hosted by '+(about.get('hosting') or about['network'])) if about.get('hosting') or about.get('network') else '') if t))
     step('compare','now','')
     for v in views.values():
         if v['ok']:
             found=rules.call('extractFindings',{'story':v['text'],'contact':'','role':'unknown'})
             v['payments']=[f['value'] for f in found if f['kind']=='upi'];v['phones']=[f['value'] for f in found if f['kind'] in('phone','whatsapp')][:12]
             v['marks']=[m for m in v['marks'] if m['kind']!='pay' or m['text'].lower() in v['payments']]
+            for q in v['qr']:
+                u=rules.call('upiLink',q['says'])
+                if u and u['id'] not in v['payments']: v['payments'].append(u['id'])
             v['signs']=rules.call('warningSigns',{'story':v['text'],'payee':'','findings':found})
     c={'id':'V-'+uuid.uuid4().hex[:12],'url':clean if a.get('ok') is False or '@' not in typed.split('/')[2] else a['url'],'host':host,'at':now(),'real':not practice,'views':views,'result':compare(views),'live':any(v['ok'] and v['status']<400 for v in views.values())}
-    if not practice: c.update(age=age,network=network,certificate=next((v['certificate'] for v in (views['phone'],views['scanner']) if v.get('certificate')),None))
+    c['age']=about.pop('age');c['about']=about
+    if practice: c['certificate']={'ok':True,'issuer':about['cert']['issuer'],'until':about['cert']['until']} if c['live'] else None
+    else: c.update(network=network,certificate=next((v['certificate'] for v in (views['phone'],views['scanner']) if v.get('certificate')),None))
     step('compare','warn' if c['result']['status'] in('hiding','unknown','gone') else 'ok',c['result']['title']);c['judged']=judge(c,weights);return c
 def judge(c,weights=None):
     """Fixed rules only. The picture reader may add a name it read, and the rules compare it with the address."""

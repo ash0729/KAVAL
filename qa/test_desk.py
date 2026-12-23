@@ -98,15 +98,15 @@ def older_data_is_upgraded(_):
         copy=sqlite3.connect(d/'kaval.db.before-v2');assert copy.execute('PRAGMA user_version').fetchone()[0]==1 and copy.execute('SELECT COUNT(*) FROM notices').fetchone()[0]==1;copy.close()
         assert flag(a,{'batchId':b},'Z-1',1,'Dismissed').json()['by']=='Officer A (practice)'
 def every_connection_explains_itself(a):
-    c=a.get(K+'sources').json()['connections'];assert len({x['id'] for x in c})==len(c)==14 and {x['side'] for x in c}=={'in','check','out'}
+    c=a.get(K+'sources').json()['connections'];assert len({x['id'] for x in c})==len(c)==15 and {x['side'] for x in c}=={'in','check','out'}
     for x in c: assert all(x[k] for k in ('id','name','how','about','leaves','state','stateText')) and x['how'] in ('built in','file','by hand','off') and (x['text'] or x['id']=='places'),x
     assert {x['id'] for x in c if x['state']=='never'}=={'portals','sending'} and next(x for x in c if x['id']=='bank')['state']=='waiting'
-    for s in ('bank','telecom','sites'): raw=a.get(K+f'sources/{s}/sample.csv');assert raw.status==200 and a.upload(K+f'sources/{s}/file','mine.csv',raw.body).status==201,s
+    for s in ('bank','telecom','sites','blacklist'): raw=a.get(K+f'sources/{s}/sample.csv');assert raw.status==200 and a.upload(K+f'sources/{s}/file','mine.csv',raw.body).status==201,s
     assert a.post(K+'sources/bank/practice').status in (200,201);assert a.get(K+'sources/none/sample.csv').status==404
 def the_single_page_lists_the_same_connections(_):
     from scripts.connections import copy
     assert copy()==(ROOT/'ui/connections.js').read_text(encoding='utf8'),'run scripts/connections.py'
-    page=(ROOT/'ui/sample.js').read_text(encoding='utf8');said=json.loads(page.split('window.practiceSources=')[1].strip().rstrip(';'));assert said=={n:(ROOT/f'qa/sources/{n}.csv').read_text(encoding='utf8') for n in ('bank','telecom','sites')}
+    page=(ROOT/'ui/sample.js').read_text(encoding='utf8');said=json.loads(page.split('window.practiceSources=')[1].strip().rstrip(';'));assert said=={n:(ROOT/f'qa/sources/{n}.csv').read_text(encoding='utf8') for n in ('bank','telecom','sites','blacklist')}
 def reply_files_are_read_with_care(a):
     up=lambda rows,name='r.xlsx',s='bank':a.upload(K+f'sources/{s}/file',name,xlsx(('Reply',rows)));H=['UPI ID','Current status','Opened on','Closed on','Branch','Letter number','Dated']
     r=up([['Reply from the bank'],[],H,['Ab.Shop@ybl','ACTIVE','02/11/2026','','Trichy','L-1','19.12.26'],['not an id','Active','','','','L-2','2026-12-19'],['cc.shop@ybl','On hold','31/02/2026','','Mumbai','L-3','2026-12-19'],['dd.shop@ybl','Active','','','','','2026-12-19'],['ee.shop@ybl','Active','','','','L-5','soon'],['Ab.Shop@ybl','active','02/11/2026','','Trichy','L-1','19.12.26']])
@@ -160,7 +160,7 @@ def ready_notice(a,url=URL,site='neithal-lnvest.example'):
 def notices_need_a_second_person(a):
     b,r=ready_notice(a);x=a.post(K+'drafts',draft(a,b,r)).json();ref=x['ref'];assert a.get(K+f'papers/{ref}.zip').status==409 and a.get(K+f'papers/{ref}.docx').status==409,'a file came out before approval'
     assert verdict(a,ref).status==403;a.use('sp');y=verdict(a,ref);assert y.status==422 and 'rank' in y.json()['fields'],'a junior officer approved it'
-    a.use('dig');assert verdict(a,ref,'return').status==422;p=a.get(K+f'papers/{ref}/details').json();assert p['checks']['ready'] and len(p['checks']['items'])==11 and 'code' in p and not p['code']
+    a.use('dig');assert verdict(a,ref,'return').status==422;p=a.get(K+f'papers/{ref}/details').json();assert p['checks']['ready'] and len(p['checks']['items'])==12 and 'code' in p and not p['code']
     assert verdict(a,ref,'return',note='Wrong page').json()['state']=='returned' and verdict(a,ref).status==409
     a.use('officer');ref=a.post(K+'drafts',draft(a,b,r)).json()['ref'];v=a.get(K+'batches/'+b['batchId']).json()['decisions'][r['id']]['version'];flag(a,b,r['id'],v,'Dismissed');a.use('dig');y=verdict(a,ref);assert y.status==422 and 'decision' in y.json()['fields'],'it was approved although the complaint had been dismissed'
     a.use('officer');flag(a,b,r['id'],v+1);a.use('dig');y=verdict(a,ref).json();assert y['state']=='approved' and re.fullmatch(r'[A-Z2-7]{4}(-[A-Z2-7]{4}){2}',y['code']) and '<svg' in y['qr']

@@ -187,8 +187,8 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
             if p['kind']=='notice':
                 r,c,g=gate(d,d['reviewer'],u)
                 if not g['ready']: raise Problem(422,'not-ready','This notice cannot be approved. '+next(i['label']+': '+i['reason'] for i in g['items'] if i['status']!='pass'),[i['id'] for i in g['items'] if i['status']!='pass'])
-                done['capture']=app.state.capture_facts(c);done['fingerprint']=notices.fingerprint(done);code=notices.make_code(key,ref,done['fingerprint']);x=intel(p['batch']);names={k['value'] for k in x['clues'] if r['id'] in k['ids']}
-                parts={'checks':g,'complaint':{**r,'decision':load(p['batch'])['decisions'].get(r['id'])},'captures':[c],'history':[e for e in store.events(limit=100000) if e['data'].get('ref')==ref or e['data'].get('batch')==p['batch'] and e['data'].get('id')==r['id']],'intel':{'clues':[k for k in x['clues'] if k['value'] in names],'disagreements':[k for k in x['disagreements'] if r['id'] in k['complaints']]}}
+                done['capture']=app.state.capture_facts(c);done['site']=app.state.site_facts(c['host'],d['ground']);done['fingerprint']=notices.fingerprint(done);code=notices.make_code(key,ref,done['fingerprint']);x=intel(p['batch']);names={k['value'] for k in x['clues'] if r['id'] in k['ids']}
+                parts={'checks':g,'complaint':{**r,'decision':load(p['batch'])['decisions'].get(r['id'])},'captures':[c],'website':app.state.site_profile(c['host']),'history':[e for e in store.events(limit=100000) if e['data'].get('ref')==ref or e['data'].get('batch')==p['batch'] and e['data'].get('id')==r['id']],'intel':{'clues':[k for k in x['clues'] if k['value'] in names],'disagreements':[k for k in x['disagreements'] if r['id'] in k['complaints']]}}
                 file=notices.notice_pack(done,code,parts,store.last_hash(),shots)
             else:
                 ok,still=same(p,u)

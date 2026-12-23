@@ -25,11 +25,20 @@ def _page(d,foot):
         s.page_width,s.page_height=Cm(21),Cm(29.7);s.left_margin=s.right_margin=Cm(2.2);s.top_margin=s.bottom_margin=Cm(2)
         s.footer.paragraphs[0].text=foot
     st=d.styles['Normal'];st.font.name='Segoe UI';st.font.size=Pt(10.5)
+def _site_rows(n):
+    """Who registered and hosts the page, so the officer knows whom to write to."""
+    s=n.get('site') or {}
+    return [(a,b) for a,b in (('Kind of website',s.get('kind','')+(', confirmed by '+s['by'] if s.get('by') else '')),('Name registered on',s.get('registered','')),('Registered through',', '.join(x for x in (s.get('registrar',''),s.get('abuse','')) if x)),('Hosted by',', '.join(x for x in (s.get('hosting',''),s.get('hostAbuse',''),s.get('country','')) if x)),('Server address',', '.join(s.get('ips',[]))),('Payment IDs on the page',', '.join(s.get('payments',[])))) if b]
 def docx(n,code,shots):
     d=Document();_page(d,f'{n["ref"]}   Verification code {code}')
     d.add_heading('Draft request to remove a web page',1)
     d.add_paragraph('The legal wording on this page is a placeholder. It must be approved by the police legal team before any use.')
     _facts(d,[('Reference',n['ref']),('Exact address',n['url']),('Reason chosen',n['ground']),('Complaint',n['id']+', '+n['district']),('Reviewed by',n['reviewer']),('Approving officer',n['approver']+', '+n['rank']),('Approval file number',n['reference']),('Prepared',when(n['at'])),*([('Approved',when(n['approvedAt']))] if n.get('approvedAt') else [])])
+    if n.get('site'):
+        d.add_heading(n['site']['words']['heading']+' (placeholder)',2)
+        for x in n['site']['words']['text']: d.add_paragraph(clean(x))
+        d.add_heading('About the website',2);_facts(d,_site_rows(n));d.add_heading('Warning signs found',2)
+        for x in n['site']['flags']: d.add_paragraph(clean(x),style='List Bullet')
     d.add_heading('What KAVAL recorded',2)
     d.add_paragraph(n['capture']['title']+'. '+' '.join(n['capture']['reasons']))
     for x in n['capture'].get('signs',[]): d.add_paragraph(clean(x),style='List Bullet')
@@ -68,13 +77,15 @@ def _captures(captures,shots):
             p=Path(shots)/(v.get('sha256','none')+'.png')
             if p.exists(): files[f'{c["id"]}/{who}.png']=p.read_bytes()
             if v.get('text'): files[f'{c["id"]}/{who}.txt']=v['text'].encode()
+            q=Path(shots)/(v.get('pageSha256','none')+'.html.gz')
+            if v.get('pageSha256') and q.exists(): files[f'{c["id"]}/{who}-page-source.html.gz']=q.read_bytes()
     return files
 def case_pack(record,captures,history,intel,shots):
     return zipped({'complaint.json':dump(record),'other-sources.json':dump(intel),'history.json':dump(history),**_captures(captures,shots)},'KAVAL evidence pack for one complaint. Invented practice data.')
 def notice_pack(n,code,parts,history_end,shots):
     """The approved notice with everything it rests on."""
     about={'what':'Evidence for one draft notice. Invented practice data. Not issued.','ref':n['ref'],'code':code,'fingerprint':n['fingerprint'],'preparedBy':n['reviewer'],'approvedBy':n['approver'],'rank':n['rank'],'approvedAt':n['approvedAt'],'historyFingerprint':history_end}
-    return zipped({'about.json':dump(about),'notice.docx':docx(n,code,shots),'notice.pdf':pdf(n,code,shots),'checks.json':dump(parts['checks']),'complaint.json':dump(parts['complaint']),'other-sources.json':dump(parts['intel']),'history.json':dump(parts['history']),**_captures(parts['captures'],shots)},f'KAVAL evidence for draft notice {n["ref"]}. Invented practice data. Nothing here has been sent or issued.')
+    return zipped({'about.json':dump(about),'notice.docx':docx(n,code,shots),'notice.pdf':pdf(n,code,shots),'checks.json':dump(parts['checks']),'website.json':dump(parts.get('website')),'complaint.json':dump(parts['complaint']),'other-sources.json':dump(parts['intel']),'history.json':dump(parts['history']),**_captures(parts['captures'],shots)},f'KAVAL evidence for draft notice {n["ref"]}. Invented practice data. Nothing here has been sent or issued.')
 KIND={'payment':'Payment ID','phone':'Phone','site':'Site'}
 def _i4c(c):
     x=c['i4c']
@@ -150,9 +161,10 @@ def pdf(n,code,shots):
             im=Image.open(p).convert('RGB');im=im.crop((0,0,im.width,min(im.height,im.width*(2 if w=='phone' else 1))));im.thumbnail((900,1100));f=io.BytesIO();im.save(f,'JPEG',quality=80);pics+=f'<figure><figcaption>What the {h(w)} was shown</figcaption><img src="data:image/jpeg;base64,{base64.b64encode(f.getvalue()).decode()}"></figure>'
     facts=[('Reference',n['ref']),('Exact address',n['url']),('Reason chosen',n['ground']),('Complaint',n['id']+', '+n['district']),('Reviewed by',n['reviewer']),('Approving officer',n['approver']+', '+n['rank']),('Approval file number',n['reference']),('Prepared',when(n['at'])),*([('Approved',when(n['approvedAt']))] if n.get('approvedAt') else [])]
     signs=''.join(f'<li>{h(clean(x))}</li>' for x in n['capture'].get('signs',[]))+''.join(f'<li>{h(f["label"])} ({h(f["how"])}): “{h(clean(f["text"]))}”</li>' for f in n['capture']['flags'])
+    about='' if not n.get('site') else f'<h2>{h(n["site"]["words"]["heading"])} (placeholder)</h2>'+''.join(f'<p>{h(clean(x))}</p>' for x in n['site']['words']['text'])+f'<h2>About the website</h2><table>{"".join(row(*f) for f in _site_rows(n))}</table><h2>Warning signs found</h2><ul>{"".join(f"<li>{h(clean(x))}</li>" for x in n["site"]["flags"])}</ul>'
     page=f'''<!doctype html><meta charset="utf-8"><title>{h(n["ref"])}</title><style>@page{{size:A4;margin:18mm 18mm 20mm}}*{{box-sizing:border-box}}body{{font:10.5pt/1.5 "Segoe UI","Nirmala UI",sans-serif;color:#111;margin:0}}.draft{{border:2px solid #b3261e;color:#b3261e;font-weight:700;text-align:center;padding:5px}}h1{{font:700 22pt/1.1 Bahnschrift,"Segoe UI",sans-serif;margin:16px 0 6px}}h2{{font:700 13pt Bahnschrift,"Segoe UI",sans-serif;margin:18px 0 4px}}table{{width:100%;border-collapse:collapse}}th,td{{border:1px solid #bbb;padding:5px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}}th{{width:32%;background:#f0f0f0;font-weight:600}}.pics{{display:flex;gap:14px;break-inside:avoid}}figure{{margin:0;flex:1}}figure:last-child{{flex:.42}}figcaption{{font-weight:600;margin-bottom:4px}}img{{width:100%;max-height:75mm;object-fit:contain;object-position:left top;border:1px solid #bbb}}.code{{display:flex;align-items:center;gap:20px;break-inside:avoid}}.code b{{font:700 20pt Bahnschrift,monospace;letter-spacing:.06em}}.code svg{{width:28mm;height:28mm}}.next{{break-before:page}}</style>
 <div class="draft">DRAFT FOR INTERNAL CHECKING. NOT ISSUED. SYNTHETIC DATA.</div><h1>Draft request to remove a web page</h1><p>The legal wording on this page is a placeholder. It must be approved by the police legal team before any use.</p><table>{"".join(row(*f) for f in facts)}</table>
-<h2>What KAVAL recorded</h2><p>{h(n["capture"]["title"])}. {h(clean(" ".join(n["capture"]["reasons"])))}</p><ul>{signs}</ul><div class="pics">{pics}</div>
+{about}<h2>What KAVAL recorded</h2><p>{h(n["capture"]["title"])}. {h(clean(" ".join(n["capture"]["reasons"])))}</p><ul>{signs}</ul><div class="pics">{pics}</div>
 <h2>How to check this draft is real</h2><p>Contact the issuing office using a number you already have, not one from this page. Give them the reference and this code:</p><div class="code">{qr_svg(f"KAVAL {n['ref']} {code}")}<b>{h(code)}</b></div>
 <div class="next draft">DRAFT FOR INTERNAL CHECKING. NOT ISSUED. SYNTHETIC DATA.</div><h1>Details to help prepare the Section 63 certificate</h1><p>This page only fills in technical details. The person responsible for the device and an expert must check, complete and sign the certificate themselves.</p>
 <table>{row('Device',platform.node()+', '+platform.system()+' '+platform.release())}{row('Program','KAVAL prototype')}{row('Fingerprint method','SHA-256')}{row('Site checked at',when(n['capture']['at'])+' ('+n['capture']['at']+')')}{"".join(row('Screenshot, '+w,v['sha256']) for w,v in n['capture']['files'].items())}{row('This notice',n['fingerprint'])}</table><p style="margin-top:22mm">Name and signature of person responsible: ______________________________</p><p style="margin-top:14mm">Name and signature of expert: ______________________________</p>'''
@@ -188,4 +200,22 @@ def results_book(b,t):
                 if i==1: cell.font=Font(bold=True,color='FFFFFF');cell.fill=PatternFill('solid',fgColor='0B4A34')
         for j,x in enumerate(wide,1): s.column_dimensions[get_column_letter(j)].width=x
         s.freeze_panes='B2';s.auto_filter.ref=s.dimensions
+    f=io.BytesIO();w.save(f);return f.getvalue()
+def sites_book(t):
+    """One row for each website, with every detail the Wing asks for."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment,Font,PatternFill
+    from openpyxl.utils import get_column_letter
+    w=Workbook();w.remove(w.active)
+    for name,head,rows,wide in (('Websites',t['head'],t['rows'],t['wide']),('About',['What','Value'],[['Made',when(datetime.now(timezone.utc).isoformat())],['Red-flag percent','The share of checks that raised a warning. Stronger checks count more. It is not a measure of guilt.'],['Read this first','Everything here is a lead for an officer to check. It is not proof. Unknown never means safe.'],['The suggested kind','A suggestion by fixed rules. The officer column holds the answer of a person.']],[26,90])):
+        s=w.create_sheet(name)
+        for i,r in enumerate([head,*rows],1):
+            for j,v in enumerate(r,1):
+                cell=s.cell(i,j);number=isinstance(v,(int,float)) and not isinstance(v,bool) and i>1;cell.value=v if number else clean(v)[:32000]
+                if not number: cell.data_type='s'
+                cell.alignment=Alignment(wrap_text=True,vertical='top')
+                if i==1: cell.font=Font(bold=True,color='FFFFFF');cell.fill=PatternFill('solid',fgColor='0B4A34')
+        for j,x in enumerate(wide,1): s.column_dimensions[get_column_letter(j)].width=x
+        s.freeze_panes='E2' if name=='Websites' else 'A2'
+        if rows: s.auto_filter.ref=s.dimensions
     f=io.BytesIO();w.save(f);return f.getvalue()

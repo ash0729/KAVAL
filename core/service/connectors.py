@@ -51,6 +51,7 @@ ALL=[
  FileConnector(id='bank',name='Bank replies',about='What a bank wrote back about a payment ID.'),
  FileConnector(id='telecom',name='Phone company replies',about='What a phone company wrote back about a number.'),
  FileConnector(id='sites',name='Reported site lists',about='Sites another office has listed.'),
+ FileConnector(id='blacklist',name='Blacklists',about='Sites on an approved blacklist, with the reason and how reliable the list is.'),
  Lab(id='lab',name='Website check',side='check',about='Opens a site twice, as a computer and as a phone, and compares.',leaves='Practice sites: nothing. A real site is opened only after you say yes, and it can see this computer’s internet address.',page='lab'),
  Register(id='register',name='Website register',side='check',about='The public list that says how old a web name is.',leaves='Only the web name you asked about, after you say yes.',page='lab'),
  Watch(id='watch',name='Look-alike list',side='check',about='Banks, brokers and offices that scammers like to copy.',page='complaints'),

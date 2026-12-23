@@ -7,7 +7,8 @@ const REPLY={ref:['Reply number',1,/repl|ref|letter|number|no\b/i],on:['Reply da
 const SOURCES={
  bank:{label:'Bank reply',kind:'payment',columns:{value:['Payment ID',1,/upi|vpa|payment|beneficiary|payee/i],state:['Status',1,/status|state/i],since:['Opened on',0,/open|since|start/i],until:['Closed on',0,/clos|until|end/i],place:['Branch district',0,/branch|district|place|city/i],...REPLY},states:{active:'working',frozen:'stopped',blocked:'stopped',closed:'stopped'}},
  telecom:{label:'Phone company reply',kind:'phone',columns:{value:['Phone number',1,/phone|mobile|msisdn/i],state:['Status',1,/status|state/i],since:['Active since',0,/since|activ|start/i],until:['Stopped on',0,/stop|disconnect|until|end/i],place:['Area',0,/area|district|place|circle/i],...REPLY},states:{active:'working',disconnected:'stopped',blocked:'stopped'}},
- sites:{label:'Reported site list',kind:'site',columns:{value:['Site',1,/site|domain|url|web/i],state:['Listed as',1,/listed|status|state|type/i],ref:['Entry number',1,/entry|ref|number|no\b/i],on:['Date',1,/date|on\b/i]},states:{reported:'reported',genuine:'genuine','taken down':'stopped'}}
+ sites:{label:'Reported site list',kind:'site',columns:{value:['Site',1,/site|domain|url|web/i],state:['Listed as',1,/listed|status|state|type/i],ref:['Entry number',1,/entry|ref|number|no\b/i],on:['Date',1,/date|on\b/i]},states:{reported:'reported',genuine:'genuine','taken down':'stopped'}},
+ blacklist:{label:'Blacklist',kind:'site',columns:{value:['Site',1,/site|domain|url|web/i],state:['Listed as',1,/listed|status|state|type/i],ref:['Entry number',1,/entry|ref|number|no\b/i],on:['Date',1,/date|on\b/i],reason:['Reason',0,/reason|categor|why/i],trust:['How reliable',0,/reliab|confiden|trust/i]},states:{blacklisted:'reported',blocked:'stopped',suspected:'suspected',removed:'removed'}}
 }
 const KINDS={payment:'Payment ID',phone:'Phone',site:'Site'}
 const siteKey=v=>{const m=/^(?:https?:\/\/)?(?:www\.)?([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(?:[\/:?#].*)?$/i.exec(v.trim());return m?m[1].toLowerCase():null}
@@ -46,6 +47,7 @@ function readSource(id,rows,nums){
   const word=get('state').toLowerCase(),known=Object.hasOwn(S.states,word),state=known?S.states[word]:'unknown',r={source:id,label:S.label,kind:S.kind,value,word:known?word:'unknown',state,on,ref:get('ref'),row:n}
   if(state==='unknown')warnings.push(`Row ${n}: “${get('state').slice(0,30)}” is not a status KAVAL knows. It is kept as unknown.`)
   for(const k of ['since','until'])if(get(k)){const d=dateOf(get(k));if(d)r[k]=d;else warnings.push(`Row ${n}: the date “${get(k).slice(0,20)}” was not understood and left blank.`)}
+  for(const k of ['reason','trust'])if(get(k))r[k]=get(k).slice(0,120)
   if(get('place'))r.place=K.placeOf(get('place'))||get('place').slice(0,60)
   const key=JSON.stringify([r.value,r.word,r.on,r.ref]);if(seen.has(key))return skip('it repeats an earlier line.')
   seen.add(key);records.push(r)
@@ -76,7 +78,7 @@ function rolesOf(r){
 
 // ---- Disagreements ----
 const LEVEL={stop:0,check:1,note:2}
-const WORDS={active:'still working',frozen:'frozen',blocked:'blocked',closed:'closed',disconnected:'disconnected','taken down':'already taken down',reported:'reported for fraud',genuine:'the genuine site',unknown:'status not clear'}
+const WORDS={active:'still working',frozen:'frozen',blocked:'blocked',closed:'closed',disconnected:'disconnected','taken down':'already taken down',blacklisted:'on a blacklist',suspected:'suspected',removed:'taken off the list',reported:'reported for fraud',genuine:'the genuine site',unknown:'status not clear'}
 const dayOf=at=>new Date(Date.parse(at)+198e5).toISOString().slice(0,10) // the day in India
 const plain=d=>d?new Date(d.slice(0,10)+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'}):''
 /* input: {results, records, checks, captures, watchlist, settled}

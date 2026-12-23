@@ -5,7 +5,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root))
 def copy():
     from core.service import connectors;from core.service.store import Store
-    s=Store(Path(tempfile.mkdtemp())/'empty.db');APP={'complaints':'You can open a CSV here. Excel needs the KAVAL app.','lab':'Recorded checks of 10 practice sites.','register':'Needs the KAVAL app.','ai':'Recorded answers only.','i4c':'Needs the KAVAL app, because two people must sign in.','places':'Works here too.','package':'You can see the checks here. Making the file needs the KAVAL app.','notice':'You can see the checks here. Making the file needs the KAVAL app.'};out=[]
+    s=Store(Path(tempfile.mkdtemp())/'empty.db');APP={'complaints':'You can open a CSV here. Excel needs the KAVAL app.','lab':'Recorded checks of 12 practice sites.','register':'Needs the KAVAL app.','ai':'Recorded answers only.','i4c':'Needs the KAVAL app, because two people must sign in.','places':'Works here too.','package':'You can see the checks here. Making the file needs the KAVAL app.','notice':'You can see the checks here. Making the file needs the KAVAL app.'};out=[]
     for c in connectors.ALL:
         x=c.show(s,set());x['canSwitch']=False;x.pop('files',None);x['text']=APP.get(c.id,x['text'])
         if c.id in ('i4c','package','notice','ai','register'): x['state'],x['stateText']='stopped','Needs the app'

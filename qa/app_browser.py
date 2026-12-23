@@ -1,5 +1,5 @@
 """Uses the real app in a real browser, start to finish. Run: python qa/app_browser.py [--part 1/3] [--ai]"""
-import io,json,sys,zipfile
+import io,json,sqlite3,sys,time,zipfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]));sys.stdout.reconfigure(encoding='utf8')
 from playwright.sync_api import sync_playwright
@@ -66,11 +66,14 @@ def decisions_stay_after_reload(pg,app):
     assert 'another window' in text(pg,'#msg') and 'Lead dismissed' in text(pg,'#detail'); other.close()
     with pg.expect_download() as d: pg.click('#pack')
     z=zipfile.ZipFile(d.value.path()); assert 'fingerprints.txt' in z.namelist() and json.loads(z.read('complaint.json'))['id']==id
+def confirm_kind(pg):
+    """The notice gate wants an officer to say what kind of site it is. Then back to the notice."""
+    pg.click('[data-kind]'); pg.wait_for_selector('#pfForm'); pg.locator('#pfForm [value=accepted]').check(force=True); pg.click('#pfForm .primary'); pg.wait_for_selector('#jKind .answer:has-text("I agree")'); view(pg,'notices')
 def whole_story(pg,app):
     pg.click('.herotext .go'); pg.wait_for_selector('.graph'); pg.click('.node >> nth=0'); pg.wait_for_selector('.story'); pg.click('[data-visit]'); pg.wait_for_selector('#verdict',timeout=45000)
     assert 'Do not trust this site' in text(pg,'#verdict') and 'hiding something' in text(pg,'.stagebox') and 'Checked' in text(pg,'#labResult') and 'Recorded' not in text(pg,'#labResult'); assert pg.evaluate("()=>[...document.querySelectorAll('.eyes img')].every(i=>i.naturalWidth>300)")
     view(pg,'complaints'); pg.click('#review'); pg.click('#notice'); pg.wait_for_selector('[data-check=rank][data-status=block]'); assert pg.is_disabled('#makeDraft')
-    pg.click('#example'); pg.wait_for_selector('#makeDraft:not([disabled])'); pg.click('#makeDraft'); pg.wait_for_selector('#view-notices .desk:has-text("You cannot approve your own paper")'); switch(pg,'dig'); pg.click('#view-notices [data-answer=approve]'); pg.wait_for_selector('#view-notices .ticket'); code=text(pg,'.code')
+    pg.click('#example'); pg.wait_for_selector('[data-check=rank][data-status=pass]'); assert pg.is_disabled('#makeDraft'); confirm_kind(pg); pg.wait_for_selector('#makeDraft:not([disabled])'); pg.click('#makeDraft'); pg.wait_for_selector('#view-notices .desk:has-text("You cannot approve your own paper")'); switch(pg,'dig'); pg.click('#view-notices [data-answer=approve]'); pg.wait_for_selector('#view-notices .ticket'); code=text(pg,'.code')
     with pg.expect_download() as d: pg.click('[data-get=docx]')
     assert d.value.suggested_filename.endswith('-DRAFT.docx') and zipfile.is_zipfile(d.value.path())
     pg.fill('#vCode',code); pg.click('#verifyForm button'); pg.wait_for_selector('#vOut:has-text("Real draft")'); pg.fill('#vCode','AAAA-AAAA-AAAA'); pg.click('#verifyForm button'); pg.wait_for_selector('#vOut:has-text("Not real")')
@@ -96,11 +99,11 @@ def sets_can_be_switched(pg,app):
     pg.click('#openSets'); pg.wait_for_selector('[data-batch] >> nth=2'); pg.click('[data-batch]:has-text("Six linked")'); pg.wait_for_selector('#stats:has-text("6 complaints")'); assert '#' not in text(pg,'#noteText')
 def tour_in_the_app(pg,app):
     pg.click('#startTour')
-    for i in range(10): pg.wait_for_selector(f'#tour:has-text("{i+1} of 10")'); pg.wait_for_selector('.spot',timeout=20000); pg.click('#tourNext')
+    for i in range(11): pg.wait_for_selector(f'#tour:has-text("{i+1} of 11")'); pg.wait_for_selector('.spot',timeout=20000); pg.click('#tourNext')
     assert pg.is_hidden('#tour')
     # Someone in a hurry presses Next without waiting for the website check to finish.
     pg.click('#startTour')
-    for i in range(9): pg.click('#tourNext')
+    for i in range(10): pg.click('#tourNext')
     pg.wait_for_selector('.scores.spot'); pg.wait_for_function("()=>document.querySelectorAll('.spot').length===1"); assert text(pg,'#title')=='Proof'; pg.click('#tourStop'); assert pg.is_hidden('#tour') and pg.locator('.spot').count()==0
 def a_new_address_wins(pg,app):
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('.live'); pg.fill('#labUrl','onlinesbi.sbi'); pg.keyboard.press('Enter'); pg.wait_for_selector('#labYes:has-text("onlinesbi.sbi")'); pg.click('#labOnly'); pg.wait_for_selector('#verdict'); first=text(pg,'#verdict')
@@ -110,6 +113,41 @@ def a_new_address_wins(pg,app):
         pg.wait_for_timeout(200)
     assert done,'the older check was lost'; pg.wait_for_timeout(1500); assert 'onlinesbi.sbi' in text(pg,'#verdict') and text(pg,'#verdict')==first and pg.locator('.eyes img').count()==0,'the older check took over the page'
     pg.fill('#labUrl','not an address'); pg.keyboard.press('Enter'); pg.wait_for_selector('[data-past]'); pg.click('[data-past]'); pg.wait_for_selector('#verdict:has-text("Do not trust this site")')
+def visit(app,*sites):
+    for s in sites: assert app.post('/api/v1/lab/visits',{'url':'https://'+s}).status in (200,201),s
+def every_website_in_one_table(pg,app):
+    import openpyxl
+    visit(app,'neithal-lnvest.example/login','theni-coffee.example/','thamirai-store.example/'); view(pg,'sites'); pg.wait_for_selector('.sitelist'); row=lambda h:f'.sitelist article:has([data-site-open="{h}"])'
+    assert '%' in text(pg,row('neithal-lnvest.example')) and 'Previously reported' in text(pg,row('neithal-lnvest.example')) and 'Low' in text(pg,row('theni-coffee.example')) and 'not a measure of guilt' in text(pg,'#view-sites .lead')
+    pg.fill('#siteFind','investment'); assert pg.locator('.sitelist article').count()==1; pg.fill('#siteFind','no such thing'); assert 'No website fits' in text(pg,'#siteRows'); pg.fill('#siteFind',''); pg.click('[data-show=closed]'); assert 'Not opened yet' in text(pg,'.sitelist') and 'theni-coffee' not in text(pg,'.sitelist'); pg.click('[data-show=all]')
+    pg.click(row('thamirai-store.example')+' [data-site-open]'); pg.wait_for_selector('#jKind #pfForm'); p=app.get('/api/v1/sites/thamirai-store.example').json(); assert f"{p['percent']}%" in text(pg,'.stone') and f"{p['count']} of {p['checks']}" in text(pg,'.stone') and p['note'] in text(pg,'.milestone')
+    assert pg.locator('.fence i').count()==len(p['flags'])==45 and pg.locator('.fence i.yes').count()==p['count']==pg.locator('.flags li').count() and all(f['label'] in text(pg,'#jFlags') for f in p['flags'] if f['state']=='yes')
+    t=text(pg,'#jWho'); assert all(x in t for x in (p['about']['registrar'],p['about']['ips'][0],p['about']['asn'],p['about']['ns'][0],p['about']['hosting'])); t=text(pg,'#jMoney'); assert 'Selvi Traders' in t and 'Not identified' in t and '9000005502@ybl' in t
+    # The officer chooses another kind. Without a remark nothing is saved.
+    first=pg.locator('.flags li').first; first.locator('[data-said=confirmed]').click(); pg.locator('.flags li').last.locator('[data-said=rejected]').click(); pg.locator('#pfForm [value=changed]').check(force=True); pg.select_option('#pfForm [name=type]','phishing'); pg.click('#pfForm .primary'); pg.wait_for_selector('#msg:has-text("short remark")')
+    pg.fill('#pfForm textarea','It copies a known <b>shop</b>'); pg.click('#pfForm .primary'); pg.wait_for_selector('#jKind .answer:has-text("Another kind")'); t=text(pg,'#jKind'); assert 'It copies a known <b>shop</b>' in t and 'Officer A (practice)' in t and pg.locator('#jKind .answer b b').count()==0; q=app.get('/api/v1/sites/thamirai-store.example').json()
+    assert q['percent']<p['percent'] and q['saidType']['id']=='phishing' and f"{q['percent']}%" in text(pg,'.stone') and 'Marked wrong' not in text(pg,'#jFlags') and pg.locator('.flags .struck').count()==1
+    view(pg,'sites'); pg.wait_for_selector(row('thamirai-store.example')+':has-text("Said by an officer")')
+    with pg.expect_download() as d: pg.click('#view-sites a[href*=xlsx]')
+    s=openpyxl.load_workbook(io.BytesIO(open(d.value.path(),'rb').read())).worksheets[0]; cells=[[str(c or '') for c in r] for r in s.iter_rows(values_only=True)]; mine=[r for r in cells if 'thamirai-store.example' in r]; assert len(mine)==1 and any('phishing' in c.lower() for c in mine[0]),mine
+    switch(pg,'auditor'); view(pg,'sites'); pg.wait_for_selector('.sitelist'); pg.click(row('thamirai-store.example')+' [data-site-open]'); pg.wait_for_selector('#jKind'); assert pg.locator('#pfForm,.yesno,#pfWatch').count()==0 and 'can read this but not answer' in text(pg,'#jKind')
+def a_watched_site_warns_on_every_page(pg,app):
+    h='vaigai-gold.example'; visit(app,h+'/'); view(pg,'sites'); pg.wait_for_selector('.sitelist'); pg.click(f'[data-site-open="{h}"]'); pg.wait_for_selector('#pfWatch'); assert 'looked at it once' in text(pg,'#jTime'); pg.click('#pfWatch button'); pg.wait_for_selector('#jTime .answer.good'); assert 'every minute' in text(pg,'#jTime') and 'only while KAVAL is open' in text(pg,'#jTime') and 'Under monitoring' in text(pg,'.statusrow')
+    c=sqlite3.connect(app.data/'kaval.db',timeout=20); c.execute('UPDATE watches SET next=0'); c.commit(); c.close(); until=time.time()+25
+    while not app.get('/api/v1/sites').json()['alerts'] and time.time()<until: time.sleep(.4)
+    pg.wait_for_selector('#jTime .looks .big',timeout=15000); assert 'Payment ID' in text(pg,'#jTime') and 'Timed' in text(pg,'#jTime')
+    pg.wait_for_function("()=>document.querySelector('#navSites').textContent==='1'"); view(pg,'home'); pg.wait_for_selector('#firstList [data-site]:has-text("changed")'); view(pg,'sites'); pg.wait_for_selector('.alerts h2:has-text("1 website changed")'); assert h in text(pg,'.alerts'); pg.click('[data-seen]'); pg.wait_for_selector('.alerts.calm'); assert text(pg,'#navSites')=='' and 'Read by Officer A (practice)' in text(pg,'.alerts')
+    pg.click(f'.sitelist [data-site-open="{h}"]'); pg.wait_for_selector('#pfStop'); pg.click('#pfStop'); pg.wait_for_selector('#pfWatch'); assert not app.get('/api/v1/sites/'+h).json()['watch'] or app.get('/api/v1/sites/'+h).json()['watch']['state']=='off'
+    view(pg,'history'); pg.wait_for_selector('.timeline'); t=text(pg,'.timeline'); assert all(x in t for x in ('Asked KAVAL to look at','every minute, until','vaigai-gold.example changed: ','Read the warning about','stopped looking at')),t[:900]
+def the_office_sets_its_own_red_flags(pg,app):
+    visit(app,'neithal-lnvest.example/login','thamirai-store.example/'); view(pg,'rules'); pg.click('[data-tab=flags]'); pg.wait_for_selector('.ownform'); pg.locator('[name=flag-two-faces][value="0"]').check(force=True); assert pg.locator('#flagSave').count()==0 and 'Only a supervisor' in text(pg,'#ruleSide') and pg.locator('.flagif .moved').count()>=1
+    switch(pg,'dig'); view(pg,'rules'); pg.wait_for_selector('.ownform'); was=app.get('/api/v1/sites/thamirai-store.example').json(); own=lambda k:f'[data-own={k}] form '
+    pg.click(own('flags')+'button'); pg.wait_for_selector('#msg:has-text("at least one word")'); pg.fill(own('flags')+'[name=name]','Scan and pay'); pg.fill(own('flags')+'[name=rest]','scan and pay, send the picture'); pg.click(own('flags')+'button'); pg.wait_for_selector('[data-own=flags] li'); assert text(pg,'#msg')==''
+    pg.fill(own('barred')+'[name=name]','Fast Checkout'); pg.fill(own('barred')+'[name=rest]','fastcheckout-pg.example'); pg.keyboard.press('Enter'); pg.wait_for_selector('[data-own=barred] li')
+    pg.locator('[name=flag-odd-method][value="3"]').check(force=True); pg.evaluate("()=>{const r=document.querySelector('[name=level-medium]');r.value=60;r.dispatchEvent(new Event('input',{bubbles:true}))}"); assert '60%' in text(pg,'.dial:has([name=level-critical])'),'a lower level may not pass a higher one'
+    pg.click('#flagBack'); pg.wait_for_function("()=>!document.querySelector('[data-own=flags] li')"); pg.fill(own('flags')+'[name=name]','Scan and pay'); pg.fill(own('flags')+'[name=rest]','scan and pay'); pg.click(own('flags')+'button'); pg.fill(own('barred')+'[name=name]','Fast Checkout'); pg.fill(own('barred')+'[name=rest]','fastcheckout-pg.example'); pg.click(own('barred')+'button'); pg.wait_for_selector('[data-own=barred] li'); pg.click('#flagSave'); pg.wait_for_selector('#noteText:has-text("Saved")')
+    now_=app.get('/api/v1/sites/thamirai-store.example').json(); yes={f['id'] for f in now_['flags'] if f['state']=='yes'}; assert {'own-scan-and-pay','unapproved-gateway'}<=yes and now_['percent']>was['percent'],(yes,was['percent'],now_['percent'])
+    view(pg,'sites'); pg.wait_for_selector('.sitelist'); pg.click('[data-site-open="thamirai-store.example"]'); pg.wait_for_selector('#jFlags:has-text("Scan and pay")'); assert 'Yes' in text(pg,'#jMoney .sheet>div:has-text("Company not approved")'); view(pg,'history'); pg.wait_for_selector('.timeline'); assert 'red flags' in text(pg,'.timeline').lower()
 def full_guide_opens(pg,app):
     view(pg,'guide')
     with pg.context.expect_page() as new: pg.click('.fullguide')
@@ -123,7 +161,7 @@ def local_ai(pg,app):
     view(pg,'check'); pg.set_input_files('#tryFile',{'name':'chat.png','mimeType':'image/png','buffer':b.getvalue()}); pg.wait_for_selector('#tryNote:has-text("Check the words")',timeout=115000); t=pg.input_value('#tryBox'); print('      AI read:',t.replace('\n',' / ')); assert 'neithal.pay1@ybl' in t and '90000 01101' in t and 'Pay more to get money out' in text(pg,'#tryAnswer')
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('#readPage',timeout=20000); pg.click('#readPage'); pg.wait_for_selector('#aiForm table',timeout=60000); print('      AI form:',' | '.join(text(pg,'#aiForm').split('\n')[1:]))
 RUN={a_real_site_by_a_person:('qa/fakeweb.py',)}
-ALL=[whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
+ALL=[whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,every_website_in_one_table,a_watched_site_warns_on_every_page,the_office_sets_its_own_red_flags,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
 if '--ai' in sys.argv: ALL=[local_ai]
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);names=[x for x in sys.argv[1:] if x.isidentifier()];failed=0;todo=[t for t in ALL if t.__name__ in names] if names else ALL[part-1::parts]

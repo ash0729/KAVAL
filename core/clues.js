@@ -57,7 +57,11 @@ const keyOf=f=>f.kind+':'+f.start+':'+f.end
 // marks: {key:{state,kind,value,start,end,reason,by,at}}. States: confirmed, edited, rejected, added.
 function withMarks(findings,marks,row){
  const spoken=spokenClues(row.story,findings).map(s=>({kind:s.kind,value:s.value,sourceField:'story',start:s.start,end:s.end,status:'unknown',reason:s.reason+' An officer must confirm it.',spoken:true}))
- let all=[...findings,...spoken]
+ // Bank accounts and coin wallets. A number read as one of these is not also a phone number.
+ const more=(K.moneyIds?.(row.story)||[]).filter(m=>!findings.some(f=>f.start<m.end&&m.start<f.end&&!(f.kind==='phone'&&f.status!=='observed'||f.kind==='whatsapp'&&f.status!=='observed'))).map(m=>{
+  const own=/(?:^|[^\p{L}])(?:my|our|en|ennoda|enoda|என்|என்னுடைய|எனது)(?![\p{L}\p{M}])[^.!?\n]{0,40}$/iu.test(row.story.slice(Math.max(0,m.start-70),m.start)),what=m.kind==='account'?'Bank account number':'Coin wallet address ('+m.coin+')'
+  return {kind:m.kind,value:m.value,sourceField:'story',start:m.start,end:m.end,status:own?'excluded':'observed',reason:own?"Written as the complainant's own account.":what+' written in the complaint.'}})
+ let all=[...findings.filter(f=>!more.some(m=>f.start<m.end&&m.start<f.end)),...spoken.filter(f=>!more.some(m=>f.start<m.end&&m.start<f.end)),...more]
  if(marks&&Object.keys(marks).length){
   all=all.map(f=>{
    const m=marks[keyOf(f)];if(!m)return f
@@ -73,12 +77,12 @@ function withMarks(findings,marks,row){
 // One line for every complaint, with everything KAVAL and the officers worked out.
 function resultRows(results,campaigns,decisions,sites={}){
  const of=(r,...kinds)=>[...new Set((r.findings||[]).filter(f=>kinds.includes(f.kind)&&f.status!=='excluded'&&f.status!=='unknown').map(f=>f.value))],by=new Map(campaigns.flatMap(c=>c.complaints.map(id=>[id,c]))),d=id=>decisions instanceof Map?decisions.get(id):decisions[id]
- const head=['Complaint','District','Date','Language','Look at it','Kind of scam','Paid to','Contact','Whose contact','Payment IDs in the text','Phones in the text','Sites in the text','Last site check','Warning signs','Linked group','Complaints in group','Clues an officer marked','Decision','Decided by','Decided at (UTC)','Reason']
+ const head=['Complaint','District','Date','Language','Look at it','Kind of scam','Paid to','Contact','Whose contact','Payment IDs in the text','Phones in the text','Sites in the text','Last site check','Warning signs','Linked group','Complaints in group','Clues an officer marked','Decision','Decided by','Decided at (UTC)','Reason','Telegram','Instagram','Facebook','Email addresses','Bank accounts','Coin wallets']
  const role={reported:'Reported contact',support:'Support contact',victim:'The complainant',unknown:'Not stated'},look={High:'1 First',Review:'2 Next',Routine:'3 Later'}
  const rows=results.map(r=>{const c=by.get(r.id),x=d(r.id),on=x&&x.state!=='Reopened'?x:null,s=of(r,'domain').map(h=>h.replace(/^www\./,'')),m=(r.findings||[]).filter(f=>f.mark)
-  return [r.id,r.district,r.date||'',r.language,look[r.priority]||r.priority,r.type?.label||'',r.payee,r.contact,role[r.role]||r.role,of(r,'upi').join(', '),of(r,'phone','whatsapp').join(', '),s.join(', '),s.map(h=>sites[h]?h+': '+sites[h].title:h+': not checked').join('; '),(r.signs||[]).map(x=>x.label).join(', '),c?c.id:'',c?c.complaints.length:0,m.map(f=>f.value+' '+f.mark.state).join(', '),on?on.state:'Not reviewed',on?.by||'',on?.at||'',on?.reason||'']})
+  return [r.id,r.district,r.date||'',r.language,look[r.priority]||r.priority,r.type?.label||'',r.payee,r.contact,role[r.role]||r.role,of(r,'upi').join(', '),of(r,'phone','whatsapp').join(', '),s.join(', '),s.map(h=>sites[h]?h+': '+sites[h].title:h+': not checked').join('; '),(r.signs||[]).map(x=>x.label).join(', '),c?c.id:'',c?c.complaints.length:0,m.map(f=>f.value+' '+f.mark.state).join(', '),on?on.state:'Not reviewed',on?.by||'',on?.at||'',on?.reason||'',of(r,'telegram').join(', '),of(r,'instagram').join(', '),of(r,'facebook').join(', '),of(r,'email').join(', '),of(r,'account').join(', '),of(r,'crypto').join(', ')]})
  const seen=new Set(),apart=campaigns.flatMap(c=>c.notJoined||[]).filter(n=>{const k=n.ids.join()+n.reason;return !seen.has(k)&&seen.add(k)}).map(n=>[n.ids.join(', '),n.reason])
- return {head,rows,wide:[14,18,12,11,11,18,28,18,16,30,24,32,40,40,14,12,30,14,22,24,34],groupHead:['Group','Kind of scam','Complaints','Districts','Clearest shared clue','First day','Last day','Every shared clue'],groups:campaigns.map(c=>[c.id,c.label,c.complaints.length,c.districts.join(', '),c.lead,c.first,c.last,[...c.keys.map(k=>k.label+' '+k.value+' ('+k.ids.length+')'),...c.weakLinks.map(p=>p.a+' and '+p.b+': '+p.basis.map(b=>b.value).join(' and '))].join('; ')]),apart}
+ return {head,rows,wide:[14,18,12,11,11,18,28,18,16,30,24,32,40,40,14,12,30,14,22,24,34,22,22,30,30,30,40],groupHead:['Group','Kind of scam','Complaints','Districts','Clearest shared clue','First day','Last day','Every shared clue'],groups:campaigns.map(c=>[c.id,c.label,c.complaints.length,c.districts.join(', '),c.lead,c.first,c.last,[...c.keys.map(k=>k.label+' '+k.value+' ('+k.ids.length+')'),...c.weakLinks.map(p=>p.a+' and '+p.b+': '+p.basis.map(b=>b.value).join(' and '))].join('; ')]),apart}
 }
 Object.assign(K,{resultRows,spokenClues,readClue,withMarks,findingKey:keyOf})
 })(globalThis)

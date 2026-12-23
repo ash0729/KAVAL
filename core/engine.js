@@ -110,6 +110,15 @@ function platformLink(host,tail){
   if(/^[A-Za-z]\w{4,31}$/.test(name)&&name!=='joinchat')return {kind:'telegram',value:'@'+name.toLowerCase()}
   return {kind:'telegram',value:'t.me/'+path.join('/')}
  }
+ if(/^(?:m\.)?instagram\.com$/.test(bare)){
+  const name=path[0]==='stories'?path[1]:path[0]
+  if(/^[A-Za-z0-9_.]{2,30}$/.test(name||'')&&!/^(?:p|reels?|explore|accounts|tv|direct|share)$/i.test(name))return {kind:'instagram',value:'@'+name.toLowerCase()}
+ }
+ if(/^(?:(?:m|web|mbasic)\.)?(?:facebook|fb)\.com$/.test(bare)&&path.length){
+  const id=/^profile\.php$/i.test(path[0])?/[?&]id=(\d{5,20})/.exec(tail)?.[1]:'',at=/^(?:groups|pages|people)$/i.test(path[0])?path.slice(0,/^groups$/i.test(path[0])?2:3).join('/'):path[0]
+  if(id)return {kind:'facebook',value:'facebook.com/profile.php?id='+id}
+  if(!/^(?:share|sharer|watch|reel|events|marketplace|photo|photos|login|story\.php|permalink\.php|help|profile\.php)$/i.test(at)&&(path[1]||!/^(?:groups|pages|people)$/i.test(at)))return {kind:'facebook',value:'facebook.com/'+at.toLowerCase()}
+ }
 }
 function contactKey(v){
  const d=v.replace(/[\s()+-]/g,'')
@@ -137,7 +146,7 @@ function extractFindings(row){
  function addAddress(start,end,hostStart,host,value,tail,status,reason){
   const platform=platformLink(host.toLowerCase(),tail)
   add('url',start,end,value,status,reason)
-  if(platform)addPersonal(platform.kind,start,end,platform.value,status,'Read from a '+(platform.kind==='whatsapp'?'WhatsApp':'Telegram')+' link.')
+  if(platform)addPersonal(platform.kind,start,end,platform.value,status,'Read from '+({whatsapp:'a WhatsApp',telegram:'a Telegram',instagram:'an Instagram',facebook:'a Facebook'})[platform.kind]+' link.')
   else if(!/^[\d.]+$/.test(host))add('domain',hostStart,hostStart+host.length,host.toLowerCase(),status,reason)
  }
  // Each pass hides what it consumed, so a later pass cannot read the same text as something else.
@@ -231,7 +240,9 @@ function extractFindings(row){
   else{
    const name=m[1].replace(/\.+$/,'').replace(/\.[A-Z].*$/,'')
    end=start+1+name.length
-   addPersonal('handle',start,end,'@'+name.toLowerCase(),'unknown',platform?.other?'Handle on another platform ('+platform.other+'). Not checked in this version.':'Handle with no platform stated.')
+   const on=/^(?:insta|இன்ஸ்டா)/i.test(platform?.other||'')?'instagram':/^(?:facebook|fb$|பேஸ்புக்)/i.test(platform?.other||'')?'facebook':''
+   if(on)addPersonal(on,start,end,(on==='facebook'?'facebook.com/':'@')+name.toLowerCase(),'inferred','Handle written next to the word '+(on==='facebook'?'Facebook':'Instagram')+'.')
+   else addPersonal('handle',start,end,'@'+name.toLowerCase(),'unknown',platform?.other?'Handle on another platform ('+platform.other+'). Not checked in this version.':'Handle with no platform stated.')
   }
   lastHandle=end
   return end

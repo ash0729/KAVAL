@@ -3,7 +3,7 @@ let noticeFor='',form={},gateResult=null,ticket=null,gateTurn=0
 const FIELDS=['url','ground','reviewer','approver','rank','reference']
 const ready=()=>state.data.filter(r=>decisionOf(r)?.state==='Flagged'&&sitesOf(r).length)
 function startNotice(id){noticeFor=id;openRef.notice='';form={};delete drawn.notices;go('notices')}
-const noticeFix=i=>i.id==='fresh'&&can('lab')?'<button data-lab type="button">Check it now</button>':i.id==='sources'?'<button data-settle type="button">Settle it</button>':''
+const noticeFix=i=>i.id==='fresh'&&can('lab')?'<button data-lab type="button">Check it now</button>':i.id==='sources'?'<button data-settle type="button">Settle it</button>':i.id==='kind'&&(can('decide')||!Api.app)?'<button data-kind type="button">Confirm the kind</button>':''
 const gatesHTML=()=>gateResult?itemsHTML(gateResult,noticeFix):'<p>Checking</p>'
 function verifyHTML(){
  return `<section class="panel"><h2>Is this paper real?</h2><p>A web company or another unit can phone the office, read out these two lines and get a clear answer.</p>${Api.app?`<form class="ask" id="verifyForm"><input id="vRef" aria-label="Reference" placeholder="KVL-20261222-ABC123" value="${e(openRef.notice&&paperData.notice?.code?openRef.notice:'')}" autocomplete="off"><input id="vCode" aria-label="Code" placeholder="ABCD-EFGH-JKLM" autocomplete="off"><button>Check</button></form><p id="vOut" role="status" style="margin-top:12px;font-size:17px"></p>`:'<p>Checking a code needs the KAVAL app, because the secret key stays on that computer.</p>'}</section>`
@@ -39,7 +39,8 @@ box.oninput=box.onchange=ev=>{
 box.onclick=async ev=>{
  if(await paperClick(ev,'notice',drawNotices))return
  const b=ev.target.closest('button');if(!b)return
- if(b.dataset.lab!==undefined){const url=form.url;go('lab');checkSite(url)}
+ if(b.dataset.kind!==undefined){openSite((form.url||'').replace(/^https?:\/\/(www\.)?/i,'').split(/[\/?#]/)[0].toLowerCase()).then(()=>setTimeout(()=>$('jKind')?.scrollIntoView({behavior:calm()?'auto':'smooth',block:'start'}),900))}
+ else if(b.dataset.lab!==undefined){const url=form.url;go('lab');checkSite(url)}
  else if(b.dataset.settle!==undefined){const host=(form.url||'').replace(/^https?:\/\/(www\.)?/i,'').split('/')[0].toLowerCase();clashShow='open';clashAt=(await others()).disagreements.find(d=>d.subject.value===host&&d.level==='stop'&&d.state!=='settled')?.id||'';delete drawn.conflicts;go('conflicts')}
  else if(b.id==='example'){Object.assign(form,{ground:Kaval.GROUNDS[/bank/i.test(form.url)?0:/job/i.test(form.url)?2:/saree|shop|store/i.test(form.url)?3:1],reference:'EXAMPLE/2026/01'},Api.app?{approver:(approvers||[]).find(a=>Kaval.SENIOR.includes(a.rank))?.id||''}:{reviewer:'Officer A (example)',approver:'Officer B (example)',rank:Kaval.SENIOR[0]});if(/^https?:\/\/[^\/]+\/?$/.test(form.url))form.url=form.url.replace(/\/?$/,'/login');drawNotices()}
  else if(b.id==='findOne'){$('search').value='';$('filter').value='site';go('complaints');refilter()}

@@ -227,7 +227,7 @@ def groups_show_what_is_shared(page):
     page.click('[data-pick] >> nth=2'); assert 'marudham-bank-kyc.example' in text(page,'.panel >> nth=0')
     csv(page,HEAD+'A,Salem,English,x,,,unknown\n','one.csv'); view(page,'groups'); assert 'No linked groups' in text(page,'#view-groups')
 def lab_compares_two_visits(page):
-    view(page,'lab'); page.wait_for_selector('#labSites button'); assert page.locator('#labSites button').count()==10
+    view(page,'lab'); page.wait_for_selector('#labSites button'); assert page.locator('#labSites button').count()==12
     words={'neithal-lnvest':('Do not trust this site','This site is hiding something'),'mullai-sarees':('Do not trust this site','This site is hiding something'),'kurinji-j0bs':('Do not trust this site','this alone proves nothing'),'kadan-now':('No strong warning signs','not proof that it is safe'),'quickprofit-desk':('Be careful with this site','the answer is unknown'),'marudham-bank':('This is the real site','belongs to Marudham Bank'),'old-offer':('The site did not answer','does not clear it')}
     for host,want in words.items():
         page.click(f'[data-site="{host}.example"]'); page.wait_for_function('h=>document.querySelector("#verdict")&&labCapture?.host===h+".example"',arg=host); t=text(page,'#labResult'); assert want[0] in text(page,'#verdict') and want[1] in t,(host,t[:300]); assert 'Recorded' in t
@@ -247,7 +247,9 @@ def messages_are_checked_while_typing(page):
 def notices_need_every_check(page):
     view(page,'notices'); assert 'Nothing is ready' in text(page,'#view-notices'); page.click('#findOne'); assert page.input_value('#filter')=='site'
     use(page,'demo'); view(page,'complaints'); page.select_option('#filter','site'); page.click('#review'); page.click('#notice'); page.wait_for_selector('[data-check=rank][data-status=block]')
-    page.click('#example'); page.wait_for_selector('[data-check=rank][data-status=pass]'); left=page.eval_on_selector_all('.gates li:not([data-status=pass])','x=>x.map(i=>i.dataset.check)'); assert set(left)<={'fresh'},left
+    page.click('#example'); page.wait_for_selector('[data-check=rank][data-status=pass]'); left=page.eval_on_selector_all('.gates li:not([data-status=pass])','x=>x.map(i=>i.dataset.check)'); assert set(left)<={'fresh','kind'} and 'kind' in left,left
+    # An officer has to say what kind of site it is first. The page keeps the answer until it is closed.
+    page.click('[data-kind]'); page.wait_for_selector('#pfForm'); page.locator('#pfForm [value=accepted]').check(force=True); page.click('#pfForm .primary'); page.wait_for_selector('#jKind .answer:has-text("I agree")'); assert 'kept until you close this page' in text(page,'#noteText'); view(page,'notices'); page.wait_for_selector('[data-check=kind][data-status=pass]')
     page.select_option('#n-rank','Inspector'); page.wait_for_selector('[data-check=rank][data-status=block]')
     page.fill('#n-url','https://neithal-invest.example/login'); page.wait_for_selector('[data-check=innocent][data-status=block]'); assert page.locator('#makeDraft').count()==0
 def tamil_menu_and_guide(page):
@@ -280,7 +282,7 @@ def single_page_says_what_needs_the_app(page):
     page.fill('#playForm input','90000 01102'); page.click('#playForm button'); assert 'Practice register: it has a record' in text(page,'#playOut'); page.fill('#playForm input','nobody@ybl'); page.click('#playForm button'); assert 'no record found' in text(page,'#playOut'); page.fill('#playForm input','<img src=x>'); page.click('#playForm button'); assert 'Type a phone number' in text(page,'#playOut')
     view(page,'packages'); page.wait_for_selector('#packChecks [data-check=decision][data-status=block]'); page.click('[data-fix=group]'); page.click('#flagAll'); view(page,'packages'); page.wait_for_selector('#packChecks [data-check=decision][data-status=pass]')
     page.select_option('#p-purpose',index=2); page.fill('#p-unit','Unit 7'); page.click('.pickone:has([value=full])'); page.wait_for_selector('#packChecks [data-check=details][data-status=block]'); page.fill('#p-why','The court asked for them'); page.wait_for_selector('#packChecks [data-check=details][data-status=pass]'); left=page.eval_on_selector_all('#packChecks li:not([data-status=pass])','x=>x.map(i=>i.dataset.check)'); assert left==['people'] and page.locator('#sendPack').count()==0,left
-    view(page,'sources'); page.wait_for_selector('.conn'); t=text(page,'#view-sources'); assert page.locator('.conn').count()==12 and 'Left out on purpose' in t and 'Live link to national portals' in t and page.locator('[data-give],[data-switch]').count()==0; page.click('[data-facts=bank]'); page.wait_for_selector('#facts td:has-text("BR-2201")')
+    view(page,'sources'); page.wait_for_selector('.conn'); t=text(page,'#view-sources'); assert page.locator('.conn').count()==13 and 'Left out on purpose' in t and 'Live link to national portals' in t and page.locator('[data-give],[data-switch]').count()==0; page.click('[data-facts=bank]'); page.wait_for_selector('#facts td:has-text("BR-2201")')
     view(page,'history'); assert 'This page saves nothing' in text(page,'#view-history') and page.is_hidden('#me') and page.is_hidden('#door')
 def an_officer_corrects_clues(page):
     groups="()=>state.campaigns.map(c=>c.complaints.length).sort((a,b)=>a-b)"
@@ -315,10 +317,10 @@ def the_stopwatch_counts_mistakes(page):
     page.click('[data-race=kaval]'); assert page.input_value('#raceForm [name=phone]') and page.locator('#race mark').count()==3; page.click('#raceForm .primary'); page.wait_for_selector('#race:has-text("with KAVAL, 1 try, 0 mistakes")')
 def tour_visits_every_stop(page):
     page.click('#startTour'); seen=[]
-    for i in range(10):
-        page.wait_for_selector(f'#tour:has-text("{i+1} of 10")'); page.wait_for_selector('.spot'); seen.append(page.locator('#title').text_content()); page.click('#tourNext')
-    assert page.is_hidden('#tour') and page.locator('.spot').count()==0 and seen==['Today','Today','Linked groups','Places','Complaints','Check a website','Check a website','Disagreements','Notices','Proof'],seen
-    page.click('#startTour'); page.keyboard.press('ArrowRight'); page.wait_for_selector('#tour:has-text("2 of 10")'); page.keyboard.press('ArrowLeft'); page.wait_for_selector('#tour:has-text("1 of 10")'); page.keyboard.press('Escape'); assert page.is_hidden('#tour')
+    for i in range(11):
+        page.wait_for_selector(f'#tour:has-text("{i+1} of 11")'); page.wait_for_selector('.spot'); seen.append(page.locator('#title').text_content()); page.click('#tourNext')
+    assert page.is_hidden('#tour') and page.locator('.spot').count()==0 and seen==['Today','Today','Linked groups','Places','Complaints','Check a website','Check a website','Check a website','Disagreements','Notices','Proof'],seen
+    page.click('#startTour'); page.keyboard.press('ArrowRight'); page.wait_for_selector('#tour:has-text("2 of 11")'); page.keyboard.press('ArrowLeft'); page.wait_for_selector('#tour:has-text("1 of 11")'); page.keyboard.press('Escape'); assert page.is_hidden('#tour')
 def every_screen_fits_and_escapes(page):
     evil='<img src=x onerror=hacked=1><b>x</b>'; q='"'+evil+'"'
     csv(page,HEAD[:-1]+',date\n'+''.join(f'"{evil}{i}",{q},{q},"{evil} loan apk at https://t{i%2}.example/{"a"*200}",{evil.replace(",","")}@ybl,{q},reported,2026-12-{1+i:02}\n' for i in range(16)),'<i>evil.csv')
