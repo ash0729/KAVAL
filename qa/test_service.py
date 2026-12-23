@@ -39,6 +39,20 @@ def office_files_are_understood(a):
     x=a.upload('/api/v1/batches','more.xlsx',xlsx(('Weekly',rows+[[501,1,'A501','Erode','one more','']])),mapping=json.dumps(m));assert x.status==422 and '500' in x.json()['message'],x.body
     x=a.upload('/api/v1/batches','twice.xlsx',xlsx(('W',title+[body[0],[],body[0]])),mapping=json.dumps(m));assert x.status==422 and 'Row 6' in x.json()['message'] and 'row 4' in x.json()['message'],x.body
     m=a.upload('/api/v1/preview','ta.xlsx',xlsx(('த',[['புகார் எண்','மாவட்டம்','புகார் விவரம்','தொலைபேசி எண்','தேதி'],['P1','மதுரை','போன் வந்தது','9000001166','5.12.2026']]))).json()['sheets'][0]['mapping'];assert (m['id'],m['district'],m['story'],m['contact'],m['date'])==(0,1,2,3,4),m
+def port_in_use_is_handled(a):
+    """Another program on our port must not be mistaken for KAVAL. A second KAVAL must point to the first."""
+    import http.server,os,subprocess as sp,sys,tempfile,threading
+    root=Path(__file__).resolve().parents[1];go=lambda port,data:sp.Popen([sys.executable,'-m','core.service','--no-browser'],cwd=root,env={**os.environ,'KAVAL_PORT':str(port),'KAVAL_DATA':data,'PYTHONUNBUFFERED':'1'},stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
+    p=go(a.port,tempfile.mkdtemp());out=p.communicate(timeout=30)[0];assert f'already running at http://127.0.0.1:{a.port}/' in out,out
+    other=http.server.ThreadingHTTPServer(('127.0.0.1',0),http.server.BaseHTTPRequestHandler);other.RequestHandlerClass.log_message=lambda *x:None;threading.Thread(target=other.serve_forever,daemon=True).start();port=other.server_port
+    p=go(port,tempfile.mkdtemp())
+    try:
+        seen=''
+        while 'running at' not in seen:
+            line=p.stdout.readline();assert line,seen;seen+=line
+        assert 'already' not in seen and f':{port}/' not in seen,seen
+    finally:
+        sp.run(['taskkill','/PID',str(p.pid),'/T','/F'],capture_output=True) if os.name=='nt' else p.kill();other.shutdown()
 def excel_import(a):
     data=xlsx(('Complaints',GOOD));p=a.upload('/api/v1/preview','work.xlsx',data).json();m=p['sheets'][0]['mapping'];assert (m['id'],m['district'],m['story'],m['payee'],m['contact'])==(0,1,2,3,4),m
     r=a.upload('/api/v1/batches','work.xlsx',data,mapping=json.dumps(m));b=r.json();assert r.status==201 and [x['id'] for x in b['rows']]==['CC/1','CC/2'] and b['rows'][1]['story']==GOOD[2][2]
@@ -110,7 +124,7 @@ def bad_requests_are_explained(a):
     h=a.get('/api/v1/health').json();assert {'version','mode','localModelAvailable'}<=set(h)
 def big_set_is_quick(a):
     t=time.time();b=a.post('/api/v1/samples/big').json();s=time.time()-t;assert len(b['rows'])==500 and s<4,s;print(f'      500 complaints opened in {s:.2f} s')
-ALL=[notice_gate,lab_visits,saved_work_survives_a_restart,tampering_is_noticed,evidence_pack,bad_files_are_refused,excel_import,office_files_are_understood,pages_and_headers,only_this_computer,decisions_are_safe,lab_never_leaves_this_computer,bad_requests_are_explained,big_set_is_quick]
+ALL=[notice_gate,lab_visits,saved_work_survives_a_restart,tampering_is_noticed,evidence_pack,bad_files_are_refused,excel_import,office_files_are_understood,pages_and_headers,only_this_computer,decisions_are_safe,lab_never_leaves_this_computer,bad_requests_are_explained,big_set_is_quick,port_in_use_is_handled]
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);failed=0;todo=ALL[part-1::parts]
     for t in todo:

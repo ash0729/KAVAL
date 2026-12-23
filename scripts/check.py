@@ -2,13 +2,14 @@
 import subprocess as sp,sys,time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root))
+root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root));sys.stdout.reconfigure(encoding='utf8',errors='replace')
 from core.service.rules import _node
 node,py=_node(),sys.executable
 sp.run([py,'scripts/bundle.py'],cwd=root,check=True)
-jobs=[[node,'core/tests/run.cjs'],[node,'core/tests/groups.cjs'],[node,'qa/test.cjs'],[py,'qa/browser.py']]
-jobs+=[[py,'ui/tests/browser.py','--part',f'{i}/4'] for i in (1,2,3,4)]+[[py,'ui/tests/browser.py','--built','--part',f'{i}/4'] for i in (1,2,3,4)]
-jobs+=[[py,'qa/test_service.py','--part',f'{i}/3'] for i in (1,2,3)]+[[py,'qa/app_browser.py','--part',f'{i}/3'] for i in (1,2,3)]
+# The slowest go first, so nothing long is left running alone at the end.
+jobs=[[py,'qa/test_service.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/app_browser.py','--part',f'{i}/3'] for i in (1,2,3)]
+jobs+=[[py,'ui/tests/browser.py',*x,'--part',f'{i}/4'] for x in (['--built'],[]) for i in (4,2,3,1)]
+jobs+=[[py,'qa/browser.py'],[node,'core/tests/groups.cjs'],[node,'core/tests/run.cjs'],[node,'qa/test.cjs']]
 if '--ai' in sys.argv: jobs.append([py,'qa/app_browser.py','--ai'])
 def run(cmd):
     t=time.time();r=sp.run(cmd,cwd=root,capture_output=True,text=True,encoding='utf8',errors='replace',env={**__import__('os').environ,'PYTHONIOENCODING':'utf8'});return cmd,r,time.time()-t
