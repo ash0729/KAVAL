@@ -7,7 +7,11 @@ OLLAMA='http://127.0.0.1:11434';MODEL='qwen2.5vl:3b';ROOM=4096
 FORM={'claims_to_be':'Name the page uses for itself','offer':'What it promises','asks_for':'What it asks the visitor to give or do','payment_id':'Payment ID shown','pressure':'Words that rush the visitor'}
 SCHEMA={'type':'object','properties':{k:{'type':'string','maxLength':160} for k in FORM},'required':list(FORM),'additionalProperties':False}
 KINDS=['bank','investment','shop','job','loan','payments','government','news','other']
+def _off():
+    """KAVAL_AI=off means no AI at all, even when another program has it running."""
+    return os.environ.get('KAVAL_AI')=='off'
 def _post(path,body,timeout):
+    if _off(): raise OSError('The local AI is switched off.')
     r=urllib.request.Request(OLLAMA+path,json.dumps(body).encode(),{'Content-Type':'application/json'})
     with urllib.request.urlopen(r,timeout=timeout) as f: return json.load(f)
 # ---- Starting and stopping ----
@@ -17,6 +21,7 @@ def available():
     if time.monotonic()-_seen[0]<5 and _seen[0]: return _seen[1]
     _seen[:]=[time.monotonic(),_look()=='yes'];return _seen[1]
 def _door():
+    if _off(): return False
     try:
         with socket.create_connection(('127.0.0.1',11434),timeout=.25): return True
     except OSError: return False
@@ -26,7 +31,7 @@ def _look():
         with urllib.request.urlopen(OLLAMA+'/api/tags',timeout=1.5) as f: return 'yes' if any(m['name']==MODEL for m in json.load(f)['models']) else 'no model'
     except (OSError,ValueError,KeyError): return 'closed'
 def program():
-    if os.environ.get('KAVAL_AI')=='off': return None
+    if _off(): return None
     p=shutil.which('ollama') or os.path.expandvars(r'%LOCALAPPDATA%\Programs\Ollama\ollama.exe');return p if Path(p).is_file() else None
 def state():
     """ready, waking, off, missing or no-model. The screen shows this as a small light."""
