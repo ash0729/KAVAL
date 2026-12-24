@@ -38,6 +38,24 @@ const oneSite=(s,host)=>{
 const siteGate=(s,h)=>{const p=oneSite(s,h),r=p.review;return {checked:p.checked,suggested:p.type.id?p.type.label:'',kind:p.saidType?.label||'',by:r?.by||'',answer:r?.answer||'',stale:r?.stale||[]}}
 const markOf=f=>f.state==='yes'&&f.said!=='rejected'?f.light?'l':'y':f.state==='no'||f.state==='yes'?'n':f.state==='unknown'?'u':'a'
 const query=o=>'?'+new URLSearchParams(Object.entries(o).filter(x=>x[1]!==''&&x[1]!=null))
+// A patrol inside the page itself: the same rules, in short turns, so the page keeps moving. The list never leaves the page.
+const saidHere=new Map,withSaid=p=>{for(const t of p.targets){const s=saidHere.get(t.id);t.said=s&&{...s,new:s.state==='rejected'?t.signs.filter(g=>!s.basis.includes(g.id)).map(g=>g.label):[]}}return p}
+async function herePatrol(s,ask,on,ctl){
+ const began=performance.now(),run=Kaval.patrol(ask.category,{known:Kaval.knownClues(s.data)}),road=new MessageChannel,rest=()=>new Promise(r=>{road.port1.onmessage=r;road.port2.postMessage(0)});let last=0
+ const breathe=async more=>{const t=performance.now();if(t-last>120){last=t;on({...run.state(),...more})}await rest();if(ctl.stopped)throw Error(STOPPED)}
+ const done=(r,more)=>withSaid({...r,...more,id:'here',by:'you',at:new Date().toISOString(),seconds:Math.round((performance.now()-began)/100)/10})
+ if(ask.rows){
+  const truth=new Map;for(let i=0;i<ask.rows;){const t=performance.now();do{const p=Kaval.pile(i++);if(p.gang)truth.set(i,p.gang);run.add(p.text)}while(i<ask.rows&&(i&31||performance.now()-t<12));await breathe({of:ask.rows})}
+  return done(Kaval.finishPractice(run,truth),{practice:true,name:'Practice pile',column:'',more:false,warning:'',digest:''})
+ }
+ const reader=Kaval.patrolReader(ask.file.name,t=>run.add(t)),stream=ask.file.stream().getReader();let at=0,decoder=null
+ const take=async text=>{for(let i=0;i<text.length;i+=40000){reader.push(text.slice(i,i+40000));await breathe({of:ask.file.size,at})}}
+ for(;;){const {done:end,value:b}=await stream.read();if(end)break;decoder||=new TextDecoder(b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'utf-8');at+=b.length;await take(decoder.decode(b,{stream:true}))}
+ if(decoder)await take(decoder.decode())
+ const info=reader.end();if(!run.state().read)throw Error('There is nothing to read in this file.')
+ return done(run.finish(),{practice:false,name:ask.file.name,digest:'',...info})
+}
+const STOPPED='You stopped this patrol. Nothing was saved.'
 // Files are fetched first, so a refusal is shown as words and never saved as a broken file.
 async function download(url){
  let r
@@ -121,5 +139,20 @@ return {
  },
  draft:(s,d,r)=>post('drafts',{batchId:s.batchId,id:r.id,...d}),
  verify:(ref,code)=>post('verify',{ref,code}),
+ // Patrol. ask: {category,rows} for the practice pile or {category,file}. on gets the numbers so far, and ctl.stop() ends it.
+ patrols:()=>app?call('patrols'):Promise.resolve({patrols:[],running:[]}),patrol:id=>call('patrols/'+encodeURIComponent(id)),
+ runPatrol:async(s,ask,on,ctl)=>{
+  if(!app){ctl.stop=()=>{ctl.stopped=true};return herePatrol(s,ask,on,ctl)}
+  let j=ask.job||await post('patrols/jobs',{category:ask.category,...(ask.file?{name:ask.file.name,size:ask.file.size}:{rows:ask.rows})});const at=()=>'patrols/jobs/'+j.id
+  ctl.stop=()=>{ctl.stopped=true;return post(at()+'/stop')};if(ctl.stopped)await ctl.stop()
+  for(let from=0;ask.file&&from<ask.file.size&&!j.done&&!ctl.stopped;from+=4e6){j=await call(at()+'/part?at='+from,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:ask.file.slice(from,from+4e6)}).catch(err=>{if(ctl.stopped)throw Error(STOPPED);throw err});on({copied:j.got,of:j.size})}
+  while(!j.done){await new Promise(r=>setTimeout(r,250));j=await call(at());if(j.state)on(j.state)}
+  if(j.error)throw Error(j.error);return call('patrols/'+j.patrol)
+ },
+ sayTarget:async(p,t,d)=>{
+  if(app)return post(`patrols/${encodeURIComponent(p.id)}/targets/${encodeURIComponent(t.id)}`,{...d,expectedVersion:t.said?.version||0})
+  if(d.state==='rejected'&&(d.reason||'').trim().length<3)throw Error('Say in a few words why it is not a scam.')
+  saidHere.set(t.id,{...d,basis:t.signs.map(g=>g.id),by:'you',at:new Date().toISOString(),version:(t.said?.version||0)+1});return withSaid({targets:[t]}).targets[0]
+ },
  history:(q={})=>app?call('history'+query(q)):Promise.resolve(null)
 }})()

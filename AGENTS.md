@@ -61,3 +61,12 @@ If an interface change is needed, send proposed JSON, default behavior and faili
 - Red flags, website kinds and payment companies are in `core/risk.js`. The picture of one site is in `core/profile.js`. Codes in pictures are read by `core/qr.js`. The office's own settings live in `data/`, and a wrong line keeps the first value.
 - A notice needs a twelfth check: an officer has confirmed the kind of website. The wording for Section 79(3)(b) stays a placeholder until the Wing approves it.
 - Past DNS answers come only from KAVAL's own earlier checks. Do not write that KAVAL has outside DNS history.
+
+## Changes since version 5 (version 6)
+- The Patrol page reads a list of posts and site names for one kind of scam before anyone complains. The rules are in `core/patrol.js`, the invented practice pile in `core/pile.js`. The app runs them in its own Node program, `core/patrol-run.cjs`, and saves the result through `core/service/patrols.py`.
+- A patrol reads and nothing else. It opens no site, goes nowhere online, writes no complaint and prepares no notice. Opening a site from the list is still one press by a person on the Check page.
+- No score for a target. The order is: serious signs first, then how many lines, then how many different reasons. Every target shows its reasons. Lines without a strong sign "wait" and are never called safe.
+- A value that turns up in three or more kinds of scam joins nothing.
+- An officer's copy of a list lives in `data/patrol-in` only while it is read. It is deleted when the reading ends, when the officer stops it, and at the next start.
+- `qa/unseen/patrol.py` holds three lists. FIRST and SECOND were used while writing rules. LATER was run once and is the only one on the Proof page. Do not change a rule after reading LATER.
+- `/api/v1/health` reports 6.0 and the data file is version 5. Older files are copied first and then upgraded.

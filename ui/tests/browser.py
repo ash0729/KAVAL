@@ -21,7 +21,7 @@ root=args.root.resolve()
 URL=(root/('KAVAL-Demo.html' if args.built else 'ui/index.html')).as_uri()
 HEAD='id,district,language,story,payee,contact,role\n'
 SIZES=((1366,768),(1920,1080),(390,844))
-PAGES=['home','complaints','groups','places','lab','check','rules','i4c','conflicts','notices','packages','sources','history','proof','guide']
+PAGES=['home','patrol','complaints','groups','places','lab','check','rules','i4c','conflicts','notices','packages','sources','history','proof','guide']
 
 def csv(page,text,name='test.csv'):
     page.set_input_files('#file',{'name':name,'mimeType':'text/csv','buffer':text.encode('utf8')})
@@ -317,10 +317,54 @@ def the_stopwatch_counts_mistakes(page):
     page.click('[data-race=kaval]'); assert page.input_value('#raceForm [name=phone]') and page.locator('#race mark').count()==3; page.click('#raceForm .primary'); page.wait_for_selector('#race:has-text("with KAVAL, 1 try, 0 mistakes")')
 def tour_visits_every_stop(page):
     page.click('#startTour'); seen=[]
-    for i in range(11):
-        page.wait_for_selector(f'#tour:has-text("{i+1} of 11")'); page.wait_for_selector('.spot'); seen.append(page.locator('#title').text_content()); page.click('#tourNext')
-    assert page.is_hidden('#tour') and page.locator('.spot').count()==0 and seen==['Today','Today','Linked groups','Places','Complaints','Check a website','Check a website','Check a website','Disagreements','Notices','Proof'],seen
-    page.click('#startTour'); page.keyboard.press('ArrowRight'); page.wait_for_selector('#tour:has-text("2 of 11")'); page.keyboard.press('ArrowLeft'); page.wait_for_selector('#tour:has-text("1 of 11")'); page.keyboard.press('Escape'); assert page.is_hidden('#tour')
+    for i in range(12):
+        page.wait_for_selector(f'#tour:has-text("{i+1} of 12")'); page.wait_for_selector('.spot'); seen.append(page.locator('#title').text_content()); page.click('#tourNext')
+    assert page.is_hidden('#tour') and page.locator('.spot').count()==0 and seen==['Today','Today','Linked groups','Places','Complaints','Patrol','Check a website','Check a website','Check a website','Disagreements','Notices','Proof'],seen
+    page.click('#startTour'); page.keyboard.press('ArrowRight'); page.wait_for_selector('#tour:has-text("2 of 12")'); page.keyboard.press('ArrowLeft'); page.wait_for_selector('#tour:has-text("1 of 12")'); page.keyboard.press('Escape'); assert page.is_hidden('#tour')
+def patrol(page,name=None,body=None,pile=10000,kind='trading'):
+    if page.locator('#view-patrol').is_hidden(): view(page,'patrol')
+    page.click(f'.choice:has([value={kind}])')
+    if name: page.set_input_files('#beatFile',{'name':name,'mimeType':'text/csv','buffer':body if isinstance(body,bytes) else body.encode('utf8')}); page.wait_for_selector(f'#beatHint:has-text("{name}")')
+    else: page.click(f'.choice:has([value="{pile}"])')
+    page.evaluate("()=>{beatNow=null}"); page.click('#beatForm :is(.go,.again)'); page.wait_for_function("()=>beatNow&&!beatRun",timeout=60000)
+def a_patrol_says_why(page):
+    """The numbers on the signs are the real counts, and every line of the list gives its reasons in words."""
+    use(page,'demo'); view(page,'patrol'); assert page.locator('.target').count()==0 and page.eval_on_selector_all('.gantry b','b=>b.map(x=>x.textContent).join("")')==''
+    for kind in ('trading','banking'):
+        patrol(page,kind=kind); n=page.evaluate("()=>beatNow.counts"); shown=page.eval_on_selector_all('.gantry b',"b=>b.map(x=>+x.textContent.replace(/,/g,''))"); assert shown==[n['read'],n['fits'],n['warned'],n['targets'],20] and n['read']==10000,(shown,n)
+        assert f'About {kind}' in text(page,'.gantry') and f"{n['read']-n['fits']:,} are about something else" in text(page,'.exits') and f"{n['targets']-20} wait behind them" in text(page,'.exits')
+        rows=page.locator('.target'); assert rows.count()==20 and all('Serious' in t or 'Warning' in t or 'Hint' in t for t in page.eval_on_selector_all('.whys','w=>w.map(x=>x.innerText)')) and page.locator('.targetbody').count()==1
+    fresh=page.evaluate("()=>beatNow.targets.slice(0,20).filter(t=>!t.known.length).length"); assert (f'{fresh} of these 20' if fresh<20 else 'None of these 20') in text(page,'.targetshead') and 'not called safe' in text(page,'.exits')
+    page.locator('.targethead').nth(3).click(); assert page.locator('.target').nth(3).locator('.targetbody').count()==1 and page.locator('.targetbody').count()==1 and page.locator('.targetbody .reasons li').count()>=1; page.locator('.targethead').nth(3).click(); assert page.locator('.targetbody').count()==0
+    page.click('#beatMore'); assert page.locator('.target').count()==40 and 'has not said that they are safe' in text(page,'#beatList'); m=page.evaluate("()=>beatNow.marked"); assert f"{m['found']} of {m['planted']} hidden gangs" in text(page,'.marked') and page.locator('.dots .got').count()==m['found']
+def a_patrol_reads_your_own_list(page):
+    evil='<img src=x onerror=hacked=1>'; view(page,'patrol'); body='id,post\n'+''.join(f'{i},"{evil} Zerodha VIP room, guaranteed profit. Pay shop.a{i}@ybl {"w"*160}"\n' for i in range(24))+'99,Good morning all\n'
+    patrol(page,'my list.csv',body); assert '24 targets' in text(page,'.beattext') and 'read 25 lines' in text(page,'.beattext') and 'the column post' in text(page,'.beatfoot') and page.locator('.marked').count()==0
+    page.wait_for_timeout(600); seen=page.eval_on_selector_all('.targetbody mark','m=>m.map(x=>[x.textContent,x.checkVisibility({opacityProperty:true,visibilityProperty:true}),getComputedStyle(x).display])'); assert ['shop.a0@ybl',True,'inline'] in seen and any(x[0]=='guaranteed' for x in seen) and all(x[1:]==[True,'inline'] for x in seen),seen
+    assert page.evaluate("typeof hacked")=='undefined' and page.locator('#view-patrol img').count()==0 and evil in text(page,'.targetbody blockquote')
+    page.click('[data-beat-say=kept]'); assert 'shop.a0@ybl is kept' in text(page,'#noteText') and '1' in text(page,'[data-beat-show=kept]') and page.locator('.target').count()==20 and text(page,'.target.open .who b')=='shop.a1@ybl'
+    page.click('.target.open [data-beat-no]'); page.click('.beatno .primary'); assert 'why it is not a scam' in text(page,'#msg'); page.fill('.beatno input','A real shop'); page.keyboard.press('Enter'); assert 'off the list' in text(page,'#noteText') and page.inner_text('#msg')==''
+    page.click('[data-beat-show=no]'); assert 'A real shop' in text(page,'.target.open') and page.locator('.target').count()==1; patrol(page,'again.csv',body); assert text(page,'[data-beat-show=no]').endswith('1') and text(page,'.target.open .who b')=='shop.a2@ybl'
+    page.click('[data-beat-show=no]'); page.click('[data-beat-say=open]'); page.click('[data-beat-show=look]'); assert 'shop.a1@ybl' in text(page,'.targetlist')
+    patrol(page,'more.csv',body+'100,"Share tips and intraday calls, shop.a3@ybl"\n'); before=page.evaluate("()=>beatNow.counts.targets"); assert before==24
+    page.set_input_files('#beatFile',{'name':'book.xlsx','mimeType':'application/octet-stream','buffer':b'PK'}); assert 'CSV first' in text(page,'#msg'); page.set_input_files('#beatFile',{'name':'none.csv','mimeType':'text/csv','buffer':b''}); assert 'empty' in text(page,'#msg')
+    page.set_input_files('#beatFile',{'name':'bad.csv','mimeType':'text/csv','buffer':b'text\n"never closed'}); page.click('#beatForm .again'); page.wait_for_selector('#msg:has-text("quote mark")'); assert page.evaluate("()=>beatNow.counts.targets")==before and page.locator('.targetlist').count()==1,'a list that cannot be read must leave the last one alone'
+    patrol(page,'calm.txt','Good morning\nRain in Salem\n'); assert 'No target in this list' in text(page,'#beatList') and 'does not mean the list is safe' in text(page,'#beatList') and 'Nothing stands out' in text(page,'.beattext')
+def a_patrol_can_be_left_or_stopped(page):
+    view(page,'patrol'); page.click('.choice:has([value="1000000"])'); page.click('#beatForm .go'); page.wait_for_function("()=>+document.querySelector('#gate0').textContent.replace(/,/g,'')>20000"); assert text(page,'#gate3')=='' and page.locator('#beatForm').count()==0
+    page.click('#beatStop'); page.wait_for_selector('#beatForm'); assert 'You stopped' in text(page,'#noteText') and page.evaluate("()=>beatNow")is None and page.inner_text('#msg')==''
+    page.click('.choice:has([value="100000"])'); page.click('#beatForm .go'); view(page,'places'); page.wait_for_selector('#noteText:has-text("The patrol is done")',timeout=60000); view(page,'patrol'); assert page.locator('.target').count()==20
+def a_target_leads_to_a_check(page):
+    use(page,'demo'); view(page,'patrol'); patrol(page,'one.txt','quickprofit-desk.example\nzerodha-vip-trade.example\nSend to neithal.pay1@ybl, guaranteed trading profit at neithal-lnvest.example\n'); names=page.eval_on_selector_all('.target .who b','b=>b.map(x=>x.textContent)'); assert set(names)=={'quickprofit-desk.example','zerodha-vip-trade.example','neithal-lnvest.example'},names
+    row=page.locator('.target:has-text("neithal-lnvest.example")').first; assert 'In complaint' in row.inner_text(); row.locator('.targethead').click() if not row.locator('.targetbody').count() else None; page.click('[data-beat-site]'); page.wait_for_selector('#view-lab:not([hidden]) #verdict'); assert 'neithal-lnvest.example' in page.input_value('#labUrl')
+    view(page,'patrol'); row=page.locator('.target:has-text("zerodha-vip-trade.example")'); row.locator('.targethead').click(); assert text(page,'[data-beat-site]')=='Read this address'; page.click('[data-beat-site]'); page.wait_for_selector('#view-lab:not([hidden]) #verdict'); assert page.input_value('#labUrl')=='https://zerodha-vip-trade.example/'
+def a_finished_patrol_fits_every_screen(page):
+    page.emulate_media(reduced_motion='reduce'); use(page,'demo'); view(page,'patrol'); patrol(page,kind='banking'); page.click('[data-beat-say=kept]'); page.evaluate("()=>note('')"); wrong=[]
+    for w,h in SIZES+((820,1180),(1093,614),(2560,1200)):
+        page.set_viewport_size({'width':w,'height':h}); page.wait_for_timeout(120); over=page.evaluate('document.documentElement.scrollWidth-innerWidth'); wrong+=[(w,over)] if over>1 else []; wrong+=[(w,x) for x in page.evaluate(SQUASHED,'#view-patrol')]
+        wrong+=[(w,x) for x in page.evaluate("()=>[...document.querySelectorAll('.gantry li,.beatboard,.exits li')].filter(x=>x.checkVisibility()&&(x.scrollWidth>x.clientWidth+1||x.scrollHeight>x.clientHeight+1)).map(x=>'too full: '+x.innerText.slice(0,40))")]
+        wrong+=[(w,x) for x in page.evaluate("()=>{const r=document.querySelector('.roadway')?.getBoundingClientRect(),t=[...document.querySelectorAll('.exits li')].filter(x=>x.checkVisibility()).map(x=>{const g=document.createRange();g.selectNodeContents(x);return g.getBoundingClientRect()});return t.filter(b=>b.top<r.top+r.height*.2||b.bottom>r.bottom).map(b=>'exit words touch the road '+Math.round(b.top-r.top))}")]
+    page.set_viewport_size({'width':1366,'height':768}); low=page.evaluate(CONTRAST); assert not wrong and not low,(wrong,low)
 def every_screen_fits_and_escapes(page):
     evil='<img src=x onerror=hacked=1><b>x</b>'; q='"'+evil+'"'
     csv(page,HEAD[:-1]+',date\n'+''.join(f'"{evil}{i}",{q},{q},"{evil} loan apk at https://t{i%2}.example/{"a"*200}",{evil.replace(",","")}@ybl,{q},reported,2026-12-{1+i:02}\n' for i in range(16)),'<i>evil.csv')
@@ -384,7 +428,7 @@ CONTRAST="""()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),lum=c=>{cons
 
 FULL=[sample_is_unchanged,keyboard_only,findings_match_the_text,site_check_shows_the_difference,key_evidence_fits_a_laptop_screen,links_explain_and_navigate,search_and_filters,
  replacing_reviewed_data_can_be_undone,export_is_complete,hostile_text_stays_text,layout_holds,large_batches_stay_quick,print_is_one_page,
- today_is_true_to_the_data,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,places_are_true_to_the_data,disagreements_show_both_sides,single_page_says_what_needs_the_app,an_officer_corrects_clues,rules_show_what_they_change,only_finished_checks_get_a_tick,the_stopwatch_counts_mistakes,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,ai_misses_are_shown,every_screen_fits_and_escapes,text_is_readable]
+ today_is_true_to_the_data,a_patrol_says_why,a_patrol_reads_your_own_list,a_patrol_can_be_left_or_stopped,a_target_leads_to_a_check,a_finished_patrol_fits_every_screen,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,places_are_true_to_the_data,disagreements_show_both_sides,single_page_says_what_needs_the_app,an_officer_corrects_clues,rules_show_what_they_change,only_finished_checks_get_a_tick,the_stopwatch_counts_mistakes,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,ai_misses_are_shown,every_screen_fits_and_escapes,text_is_readable]
 failed=0
 with sync_playwright() as p:
     browser=p.chromium.launch()

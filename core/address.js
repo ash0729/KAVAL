@@ -270,5 +270,5 @@ function judgeSite(facts,weights){
  if(!facts.views)return out('unknown','Not enough to tell',signs.some(x=>x.id==='short')?'This is a short link. It hides where it goes until it is opened.':'The address alone shows nothing strange. Many scam sites look normal here, so open it to learn more.')
  return out('clear','No strong warning signs','That is not proof that it is safe. New tricks appear every day.')
 }
-Object.assign(K,{inspectAddress,judgeSite,registered,sameOwner,brandNamed,readable,watchlist,realSites:realList,SIGN_LIST:SIGNS,SIGN_GROUPS:GROUPS,weightsText,parseWeights,signList:()=>SIGNS,listed:()=>watchlist})
+Object.assign(K,{brands:()=>BRANDS,inspectAddress,judgeSite,registered,sameOwner,brandNamed,readable,watchlist,realSites:realList,SIGN_LIST:SIGNS,SIGN_GROUPS:GROUPS,weightsText,parseWeights,signList:()=>SIGNS,listed:()=>watchlist})
 })(globalThis)

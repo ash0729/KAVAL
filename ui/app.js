@@ -1,7 +1,7 @@
 // KAVAL shell: shared helpers, the open set of complaints, page switching and the open menu.
 // Text from complaints and web pages is always escaped and never becomes a link.
 const $=id=>document.getElementById(id), e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-const VIEWS={home:'Today',complaints:'Complaints',groups:'Linked groups',places:'Places',lab:'Check a website',sites:'Websites',check:'Check a message',rules:'Set the rules',i4c:'I4C look-up',conflicts:'Disagreements',notices:'Notices',packages:'Packages',sources:'Connections',history:'History',proof:'Proof',guide:'Guide'}
+const VIEWS={home:'Today',patrol:'Patrol',complaints:'Complaints',groups:'Linked groups',places:'Places',lab:'Check a website',sites:'Websites',check:'Check a message',rules:'Set the rules',i4c:'I4C look-up',conflicts:'Disagreements',notices:'Notices',packages:'Packages',sources:'Connections',history:'History',proof:'Proof',guide:'Guide'}
 const drawn={}, ICON={
  pass:'<svg viewBox="0 0 24 24" aria-label="Passed"><circle cx="12" cy="12" r="11" fill="#00704d"/><path class="tick" pathLength="1" d="M7 12.500l3.500 3.500L17 9" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/></svg>',
  block:'<svg viewBox="0 0 24 24" aria-label="Not ready"><path d="M7.600 1.200h8.800l6.400 6.400v8.800l-6.400 6.400H7.600l-6.400-6.400V7.600z" fill="#b9241a"/><path d="M8.300 8.300l7.400 7.400M15.700 8.300l-7.400 7.400" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/></svg>',
@@ -70,7 +70,7 @@ function draw(){
  for(const v in VIEWS)$('view-'+v).hidden=v!==view
  document.body.dataset.view=view;$('title').textContent=VIEWS[view];mark()
  if(opened)arrive($('view-'+view))
- if(!drawn[view]){drawn[view]=true;({home:drawHome,complaints:render,groups:drawGroups,places:drawPlaces,lab:drawLab,sites:drawSites,check:drawCheck,rules:drawRules,i4c:drawI4c,conflicts:drawConflicts,notices:drawNotices,packages:drawPackages,sources:drawSources,history:drawHistory,proof:drawProof,guide:drawGuide})[view]()}
+ if(!drawn[view]){drawn[view]=true;({home:drawHome,patrol:drawPatrol,complaints:render,groups:drawGroups,places:drawPlaces,lab:drawLab,sites:drawSites,check:drawCheck,rules:drawRules,i4c:drawI4c,conflicts:drawConflicts,notices:drawNotices,packages:drawPackages,sources:drawSources,history:drawHistory,proof:drawProof,guide:drawGuide})[view]()}
 }
 // The header: a word for each group of pages, and the pages of the open group below it in large letters.
 addEventListener('scroll',()=>document.body.classList.toggle('down',scrollY>60),{passive:true})
@@ -79,7 +79,7 @@ function fitTop(){
  const t=$('top'),mast=t.querySelector('.mast'),tools=t.querySelector('.tools'),wide=innerWidth>=900
  t.className='';if(!wide)return
  const spill=()=>tools.getBoundingClientRect().right>mast.getBoundingClientRect().right-parseFloat(getComputedStyle(mast).paddingRight)+1||$('rail').lastElementChild.previousElementSibling.getBoundingClientRect().right>tools.getBoundingClientRect().left-4
- for(const c of ['t1','t2','t3','t4','t5','t6']){if(!spill())break;t.classList.add(c)}
+ for(const c of ['t1','t2','t3','t4','t5','t6','t7']){if(!spill())break;t.classList.add(c)}
  const last=t.querySelector('.on>.pages a:last-child'),meets=()=>last&&last.getBoundingClientRect().right>$('stats').getBoundingClientRect().left-20
  for(const c of ['s1','s2','s3'])if(meets())t.classList.add(c);else break
 }

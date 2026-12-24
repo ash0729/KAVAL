@@ -9,6 +9,11 @@ A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam com
 - **Just look:** open `KAVAL-Demo.html`. No setup, no internet, no sign-in, nothing saved.
 - **Local AI (optional):** install Ollama and run `ollama pull qwen2.5vl:3b` once. KAVAL starts the AI when it is needed and stops it when KAVAL closes. Without it the rules still check websites. Only reading pictures, pointing at unclear words and the AI form stop.
 
+## Patrol before a complaint
+Open **Patrol**, choose trading or banking, and choose a practice pile or your own list (CSV or text, up to 1 million lines or 400 MB). KAVAL keeps the lines about that kind of scam, looks for warning signs, and joins lines that share a payment ID, phone or site into one target. The first 20 come with their reasons in words. Keep a target, or say why it is not a scam. KAVAL remembers the answer the next time.
+
+A patrol only reads. It opens no site and goes nowhere online. On this laptop 1 million invented lines take about 5 seconds. The list has no score, and the lines behind it are "waiting", never "safe". In a test with 30 new scam posts it found 15, so silence means nothing. The Proof page shows both numbers.
+
 ## Check a real website
 Type an address under **Check**. KAVAL reads the address first, without going online. If you press **Yes, open it twice**, it opens the page in a closed test browser as a computer and as a phone, compares the two, asks the public register how old the name is, and reads the name on the picture with the local AI. Fixed rules then give the answer. It never types, signs in, pays, downloads or passes a captcha. The site and the register can see this computer's internet address.
 
@@ -27,7 +32,7 @@ At the first start, choose **practice people** or make your own accounts. Practi
 ## How it is built
 | Folder | What is in it |
 |---|---|
-| `core/*.js` | The rules: clues, look-alike sites, the website answer, groups, places, reply files, disagreements, notice and package checks. One copy, used by the page and by the app. |
+| `core/*.js` | The rules: clues, look-alike sites, the website answer, patrols, groups, places, reply files, disagreements, notice and package checks. One copy, used by the page and by the app. |
 | `core/service/` | The local app: accounts, connections, I4C look-ups, papers and approvals, history, website checks, AI reader. |
 | `ui/` | The screens. Plain HTML, CSS and JavaScript with no outside libraries. |
 | `qa/` | Practice data, unseen test complaints, measurements and tests. |
@@ -44,6 +49,7 @@ The Python app runs the same JavaScript rules through the Node program that Play
 `qa\measure.py` measures accuracy again and updates the Proof page. After changing anything in `ui/` or `core/*.js`, run `scripts\bundle.py` to rebuild `KAVAL-Demo.html`. Never edit that file by hand. After changing `core/service/connectors.py`, run `scripts\connections.py` first.
 
 ## Limits kept on purpose
+- **A patrol reads only the list it is given.** It is not connected to any social network, message app or certificate record, and it does not look for new sites by itself.
 - **KAVAL is not connected to I4C or any other office.** People look up clues on the official site and write down the answer.
 - The app listens on this computer only. The accounts separate people who share one computer. They are not a reason to put it on a network.
 - The history shows if a saved step was changed. Someone who can write to the data folder could still rebuild the whole history. The fingerprints printed in approved papers are what would give that away.

@@ -1,5 +1,5 @@
 """Starts the real app on a spare port with an empty data folder, and talks to it the way a browser does."""
-import json,os,shutil,socket,subprocess,sys,tempfile,time,urllib.error,urllib.request,uuid
+import json,os,random,shutil,socket,subprocess,sys,tempfile,time,urllib.error,urllib.request,uuid
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -13,11 +13,18 @@ def go_to(pg,n):
 class Reply:
     def __init__(self,status,body,headers): self.status,self.body,self.headers=status,body,headers
     def json(self): return json.loads(self.body)
+def spare():
+    """A free port below the ones Windows hands out for outgoing calls. Several test groups run at once, and one of them could take such a port first."""
+    while True:
+        port=random.SystemRandom().randrange(20000,45000)
+        with socket.socket() as s:
+            try: s.bind(('127.0.0.1',port));return port
+            except OSError: pass
 class App:
     def __init__(self,data=None,people=True,run=('-m','core.service')):
         self.run=run
         self.data=Path(data or tempfile.mkdtemp(prefix='kaval-test-'))
-        with socket.socket() as s: s.bind(('127.0.0.1',0));self.port=s.getsockname()[1]
+        self.port=spare()
         self.url=f'http://127.0.0.1:{self.port}';self.cookies={};self.now='';self.start()
         if people: self.request('POST','/api/v1/setup',b'{"mode":"practice"}',{'Content-Type':'application/json'});self.use('officer')
     def use(self,name,password=PRACTICE):

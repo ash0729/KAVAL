@@ -65,3 +65,12 @@ Load after engine.js.
 Something that is not a file needs a small class with a `state()` in the same list.
 
 Tests: `run.cjs`, `groups.cjs` and `sources.cjs` in `core/tests/`.
+
+## Patrols (patrol.js, pile.js, patrol-run.cjs)
+- `Kaval.patrol(category, {known, weights})` returns `{add, state, finish}`. Call `add` with each line, read `state` for the counts so far, and `finish` for the ranked targets. It keeps no line that shows no sign, so 1 million lines fit in about 160 MB.
+- `Kaval.patrolReader(fileName, onLine)` reads a CSV or text file from pieces of any size. It picks the column that holds the posts and stops with a plain message if the file cannot be read.
+- `Kaval.knownClues(results)` turns clues from complaints into something a patrol can look for.
+- `Kaval.patrolKinds()` lists the kinds of scam. To add one, describe its words, names and signs in `core/patrol.js`, and add a practice story to `core/pile.js`.
+- `Kaval.pile(i)` makes line `i` of the practice pile. The same number always gives the same line, so results can be compared.
+
+Tests: `core/tests/patrol.cjs` and `qa/test_patrol.py`.

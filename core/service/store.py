@@ -2,7 +2,7 @@
 import hashlib,json,re,sqlite3,threading,uuid
 from contextlib import contextmanager
 from datetime import datetime,timezone
-SCHEMA=4
+SCHEMA=5
 TABLES="""
 CREATE TABLE batches(id TEXT PRIMARY KEY,name TEXT NOT NULL,sheet TEXT NOT NULL,digest TEXT NOT NULL UNIQUE,created TEXT NOT NULL,warnings TEXT NOT NULL);
 CREATE TABLE records(batch TEXT NOT NULL REFERENCES batches(id),id TEXT NOT NULL,position INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(batch,id));
@@ -40,6 +40,11 @@ CREATE TABLE reviews(host TEXT PRIMARY KEY,version INTEGER NOT NULL,data TEXT NO
 CREATE TABLE watches(host TEXT PRIMARY KEY,state TEXT NOT NULL,next REAL NOT NULL,data TEXT NOT NULL);
 CREATE TABLE alerts(id TEXT PRIMARY KEY,host TEXT NOT NULL,at TEXT NOT NULL,seen TEXT NOT NULL,data TEXT NOT NULL);
 """
+# Version 5: patrols of long lists, and what an officer said about a target. A target keeps its answer in later patrols.
+PATROLS="""
+CREATE TABLE patrols(id TEXT PRIMARY KEY,at TEXT NOT NULL,category TEXT NOT NULL,name TEXT NOT NULL,person TEXT NOT NULL,counts TEXT NOT NULL,data TEXT NOT NULL);
+CREATE TABLE finds(id TEXT PRIMARY KEY,version INTEGER NOT NULL,state TEXT NOT NULL,data TEXT NOT NULL);
+"""
 class Conflict(Exception):
     def __init__(self,current): self.current=current
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
@@ -49,11 +54,11 @@ class Store:
         self.db=sqlite3.connect(path,check_same_thread=False,isolation_level=None);self.db.row_factory=sqlite3.Row;self.lock=threading.RLock()
         self.db.execute('PRAGMA foreign_keys=ON');self.db.execute('PRAGMA journal_mode=WAL')
         v=self.db.execute('PRAGMA user_version').fetchone()[0]
-        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+MARKS+SITES+f'PRAGMA user_version={SCHEMA};COMMIT;')
-        elif v in (1,2,3):
+        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+MARKS+SITES+PATROLS+f'PRAGMA user_version={SCHEMA};COMMIT;')
+        elif v in (1,2,3,4):
             # Keep a full copy of the older file first, so nothing can be lost.
             copy=sqlite3.connect(f'{path}.before-v{v+1}');self.db.backup(copy);copy.close()
-            try: self.db.executescript('BEGIN;'+(UPGRADE if v==1 else '')+(MARKS if v<3 else '')+SITES+f'PRAGMA user_version={SCHEMA};COMMIT;')
+            try: self.db.executescript('BEGIN;'+(UPGRADE if v==1 else '')+(MARKS if v<3 else '')+(SITES if v<4 else '')+PATROLS+f'PRAGMA user_version={SCHEMA};COMMIT;')
             except sqlite3.Error:
                 if self.db.in_transaction: self.db.execute('ROLLBACK')
                 raise
@@ -157,6 +162,29 @@ class Store:
         return [json.loads(r['data']) for r in rows]
     def without_facts(self):
         with self.lock: return [json.loads(r['data']) for r in self.db.execute('SELECT data FROM captures WHERE id NOT IN (SELECT capture FROM facts) ORDER BY at')]
+    # ---- Patrols ----
+    def add_patrol(self,x,by):
+        with self.change() as db:
+            id='R-'+uuid.uuid4().hex[:10];c=x['counts'];at=self._event('patrol',{'patrol':id,'category':x['label'],'file':x['name'],'read':c['read'],'fits':c['fits'],'targets':c['targets'],'seconds':x['seconds'],'digest':x['digest'],**({'practice':True} if x['practice'] else {})},by)
+            db.execute('INSERT INTO patrols VALUES(?,?,?,?,?,?,?)',(id,at,x['category'],x['name'],by['name'],json.dumps(c),json.dumps(x,ensure_ascii=False)));return id
+    def patrol(self,id):
+        with self.lock: r=self.db.execute('SELECT id,at,data FROM patrols WHERE id=?',(id,)).fetchone()
+        return {**json.loads(r['data']),'id':r['id'],'at':r['at']} if r else None
+    def patrols(self,most=20):
+        with self.lock: return [{**{k:r[k] for k in('id','at','category','name')},'by':r['person'],'counts':json.loads(r['counts'])} for r in self.db.execute('SELECT id,at,category,name,person,counts FROM patrols ORDER BY at DESC,rowid DESC LIMIT ?',(most,))]
+    def finds(self,ids):
+        out={}
+        with self.lock:
+            for i in range(0,len(ids),400):
+                part=ids[i:i+400]
+                for r in self.db.execute(f'SELECT id,version,state,data FROM finds WHERE id IN ({",".join("?"*len(part))})',part): out[r['id']]={**json.loads(r['data']),'version':r['version'],'state':r['state']}
+        return out
+    def say_find(self,id,d,expected,by):
+        with self.change() as db:
+            old=db.execute('SELECT version FROM finds WHERE id=?',(id,)).fetchone();version=old['version'] if old else 0
+            if version!=expected: raise Conflict({'version':version})
+            at=self._event('target '+d['state'],{'target':id,'value':d['lead']['value'],'category':d['category'],'patrol':d['patrol'],'reason':d['reason']},by)
+            db.execute('INSERT INTO finds VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,state=excluded.state,data=excluded.data',(id,version+1,d['state'],json.dumps({**d,'by':by['name'],'at':at},ensure_ascii=False)))
     def mentions(self,values,sites=False):
         """Which complaints, in every set, write one of these values. sites: also when it is part of a longer address."""
         out={v:[] for v in values}

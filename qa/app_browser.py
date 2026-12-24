@@ -17,7 +17,7 @@ def menu_fits(pg):
         if tongue=='Tamil': pg.set_viewport_size({'width':1366,'height':768}); pg.click('#tongue'); pg.wait_for_selector('#rail .head [lang=ta]')
         for w in (900,1024,1180,1280,1366,1440,1920):
             pg.set_viewport_size({'width':w,'height':768}); pg.wait_for_timeout(60)
-            for n in ('home','complaints','lab','i4c','notices','history'):
+            for n in ('home','patrol','complaints','lab','i4c','notices','history'):
                 pg.evaluate("n=>go(n)",n); pg.wait_for_timeout(40); hit=pg.evaluate(MENU); assert not any(hit),('the menu is cut off or overlaps',tongue,w,n,hit)
     pg.set_viewport_size({'width':1366,'height':768}); pg.click('#tongue'); switch(pg,'officer')
 def roles_see_only_their_own_buttons(pg,app):
@@ -97,13 +97,24 @@ def stopping_the_app_is_explained(pg,app):
 def sets_can_be_switched(pg,app):
     for id,n in (('reset',6),('examples',7),('demo',62)): pg.click('#openSets'); pg.click('#'+id); pg.wait_for_selector(f'#stats:has-text("{n} complaints")')
     pg.click('#openSets'); pg.wait_for_selector('[data-batch] >> nth=2'); pg.click('[data-batch]:has-text("Six linked")'); pg.wait_for_selector('#stats:has-text("6 complaints")'); assert '#' not in text(pg,'#noteText')
+def a_patrol_is_saved(pg,app):
+    app.post('/api/v1/samples/demo'); pg.reload(); pg.wait_for_selector('.hero'); view(pg,'patrol'); pg.click('.choice:has([value=banking])'); pg.click('.choice:has([value="100000"])'); pg.click('#beatForm .go'); pg.wait_for_selector('.targetlist',timeout=60000); first=text(pg,'.target.open .who b')
+    pg.click('[data-beat-say=kept]'); pg.wait_for_selector('[data-beat-show=kept]'); second=text(pg,'.target.open .who b'); assert second!=first; pg.click('.target.open [data-beat-no]'); pg.fill('.beatno input','A real centre'); pg.keyboard.press('Enter'); pg.wait_for_selector('[data-beat-show=no]')
+    pg.reload(); pg.wait_for_selector('.pastbeats'); assert '100,000 lines' in text(pg,'.pastbeats') and pg.locator('.target').count()==0; pg.click('.pastbeats button'); pg.wait_for_selector('.targetlist'); pg.click('[data-beat-show=kept]'); assert text(pg,'.target.open .who b')==first and 'Kept for checking by Officer A' in text(pg,'.target.open'); pg.click('[data-beat-show=no]'); assert 'A real centre' in text(pg,'.target.open')
+    # someone else answers first
+    pg.click('[data-beat-show=look]'); p=app.get('/api/v1/patrols').json()['patrols'][0]['id']; t=pg.get_attribute('.target.open','data-target'); app.use('dig'); assert app.post(f'/api/v1/patrols/{p}/targets/{t}',{'state':'kept','expectedVersion':0}).status==200; app.use('officer'); pg.click('[data-beat-say=kept]'); pg.wait_for_selector('#msg:has-text("Someone else answered")'); assert text(pg,'[data-beat-show=kept]').endswith('2')
+    view(pg,'history'); pg.wait_for_selector('.timeline [data-kind=patrol]'); assert 'Patrolled Practice pile for banking' in text(pg,'.timeline') and 'is not a scam. A real centre' in text(pg,'.timeline')
+    # a reload in the middle of a patrol finds it again, and a large file arrives in pieces
+    view(pg,'patrol'); pg.click('.choice:has([value="1000000"])'); pg.click('#beatForm button'); pg.wait_for_selector('#beatStop'); pg.wait_for_timeout(700); pg.reload(); pg.wait_for_selector('#beatStop'); pg.wait_for_selector('.targetlist',timeout=90000); assert '1,000,000' in text(pg,'.gantry')
+    f=app.data/'long list.csv'; f.write_text('id,post\n'+''.join(f'{i},"SEBI approved broker. Deposit to a.b{i%7}@ybl. {i}"\n' for i in range(120000)),encoding='utf8'); assert f.stat().st_size>6_000_000; pg.set_input_files('#beatFile',str(f)); pg.click('#beatForm button.again'); pg.wait_for_selector('.beattext h2:has-text("7 targets")',timeout=60000); assert 'the column post' in text(pg,'.beatfoot') and 'deleted its copy' in text(pg,'.beatfoot')
+    switch(pg,'auditor'); view(pg,'patrol'); pg.wait_for_selector('.pastbeats'); assert pg.locator('#beatForm').count()==0 and 'not start one' in text(pg,'.beatboard'); pg.click('.pastbeats button'); pg.wait_for_selector('.targetlist'); assert pg.locator('[data-beat-say],[data-beat-no]').count()==0
 def tour_in_the_app(pg,app):
     pg.click('#startTour')
-    for i in range(11): pg.wait_for_selector(f'#tour:has-text("{i+1} of 11")'); pg.wait_for_selector('.spot',timeout=20000); pg.click('#tourNext')
+    for i in range(12): pg.wait_for_selector(f'#tour:has-text("{i+1} of 12")'); pg.wait_for_selector('.spot',timeout=20000); pg.click('#tourNext')
     assert pg.is_hidden('#tour')
     # Someone in a hurry presses Next without waiting for the website check to finish.
     pg.click('#startTour')
-    for i in range(10): pg.click('#tourNext')
+    for i in range(11): pg.click('#tourNext')
     pg.wait_for_selector('.scores.spot'); pg.wait_for_function("()=>document.querySelectorAll('.spot').length===1"); assert text(pg,'#title')=='Proof'; pg.click('#tourStop'); assert pg.is_hidden('#tour') and pg.locator('.spot').count()==0
 def a_new_address_wins(pg,app):
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('.live'); pg.fill('#labUrl','onlinesbi.sbi'); pg.keyboard.press('Enter'); pg.wait_for_selector('#labYes:has-text("onlinesbi.sbi")'); pg.click('#labOnly'); pg.wait_for_selector('#verdict'); first=text(pg,'#verdict')
@@ -161,7 +172,7 @@ def local_ai(pg,app):
     view(pg,'check'); pg.set_input_files('#tryFile',{'name':'chat.png','mimeType':'image/png','buffer':b.getvalue()}); pg.wait_for_selector('#tryNote:has-text("Check the words")',timeout=115000); t=pg.input_value('#tryBox'); print('      AI read:',t.replace('\n',' / ')); assert 'neithal.pay1@ybl' in t and '90000 01101' in t and 'Pay more to get money out' in text(pg,'#tryAnswer')
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('#readPage',timeout=20000); pg.click('#readPage'); pg.wait_for_selector('#aiForm table',timeout=60000); print('      AI form:',' | '.join(text(pg,'#aiForm').split('\n')[1:]))
 RUN={a_real_site_by_a_person:('qa/fakeweb.py',)}
-ALL=[whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,every_website_in_one_table,a_watched_site_warns_on_every_page,the_office_sets_its_own_red_flags,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
+ALL=[a_patrol_is_saved,whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,every_website_in_one_table,a_watched_site_warns_on_every_page,the_office_sets_its_own_red_flags,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
 if '--ai' in sys.argv: ALL=[local_ai]
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);names=[x for x in sys.argv[1:] if x.isidentifier()];failed=0;todo=[t for t in ALL if t.__name__ in names] if names else ALL[part-1::parts]
