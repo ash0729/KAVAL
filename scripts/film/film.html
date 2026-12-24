@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>KAVAL film</title>
+<style>
+:root{--sign:#00583f;--deep:#003a2a;--night:#04241a;--go:#00704d;--yellow:#ffc812;--red:#b9241a;--tar:#1c2220;--pale:#cfe4da;--ink:#10201a;--soft:#46584f;--head:Bahnschrift,"DIN Condensed","Nirmala UI",sans-serif;--text:"Segoe UI","Nirmala UI",sans-serif;--mono:"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box;margin:0}body{width:1920px;height:1080px;overflow:hidden;background:var(--night);color:#fff;font:400 30px/1.35 var(--text)}
+h1,h2,h3,.h{font-family:var(--head);font-stretch:75%;font-weight:700;line-height:1.02;letter-spacing:.2px}
+#back{position:absolute;inset:0}
+.sc{position:absolute;inset:0;display:none}
+#frame{position:absolute;left:160px;top:16px;width:1600px;height:934px;border-radius:16px;overflow:hidden;background:var(--deep);box-shadow:0 0 0 1px rgba(255,255,255,.16),0 30px 70px rgba(0,0,0,.5);transform-origin:50% 50%}
+#bar{position:absolute;left:0;right:0;top:0;height:34px;background:#0c1512;color:#b7c9c0;font:400 17px/34px var(--text);text-align:center}#bar i{position:absolute;top:11px;width:12px;height:12px;border-radius:50%;background:#3b4a43}
+#view{position:absolute;left:0;top:34px;width:1600px;height:900px;overflow:hidden}
+#screen,#over{position:absolute;left:0;top:0}
+#cursor{position:absolute;left:0;top:0;width:40px;height:44px;transform-origin:3px 3px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))}
+.tick{position:absolute;border:5px solid var(--yellow);border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.35),inset 0 0 0 2px rgba(0,0,0,.35)}
+.inlay{position:absolute;inset:0;display:none}
+.pill{position:absolute;padding:9px 20px 10px;border-radius:10px;background:var(--yellow);color:#1b1500;font:600 25px/1.25 var(--text);box-shadow:0 8px 24px rgba(0,0,0,.35);white-space:nowrap}
+#strip{position:absolute;left:0;right:0;top:958px;height:84px}
+#cap{position:absolute;left:440px;width:1040px;top:0;height:84px;display:flex;align-items:center;justify-content:center;text-align:center;font:600 31px/39px var(--text);text-wrap:balance}#cap span{white-space:pre-wrap}
+#where{position:absolute;left:160px;top:14px;height:56px;padding:0 20px 0 8px;display:flex;align-items:center;gap:13px;border-radius:9px;background:var(--sign);box-shadow:inset 0 0 0 2px #fff;font:700 27px/1 var(--head);font-stretch:75%;white-space:nowrap}#where b{display:grid;place-items:center;width:40px;height:40px;border-radius:6px;background:#fff;color:var(--sign);font-size:28px}
+#tag{position:absolute;right:160px;top:20px;height:44px;padding:0 16px;display:flex;align-items:center;gap:10px;border-radius:8px;font:600 21px/1 var(--text);white-space:nowrap}
+#road{position:absolute;left:0;top:1046px;width:1920px;height:34px}
+#gantry{position:absolute;left:960px;top:430px;width:1240px;height:330px;margin:-165px 0 0 -620px;border-radius:26px;background:var(--sign);box-shadow:inset 0 0 0 5px var(--sign),inset 0 0 0 11px #fff,0 26px 60px rgba(0,0,0,.55);display:flex;align-items:center;gap:46px;padding:0 64px;transform-origin:50% 50%}
+#gantry b{flex:none;display:grid;place-items:center;width:178px;height:196px;border-radius:18px;background:#fff;color:var(--sign);font:700 158px/1 var(--head);font-stretch:75%}#gantry h2{font-size:112px;white-space:nowrap}#gantry p{margin-top:14px;font:600 38px/1.2 var(--text);color:#e3f1ea;white-space:nowrap}
+.post{position:absolute;width:26px;background:linear-gradient(90deg,#75857d,#c9d4ce 40%,#6a7a72)}
+/* hook */
+.slip{position:absolute;width:600px;padding:22px 28px 26px;border-radius:14px;background:#fff;color:var(--ink);box-shadow:0 24px 50px rgba(0,0,0,.45);transform-origin:50% 0}.slip h3{font-size:46px;display:flex;align-items:baseline;gap:14px}.slip h3 small{font:600 23px/1 var(--text);color:var(--soft)}.slip p{margin-top:12px;font-size:28px;line-height:1.5}.slip .id{font-family:var(--mono);font-size:25px;padding:3px 7px;border-radius:7px;background:transparent}
+#node{position:absolute;padding:20px 32px 24px;border-radius:16px;background:var(--red);box-shadow:inset 0 0 0 4px var(--red),inset 0 0 0 7px #fff,0 24px 50px rgba(0,0,0,.45);text-align:center;transform:translate(-50%,-50%);white-space:nowrap}#node small{display:block;font:600 25px/1.3 var(--text)}#node b{font:600 46px/1.25 var(--mono)}
+#brand h1{font-size:300px;line-height:.9;letter-spacing:4px}#brand .ta{font:700 104px/1.25 "Nirmala UI";color:var(--yellow)}#brand p{font:600 44px/1.4 var(--text)}
+/* steps */
+.board{position:absolute;width:284px;height:400px;border-radius:20px;background:var(--sign);box-shadow:inset 0 0 0 4px var(--sign),inset 0 0 0 8px #fff,0 22px 44px rgba(0,0,0,.45);text-align:center;padding:24px 18px;transform-origin:50% 100%}.board.man{background:var(--yellow);color:#171200;box-shadow:inset 0 0 0 4px var(--yellow),inset 0 0 0 8px #171200,0 22px 44px rgba(0,0,0,.45)}
+.board svg{display:block;width:190px;height:190px;margin:8px auto 14px}.board h3{font-size:43px;line-height:1.04}.board i{position:absolute;left:22px;top:20px;font:700 38px/1 var(--head);font-stretch:75%}
+.who{position:absolute;font:600 31px/1 var(--text)}
+.half{position:absolute;width:760px;height:520px;border-radius:26px;padding:46px 54px}.half h2{font-size:92px}.half li{list-style:none;display:flex;gap:20px;align-items:center;margin-top:24px;font:600 38px/1.25 var(--text)}
+/* folder */
+#win{position:absolute;left:300px;top:70px;width:1320px;height:830px;border-radius:14px;background:#fbfcfb;color:#1b1f1d;overflow:hidden;box-shadow:0 40px 90px rgba(0,0,0,.55)}#win .top{height:66px;background:#e9efec;display:flex;align-items:center;gap:16px;padding:0 26px;font:600 26px/1 var(--text)}#win .row{position:absolute;left:0;right:0;height:52px;display:flex;align-items:center;gap:18px;padding:0 40px;font-size:25px}#win .row small{margin-left:auto;width:420px;font-size:22px;color:#66736d}#win .row svg{width:34px;height:34px}
+#con{position:absolute;left:560px;top:330px;width:1010px;height:330px;border-radius:12px;background:#0c0f0e;color:#e7ece9;font:400 27px/1.6 var(--mono);padding:62px 34px 0;box-shadow:0 30px 80px rgba(0,0,0,.6);white-space:pre}#con:before{content:"KAVAL";position:absolute;left:0;right:0;top:0;height:42px;border-radius:12px 12px 0 0;background:#262c2a;font:600 20px/42px var(--text);padding-left:20px}
+/* letter */
+#letter{background:rgba(4,36,26,.965)}#letter .ln{position:absolute;left:0;width:1600px;text-align:center;font:600 92px/1 var(--mono);white-space:pre}#letter .ln small{position:absolute;left:0;right:0;top:-54px;font:600 31px/1 var(--text);color:var(--pale)}#letter .big{position:absolute;width:330px;height:370px;border-radius:24px;display:grid;place-items:center;font:600 270px/1 var(--mono);padding-bottom:26px}#letter .big small{position:absolute;left:0;right:0;bottom:20px;font:600 31px/1.1 var(--text);text-align:center}
+#later{display:none;background:rgba(4,36,26,.94)}
+/* end */
+.tally{position:absolute;left:250px;width:1420px;display:grid;grid-template-columns:520px 1fr 230px;align-items:center;gap:36px}.tally b{font:600 37px/1.2 var(--text)}.tally em{font:700 62px/1 var(--head);font-stretch:75%;font-style:normal;text-align:right;white-space:nowrap}.dots{display:grid;grid-template-columns:repeat(20,1fr);gap:10px 9px}.dots i{height:25px;border-radius:50%;width:25px}
+#bye{position:absolute;left:310px;top:150px;width:1300px;height:560px;border-radius:34px;background:var(--sign);box-shadow:inset 0 0 0 6px var(--sign),inset 0 0 0 13px #fff,0 30px 80px rgba(0,0,0,.55);text-align:center;padding-top:62px;transform-origin:50% 0}#bye h1{font-size:230px;letter-spacing:4px}#bye .ta{font:700 74px/1.3 "Nirmala UI";color:var(--yellow)}#bye p{font:600 38px/1.45 var(--text);margin-top:18px}
+#fine{position:absolute;left:0;right:0;top:800px;text-align:center;font:400 30px/1.5 var(--text);color:var(--pale)}
+</style>
+<canvas id="back" width="1920" height="1080"></canvas>
+<div class="sc" id="sc-hook"><svg id="wires" width="1920" height="1080" style="position:absolute;left:0;top:0"></svg>
+ <div class="slip" id="slip0" style="left:1240px;top:46px"><h3>Vellore <small>Complaint TN-041</small></h3><p><span class="id">neithal-lnvest.example</span> la trading panna sonnanga. Rs 12,000 <span class="id pay">neithal.pay1@ybl</span> ku anuppinen.</p></div>
+ <div class="slip" id="slip1" style="left:1240px;top:666px"><h3>Madurai <small>Complaint TN-061</small></h3><p>I sent Rs 1,000 to <span class="id pay">neithal.pay1@ybl</span> and was then blocked.</p></div>
+ <div class="slip" id="slip2" style="left:80px;top:330px"><h3>Salem <small>Complaint TN-062</small></h3><p>Investment ku double profit nu sonnanga. <span class="id pay">neithal.pay1@ybl</span> ku panam potten.</p></div>
+ <div id="node" style="left:1540px;top:478px"><small>The same payment ID</small><b>neithal.pay1@ybl</b></div>
+ <div id="brand" style="position:absolute;left:1010px;top:170px"><h1>KAVAL</h1><div class="ta">காவல்</div><p id="br1" style="margin-top:34px">Finds linked scams.</p><p id="br2">Checks the websites behind them.</p></div></div>
+<div class="sc" id="sc-steps"></div>
+<div class="sc" id="sc-folder"><div id="win"><div class="top"><svg width="34" height="34" viewBox="0 0 34 34"><path d="M2 7h11l4 4h15v18H2z" fill="#e9b200"/><path d="M2 13h30v16H2z" fill="#ffc812"/></svg>KAVAL</div></div><div id="con"></div></div>
+<div class="sc" id="sc-end"><div id="miss"></div><div class="post" id="bp1" style="left:520px;top:0;height:160px"></div><div class="post" id="bp2" style="left:1374px;top:0;height:160px"></div><div id="bye"><h1>KAVAL</h1><div class="ta">காவல்</div><p id="by1">Your complaints stay on your computer.</p><p id="by2" style="margin-top:0;color:var(--yellow)">Double-click Start-Demo to try it.</p></div><div id="fine">A practice prototype. It is not an official police system, and it is not connected to one.</div></div>
+<div id="frame"><div id="bar"><i style="left:16px"></i><i style="left:36px"></i><i style="left:56px"></i><span id="addr">127.0.0.1:8765, on this computer only</span></div><div id="view"><canvas id="screen" width="1600" height="900"></canvas><svg id="over" width="1600" height="900"></svg><div id="ticks"></div>
+ <div class="inlay" id="letter"></div><div class="inlay" id="later"><svg width="1600" height="900"><g transform="translate(800 390)"><circle r="150" fill="none" stroke="#fff" stroke-width="12"/><path id="hand1" d="M0 12V-112" stroke="#ffc812" stroke-width="13" stroke-linecap="round"/><path id="hand2" d="M0 10V-72" stroke="#fff" stroke-width="13" stroke-linecap="round"/><circle r="13" fill="#fff"/></g></svg><div class="h" style="position:absolute;left:0;right:0;top:590px;text-align:center;font-size:84px">The next look, by itself</div></div>
+ <div class="pill" id="fast" style="top:22px;left:50%;transform:translateX(-50%)"></div><div class="pill" id="dig" style="top:74px;right:26px">Now signed in as the senior officer</div>
+ <svg id="cursor" viewBox="0 0 40 44"><path d="M3 3l0 30 8-7 5.6 13 6.6-2.9L17.700 23.500 28.500 22.800z" fill="#fff" stroke="#0b1411" stroke-width="2.600" stroke-linejoin="round"/></svg></div></div>
+<div class="post" id="gp1"></div><div class="post" id="gp2"></div><div id="gantry"><b></b><div><h2></h2><p></p></div></div>
+<div id="strip"><div id="where"><b></b><span></span></div><div id="cap"><span></span></div><div id="tag"></div></div>
+<canvas id="road" width="1920" height="34"></canvas>
+<script src="film_data.js"></script><script src="film.js"></script></html>
