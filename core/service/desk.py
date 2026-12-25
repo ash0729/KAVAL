@@ -93,7 +93,9 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
         return {'removed':id}
     @app.post('/api/v1/sources/{id}/switch')
     def switch(id:str,d:Switch,u=need('switch')):
-        c=source(id);store.setting('off:'+id,'no' if d.on else 'yes',u,{'source':id,'name':c.name,'state':'on' if d.on else 'off'});return c.show(store,off())
+        c=next((c for c in connectors.ALL if c.id==id and c.can_switch),None)
+        if not c: raise Problem(404,'not-found','No such connection.')
+        store.setting('off:'+id,'no' if d.on else 'yes',u,{'source':id,'name':c.name,'state':'on' if d.on else 'off'});return c.show(store,off())
     # ---- What other sources add to the open complaints ----
     def given(batch):
         caps={}

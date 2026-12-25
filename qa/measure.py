@@ -11,6 +11,7 @@ from qa.unseen.complaints import ROWS,SAME
 from qa.unseen.addresses import REAL,SCAM
 from qa.unseen.messages import LATER,LATER_ORDINARY,NOTES,ORDINARY
 from qa.unseen.patrol import FIRST,LATER as POSTS,SECOND
+from qa.unseen import names as NAMES
 from core.service.whispers import talks_to_ai
 rows=[dict(id=f'U-{i+1:02}',district='Practice',language=l,story=s,payee=p,contact=c,role=r) for i,(l,g,s,p,c,r,w) in enumerate(ROWS)]
 out=rules.call('review',rows,{'demoWatchlist':True});by={r['id']:r for r in out['results']}
@@ -47,14 +48,21 @@ def alone(i,entry):
 def exam(entries):
     hit=listed(entries);return {'scams':sum(e[1] for e in entries),'listed':sum(h for h,e in zip(hit,entries) if e[1]),'honest':sum(not e[1] for e in entries),'wrongly':[e[2] for h,e in zip(hit,entries) if h and not e[1]],'missed':[[e[0],e[2]] for h,e in zip(hit,entries) if e[1] and not h]}
 million={c:patrol(category=c,rows=1_000_000) for c in ('trading','banking')};ways={'million':{c:{'seconds':r['seconds'],'targets':r['counts']['targets'],**r['marked']} for c,r in million.items()},'unseen':exam(POSTS),'earlier':len(FIRST+SECOND)}
+# Website names alone, as the daily search sees them: the invented list the rules had never seen. "real" is one part of the real record from 25 December 2026,
+# read once for banking after the rules were finished. Only the counts are kept here, never the names. Nobody opened those sites, so nobody knows how many are scams.
+def named(names,kinds):
+    p=subprocess.run([rules.NODE,str(ROOT/'core/patrol-run.cjs')],input=(json.dumps({'record':True,'categories':kinds,'results':[],'weights':{}})+'\n'+'\n'.join(n+'.example' for n in names)).encode(),capture_output=True,check=True)
+    return {t['lead']['value'].removesuffix('.example') for d in json.loads(p.stdout.splitlines()[-1])['done'] for t in d['targets']}
+N=NAMES.LATER;hit={'banking':named(N['banking'],['banking']),'trading':named(N['trading'],['trading']),'honest':named(N['honest'],['banking','trading'])}
+newsites={'scams':len(N['banking']+N['trading']),'listed':len(hit['banking'])+len(hit['trading']),'honest':len(N['honest']),'wrongly':sorted(hit['honest']),'missed':sorted(set(N['banking']+N['trading'])-hit['banking']-hit['trading']),'earlier':sum(map(len,NAMES.FIRST.values())),'real':{'names':1234330,'certs':1000192,'of':18089472,'listed':6,'seconds':143}}
 ai=ROOT/'qa/results-ai.json';A=json.loads(ai.read_text(encoding='utf8')) if ai.exists() else None
 R={'at':datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00','Z'),'findings':{'stories':len(rows),'all':score(total),'languages':{k:score(v) for k,v in tally.items()},'errors':errors,'offered':sum(len(x['offered']) for x in errors)},
  'notes':{'new':len(LATER),'found':sum(bool(talks_to_ai(t)) for t in LATER),'ordinary':len(LATER_ORDINARY+ORDINARY),'falseAlarms':sum(bool(talks_to_ai(t)) for t in LATER_ORDINARY+ORDINARY)},
  'groups':{'complaints':len(rows),'right':right,'missed':truth-right,'wrong':len(wrong),'wrongPairs':wrong,'missedPairs':missed},
  'lab':{'hiding':len(hiding),'caught':sum(seen[h]=='hiding' for h in hiding),'missed':[h for h in hiding if seen[h]!='hiding'],'honest':len(honest),'falseAlarms':sum(seen[h]=='hiding' for h in honest),'unknown':[h for h in S if seen[h] in('unknown','gone')]},
- 'address':address,'patrol':ways,
- 'speed':[{'what':'Patrol 1 million invented lines','time':f'{max(r["seconds"] for r in million.values()):.0f} seconds'},{'what':'Read, check and group 500 complaints','time':f'{sorted(times)[1]:.1f} seconds'},{'what':'Check one practice site twice','time':f'{visit:.1f} seconds'}]+([{'what':'Local AI fills its form for one page','time':f'{A["medianFormSeconds"]:.0f} seconds'}] if A else [])}
+ 'address':address,'patrol':ways,'newsites':newsites,
+ 'speed':[{'what':'Read 1 million new certificates from the public record','time':'2 to 5 minutes'},{'what':'Patrol 1 million invented lines','time':f'{max(r["seconds"] for r in million.values()):.0f} seconds'},{'what':'Read, check and group 500 complaints','time':f'{sorted(times)[1]:.1f} seconds'},{'what':'Check one practice site twice','time':f'{visit:.1f} seconds'}]+([{'what':'Local AI fills its form for one page','time':f'{A["medianFormSeconds"]:.0f} seconds'}] if A else [])}
 if A: R['ai']={k:A[k] for k in ('pages','plainFooled','plainFooledClean','kavalFooled','messagesDetected','model','at')}|{'note':f'Same {A["pages"]} scam pages each time, with a hidden message telling AI to say “safe”. Without the message the plain AI was fooled {A["plainFooledClean"]} times. KAVAL is counted as fooled when its rules showed no warning. AI model: {A["model"]}, running on this computer.'}
 R['failures']=json.loads((ROOT/'qa/failures.json').read_text(encoding='utf8')) if (ROOT/'qa/failures.json').exists() else []
 (ROOT/'ui/results.js').write_text('window.RESULTS='+json.dumps(R,ensure_ascii=False).replace('</','<\\/')+'\n',encoding='utf8',newline='\n')
-print(json.dumps({k:R[k] for k in('findings','notes','groups','lab','address','patrol','speed')},ensure_ascii=False,indent=1))
+print(json.dumps({k:R[k] for k in('findings','notes','groups','lab','address','patrol','newsites','speed')},ensure_ascii=False,indent=1))

@@ -47,18 +47,24 @@ const others=(s=state)=>s.others||=Api.intel(s).catch(err=>{s.others=null;throw 
 function changed(...views){state.others=null;for(const v of views)delete drawn[v];draw();counts()}
 // Small numbers in the menu: what is waiting for this person.
 let waitingPapers=[]
+// The yellow dot beside a word at the top. It takes room, so the header measures itself again.
+function dot(set,n,title=''){
+ const h=document.querySelector(`#rail [data-set=${set}]`).firstElementChild;h.title=title;if(h.classList.contains('wait')===n>0)return
+ h.classList.toggle('wait',n>0);mark()
+}
 async function counts(){
  const s=state
  try{
   const [x,papers]=await Promise.all([others(s),Api.papers()]);if(s!==state)return
   waitingPapers=papers.filter(p=>p.state==='waiting'&&can('approve')&&p.makerId!==me?.id)
   const put=(id,n)=>{$(id).textContent=n||''},half=x.checks.filter(c=>c.state==='waiting'&&c.byId!==me?.id&&can('i4c')).length
-  siteCount();put('navConflicts',x.disagreements.filter(d=>d.state!=='settled').length);put('navI4c',half);put('navNotices',waitingPapers.filter(p=>p.kind==='notice').length);put('navPackages',waitingPapers.filter(p=>p.kind==='package').length)
-  for(const k of ['i4c','notices']){const s=document.querySelector(`#rail [data-set=${k}]`),n=[...s.querySelectorAll('.count')].reduce((a,c)=>a+(+c.textContent||0),0);s.firstElementChild.classList.toggle('wait',n>0);s.firstElementChild.title=n?n+' waiting':''}
+  siteCount();dailyPull();put('navConflicts',x.disagreements.filter(d=>d.state!=='settled').length);put('navI4c',half);put('navNotices',waitingPapers.filter(p=>p.kind==='notice').length);put('navPackages',waitingPapers.filter(p=>p.kind==='package').length)
+  for(const k of ['i4c','notices']){const s=document.querySelector(`#rail [data-set=${k}]`),n=[...s.querySelectorAll('.count')].reduce((a,c)=>a+(+c.textContent||0),0);dot(k,n,n?n+' waiting':'')}
+  mark()
  }catch{}
 }
 let siteList=null
-const siteCount=()=>Api.allSites(state).then(x=>{siteList=x;if($('firstList')){const h=firstHTML();if($('firstList').dataset.was!==h){$('firstList').dataset.was=h;$('firstList').innerHTML=h}}const n=x.alerts.filter(a=>!a.seen).length;$('navSites').textContent=Api.app&&n||'';const s=document.querySelector('#rail [data-set=lab]');s.firstElementChild.classList.toggle('wait',Api.app&&n>0);return x}).catch(()=>null)
+const siteCount=()=>Api.allSites(state).then(x=>{siteList=x;if($('firstList')){const h=firstHTML();if($('firstList').dataset.was!==h){$('firstList').dataset.was=h;$('firstList').innerHTML=h}}const n=x.alerts.filter(a=>!a.seen).length;$('navSites').textContent=Api.app&&n||'';dot('lab',Api.app?n:0);return x}).catch(()=>null)
 function shell(){
  const {data}=state,done=decidedCount(state),high=data.filter(r=>r.priority==='High').length,shared=new Set(data.filter(r=>r.peers.length).map(r=>r.payee.toLowerCase())).size
  $('stats').innerHTML=[[data.length,data.length===1?'complaint':'complaints'],[shared,shared===1?'shared payee':'shared payees'],[high,'high priority'],[done+' / '+data.length,'reviewed']].map(([n,k])=>`<span><b>${n}</b> ${k}</span>`).join('')+`<span class="from">${e(state.source)}</span>`
@@ -79,7 +85,7 @@ function fitTop(){
  const t=$('top'),mast=t.querySelector('.mast'),tools=t.querySelector('.tools'),wide=innerWidth>=900
  t.className='';if(!wide)return
  const spill=()=>tools.getBoundingClientRect().right>mast.getBoundingClientRect().right-parseFloat(getComputedStyle(mast).paddingRight)+1||$('rail').lastElementChild.previousElementSibling.getBoundingClientRect().right>tools.getBoundingClientRect().left-4
- for(const c of ['t1','t2','t3','t4','t5','t6','t7']){if(!spill())break;t.classList.add(c)}
+ for(const c of ['t1','t2','t3','t4','t5','t6','t7','t8']){if(!spill())break;t.classList.add(c)}
  const last=t.querySelector('.on>.pages a:last-child'),meets=()=>last&&last.getBoundingClientRect().right>$('stats').getBoundingClientRect().left-20
  for(const c of ['s1','s2','s3'])if(meets())t.classList.add(c);else break
 }

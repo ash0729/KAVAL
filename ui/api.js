@@ -149,6 +149,13 @@ return {
   while(!j.done){await new Promise(r=>setTimeout(r,250));j=await call(at());if(j.state)on(j.state)}
   if(j.error)throw Error(j.error);return call('patrols/'+j.patrol)
  },
+ // The search of new website names. It goes online, so the app does it, and only after a yes.
+ daily:()=>call('daily'),setDaily:d=>post('daily',d),stopDaily:()=>post('daily/stop'),sawDaily:()=>post('daily/seen'),
+ runSearch:async(s,ask,on,ctl)=>{
+  let d=await post('daily/run',{yes:true,amount:ask.search,kinds:[ask.category]}),j=d.job;ctl.stop=()=>{ctl.stopped=true;return post('daily/stop')};if(ctl.stopped)await ctl.stop()
+  while(!j.done){await new Promise(r=>setTimeout(r,500));d=await call('daily');if(d.job?.id!==j.id)throw Error('KAVAL was closed before the search ended.');j=d.job;on({...j.state?.[ask.category],of:j.of,at:j.read,waiting:j.waiting})}
+  if(j.error)throw Error(j.error);return call('patrols/'+j.patrols[ask.category])
+ },
  sayTarget:async(p,t,d)=>{
   if(app)return post(`patrols/${encodeURIComponent(p.id)}/targets/${encodeURIComponent(t.id)}`,{...d,expectedVersion:t.said?.version||0})
   if(d.state==='rejected'&&(d.reason||'').trim().length<3)throw Error('Say in a few words why it is not a scam.')

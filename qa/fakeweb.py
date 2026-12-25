@@ -1,6 +1,6 @@
 """Runs KAVAL with a pretend internet, so checks of "real" websites can be tested without visiting anybody.
 Every name leads to a small web server on this computer. The wall in walled.py stops everything else."""
-import http.server,os,sys,threading
+import gzip,http.server,json,os,socket,sys,threading,time
 sys.path.insert(0,os.getcwd())
 import qa.walled # noqa: F401  the wall goes up here
 from core.service import net
@@ -38,13 +38,56 @@ def about(host,name,ips=(),free=False,port=443):
     turns[name]=turns.get(name,0)+1;moved=name=='young-shop.in' and turns[name]>2
     if name=='nosy.in': return {'age':age,'ips':list(ips),'ns':[],'mx':[],'cdn':'','missing':['The registrar']}
     return {'age':age,'registrar':'Pretend Names Ltd','registrant':'','private':True,'expires':'2027-12-20','expired':False,'abuse':'abuse@pretend-names.in','ns':['ns1.pretend-host.in','ns2.pretend-host.in'],'mx':['mail.'+name],'ips':list(ips),'asn':'AS64512' if moved else 'AS64511','network':'Moved Hosting' if moved else 'Pretend Hosting','hosting':'Moved Hosting' if moved else 'Pretend Hosting','country':'IN','hostAbuse':'abuse@pretend-host.in','cdn':'','missing':[]}
+# ---- A pretend public record of certificates. It grows by DAY files a day, and every file hides the same few scam names and one of its own. ----
+DAY,TOP=200,5000;record={'mode':'','left':0,'after':0,'asked':[]};clock={'add':0};opened=time.time()
+top=lambda:TOP+int(clock['add']/86400*DAY)
+SCAMS=[['hdfcbank-kyc-update.in','www.hdfcbank-kyc-update.in'],['*.sbi-reward-points.xyz'],['demo-zerodha.vip-trades.in','zerodha.com.vip-trades.in'],['niftytipsdaily.in']]
+OWN=lambda n:'zerodha-vip-'+''.join('bdfghjkmpq'[int(c)] for c in str(n))+'.com'
+def file_of(n):
+    at=int((opened-(TOP-n)/DAY*86400)*1000);rows=[{'Timestamp':at+i*1000,'Subject':'','DNS':[f'shop-{n}-{i}.example-town.com']} for i in range(240)]
+    rows+=[{'Timestamp':at+1,'DNS':d} for d in SCAMS]+[{'Timestamp':at+2,'DNS':[OWN(n)]},{'Timestamp':at+3},{'Timestamp':at+4,'DNS':'not a list'},{'Timestamp':at+5,'DNS':['<img src=x onerror=alert(1)>.in','sbi kyc\nzerodha-login.in',7,None,'hdfcbank.com','a'*300+'.in']}]
+    return gzip.compress('\n'.join([json.dumps(r) for r in rows]+['{broken','[]']).encode())
+class Record(http.server.BaseHTTPRequestHandler):
+    protocol_version='HTTP/1.1'
+    def do_GET(self):
+        host,p=self.headers.get('Host','').split(':')[0],self.path.split('/');record['asked'].append([host,self.path,self.headers.get('User-Agent','')]);mode=record['mode'];s,b=200,b''
+        if mode=='dead' or mode=='dies' and len(record['asked'])>record['left'] or mode=='one gone' and 'willow' in host: self.close_connection=True;return
+        # Busy for a while, the way a real record is: from one request on, for "each" seconds. The refusal is noted beside the request.
+        if mode=='busy' and len(record['asked'])>record['after'] and time.time()-record.setdefault('since',time.time())<record['each']: s=429;record['asked'][-1].append(s)
+        elif mode=='away': s,b=302,b'x'
+        elif p[1]!=HALF(): s=404
+        elif p[-1]=='checkpoint': b=gzip.compress(f'pretend record\n{top()*256+17}\nabc=\n'.encode())
+        else:
+            n=int(''.join(x.lstrip('x') for x in p[4:]));s,b=(200,file_of(n)) if n<top() else (404,b'')
+            if mode=='slow': time.sleep(record.get('each') or .4)
+            if mode=='broken' and n%3==0: b=b'\x1f\x8bnot gzip'
+            if mode=='bomb' and n%50==0: b=gzip.compress(b'0'*20_000_000)
+        self.send_response(s);self.send_header('Content-Length',str(len(b)))
+        if s==302: self.send_header('Location','http://two-faces.in/')
+        self.end_headers();self.wfile.write(b)
+    def log_message(self,*_): pass
+def HALF():
+    from core.service.daily import halves
+    from datetime import datetime,timezone
+    return halves(datetime.fromtimestamp(opened,timezone.utc).date())[-1]
+class PlainLine(net.RecordLine):
+    """The real reader, led to the pretend record. Everything but the address and the lock on the line is the same."""
+    def connect(self): self.sock=socket.create_connection((HOME,PORT+1),5)
 if __name__=='__main__':
     import uvicorn
     web=http.server.ThreadingHTTPServer((HOME,PORT),Web);web.daemon_threads=True;threading.Thread(target=web.serve_forever,daemon=True).start()
     app=create(os.environ['KAVAL_DATA']);app.state.lookup=lookup;app.state.about=about;app.state.watch_pause=1
+    book=http.server.ThreadingHTTPServer((HOME,PORT+1),Record);book.daemon_threads=True;threading.Thread(target=book.serve_forever,daemon=True).start()
+    app.state.record_line=PlainLine;app.state.record_pause=.1;app.state.daily_pause=.5;app.state.daily_amounts={'some':12_800,'more':25_600,'all':0};app.state.clock=lambda:time.time()+clock['add']
     @app.get('/ui/pretend-web') # what the pretend servers were asked for
     def asked(): return got
     @app.post('/ui/pretend-web/quiet')
     def hush(d:dict): quiet.update(d);return quiet
-    for _ in range(2): app.router.routes.insert(0,app.router.routes.pop())
+    @app.get('/ui/pretend-web/record') # what the pretend record was asked for
+    def asked_record(): return record['asked']
+    @app.post('/ui/pretend-web/record')
+    def set_record(d:dict): record.pop('since',None);record.update(d,asked=[]);return {}
+    @app.post('/ui/pretend-web/clock')
+    def set_clock(d:dict): clock.update(d);return clock
+    for _ in range(5): app.router.routes.insert(0,app.router.routes.pop())
     uvicorn.run(app,host='127.0.0.1',port=int(os.environ['KAVAL_PORT']),log_level='warning')

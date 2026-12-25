@@ -1,18 +1,29 @@
 # KAVAL
-A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam complaints together, shows which ones belong to the same scam, checks the websites they name, and explains why. Officers make every decision. All data here is invented.
+A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam complaints together, shows which ones belong to the same scam, checks the websites they name, and explains why. Officers make every decision. The practice data is invented.
 
 **New here? Read [the very simple guide](guide/KAVAL-Guide.pdf).** Presenting it? Use [the slides](guide/KAVAL-Slides.pptx).
 
 ## Start
 - **Show it to someone:** run `Start-Demo.cmd`. It makes a fresh practice copy, already filled in, and does not touch your own work.
-- **Use it yourself:** run `Start-KAVAL.cmd`. The first start on a new computer needs Python 3.12 or newer and internet. After that it works offline at `http://127.0.0.1:8765`. Only opening a real website needs internet.
+- **Use it yourself:** run `Start-KAVAL.cmd`. The first start on a new computer needs Python 3.12 or newer and internet. After that it works offline at `http://127.0.0.1:8765`. Two things need internet: opening a real website, and searching the names of new websites. Both wait for your yes.
 - **Just look:** open `KAVAL-Demo.html`. No setup, no internet, no sign-in, nothing saved.
 - **Local AI (optional):** install Ollama and run `ollama pull qwen2.5vl:3b` once. KAVAL starts the AI when it is needed and stops it when KAVAL closes. Without it the rules still check websites. Only reading pictures, pointing at unclear words and the AI form stop.
 
 ## Patrol before a complaint
 Open **Patrol**, choose trading or banking, and choose a practice pile or your own list (CSV or text, up to 1 million lines or 400 MB). KAVAL keeps the lines about that kind of scam, looks for warning signs, and joins lines that share a payment ID, phone or site into one target. The first 20 come with their reasons in words. Keep a target, or say why it is not a scam. KAVAL remembers the answer the next time.
 
-A patrol only reads. It opens no site and goes nowhere online. On this laptop 1 million invented lines take about 5 seconds. The list has no score, and the lines behind it are "waiting", never "safe". In a test with 30 new scam posts it found 15, so silence means nothing. The Proof page shows both numbers.
+A patrol only reads. It opens no site. On this laptop 1 million invented lines take about 6 seconds. The list has no score, and the lines behind it are "waiting", never "safe". In a test with 30 new scam posts it found 15, so silence means nothing. The Proof page shows both numbers.
+
+### New websites, every day
+When a website gets a certificate, its name is written in a public record. KAVAL can read the record that Let's Encrypt keeps and list the names that copy an Indian bank or broker, or that put money and a promise together.
+
+- **By hand:** on Patrol choose **New websites, live**, then **Yes, read the names**.
+- **Every day:** press **Set up the daily search**, choose the hour and tick the yes. It runs only while KAVAL is open. A missed day is searched soon after KAVAL opens. If the record does not answer, KAVAL tries three times that day. Results show as a yellow dot on **Patrol** and at the top of the list on **Today**.
+- **How much:** 1 million certificates (2 to 5 minutes), 5 million, or the whole last day (about an hour). A smaller amount is spread evenly over the day, and the page says what share was read.
+- **What leaves the computer:** only requests for parts of the record. Its keeper can see this computer's internet address. No clue, name or complaint is sent, and none of the listed sites is opened.
+- **To stop it:** press **Stop** or **Turn off**. An administrator can switch the connection off for everybody on the Connections page.
+
+On 25 December 2026 it read 1.2 million real names in 143 seconds, looked for banking scams and listed six. Nobody opened those sites, so they are reasons to look, not proven scams. On 40 invented scam names it had never seen, it listed 28.
 
 ## Check a real website
 Type an address under **Check**. KAVAL reads the address first, without going online. If you press **Yes, open it twice**, it opens the page in a closed test browser as a computer and as a phone, compares the two, asks the public register how old the name is, and reads the name on the picture with the local AI. Fixed rules then give the answer. It never types, signs in, pays, downloads or passes a captcha. The site and the register can see this computer's internet address.
@@ -49,7 +60,7 @@ The Python app runs the same JavaScript rules through the Node program that Play
 `qa\measure.py` measures accuracy again and updates the Proof page. After changing anything in `ui/` or `core/*.js`, run `scripts\bundle.py` to rebuild `KAVAL-Demo.html`. Never edit that file by hand. After changing `core/service/connectors.py`, run `scripts\connections.py` first.
 
 ## Limits kept on purpose
-- **A patrol reads only the list it is given.** It is not connected to any social network, message app or certificate record, and it does not look for new sites by itself.
+- **A patrol reads only the list it is given.** It is not connected to any social network or message app. The one exception is the search of new websites, which reads names from one public record after a person said yes. Websites with another company's certificate may be missing there, and the record also holds old websites that renewed theirs.
 - **KAVAL is not connected to I4C or any other office.** People look up clues on the official site and write down the answer.
 - The app listens on this computer only. The accounts separate people who share one computer. They are not a reason to put it on a network.
 - The history shows if a saved step was changed. Someone who can write to the data folder could still rebuild the whole history. The fingerprints printed in approved papers are what would give that away.

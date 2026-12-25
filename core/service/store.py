@@ -134,6 +134,9 @@ class Store:
         with self.lock: return [json.loads(r['data']) for r in self.db.execute('SELECT data FROM trials ORDER BY at DESC')]
     def remember(self,key,value,kind,about,by=None):
         with self.change() as db: db.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,value));self._event(kind,about,by)
+    def note(self,key,value):
+        """KAVAL's own bookmark, such as how far it has read. Not a step of an officer, so it is not in the history."""
+        with self.change() as db: db.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,value))
     def recall(self,key):
         with self.lock: r=self.db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
         return r[0] if r else None
@@ -165,13 +168,17 @@ class Store:
     # ---- Patrols ----
     def add_patrol(self,x,by):
         with self.change() as db:
-            id='R-'+uuid.uuid4().hex[:10];c=x['counts'];at=self._event('patrol',{'patrol':id,'category':x['label'],'file':x['name'],'read':c['read'],'fits':c['fits'],'targets':c['targets'],'seconds':x['seconds'],'digest':x['digest'],**({'practice':True} if x['practice'] else {})},by)
+            id='R-'+uuid.uuid4().hex[:10];c=x['counts'];at=self._event('patrol',{'patrol':id,'category':x['label'],'file':x['name'],'read':c['read'],'fits':c['fits'],'targets':c['targets'],'seconds':x['seconds'],'digest':x['digest'],**({'practice':True} if x['practice'] else {}),**({k:x['record'][k] for k in('host','certs','of','from','to')} if x.get('record') else {})},by)
             db.execute('INSERT INTO patrols VALUES(?,?,?,?,?,?,?)',(id,at,x['category'],x['name'],by['name'],json.dumps(c),json.dumps(x,ensure_ascii=False)));return id
     def patrol(self,id):
         with self.lock: r=self.db.execute('SELECT id,at,data FROM patrols WHERE id=?',(id,)).fetchone()
         return {**json.loads(r['data']),'id':r['id'],'at':r['at']} if r else None
     def patrols(self,most=20):
-        with self.lock: return [{**{k:r[k] for k in('id','at','category','name')},'by':r['person'],'counts':json.loads(r['counts'])} for r in self.db.execute('SELECT id,at,category,name,person,counts FROM patrols ORDER BY at DESC,rowid DESC LIMIT ?',(most,))]
+        with self.lock: return [{**{k:r[k] for k in('id','at','category','name')},'by':r['person'],'counts':json.loads(r['counts']),'source':r['source'] or ''} for r in self.db.execute('SELECT id,at,category,name,person,counts,json_extract(data,"$.source") source FROM patrols ORDER BY at DESC,rowid DESC LIMIT ?',(most,))]
+    def record_targets(self,most=60):
+        """Every target that a search of the public record has found before."""
+        with self.lock: rows=self.db.execute('SELECT data FROM patrols WHERE json_extract(data,"$.source")="record" ORDER BY at DESC LIMIT ?',(most,)).fetchall()
+        return {t['id'] for r in rows for t in json.loads(r['data'])['targets']}
     def finds(self,ids):
         out={}
         with self.lock:

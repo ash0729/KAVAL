@@ -1,5 +1,6 @@
 """Rebuilds the single page and runs every check, a few at a time. Add --ai to include the local AI.
-Name a file to run only its groups, for example: check.py ui/tests/browser.py"""
+Name a file to run only its groups, for example: check.py ui/tests/browser.py
+When the computer is busy with other things, add --at-once=3 to run fewer groups together."""
 import ctypes,os,subprocess as sp,sys,threading,time
 from concurrent.futures import ThreadPoolExecutor,as_completed
 from pathlib import Path
@@ -8,9 +9,9 @@ from core.service.rules import _node
 node,py=_node(),sys.executable
 sp.run([py,'scripts/bundle.py'],cwd=root,check=True)
 # The slowest go first, so nothing long is left running alone at the end.
-jobs=[[py,'qa/story.py']]+[[py,'qa/test_desk.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/app_browser.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/test_service.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_checks.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_sites.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_patrol.py','--part',f'{i}/3'] for i in range(1,4)]
+jobs=[[py,'qa/story.py']]+[[py,'qa/test_desk.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/app_browser.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/test_service.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_checks.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_sites.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_patrol.py','--part',f'{i}/3'] for i in range(1,4)]+[[py,'qa/test_daily.py','--part',f'{i}/4'] for i in range(1,5)]
 jobs+=[[py,'ui/tests/browser.py',*x,'--part',f'{i}/4'] for x in (['--built'],[]) for i in (4,2,3,1)]
-jobs+=[[py,'qa/browser.py'],[node,'core/tests/address.cjs'],[node,'core/tests/groups.cjs'],[node,'core/tests/sources.cjs'],[node,'core/tests/risk.cjs'],[node,'core/tests/patrol.cjs'],[node,'core/tests/run.cjs'],[node,'qa/test.cjs']]
+jobs+=[[py,'qa/browser.py'],[node,'core/tests/address.cjs'],[node,'core/tests/groups.cjs'],[node,'core/tests/sources.cjs'],[node,'core/tests/risk.cjs'],[node,'core/tests/patrol.cjs'],[node,'core/tests/names.cjs'],[node,'core/tests/run.cjs'],[node,'qa/test.cjs']]
 only=[a for a in sys.argv[1:] if not a.startswith('--')]
 if '--ai' in sys.argv: jobs.append([py,'qa/app_browser.py','--ai'])
 if only: jobs=[j for j in jobs if any(o in ' '.join(j[1:]) for o in only)]
@@ -31,7 +32,7 @@ def on_battery():
 def need(cmd):
     """Half as much again as the most each kind of group was measured to use: 0.27 GB for server tests, 0.42 GB for screen tests."""
     return .15 if cmd[0]==node else .65 if 'browser' in cmd[1] or 'story' in cmd[1] else .42
-left,at_once,turn=[room()*.85],[0],threading.Condition();most=min(3 if on_battery() else 5,max(2,(os.cpu_count() or 4)-3))
+left,at_once,turn=[room()*.85],[0],threading.Condition();asked=[int(a[10:]) for a in sys.argv if a.startswith('--at-once=')];most=max(1,asked[0]) if asked else min(3 if on_battery() else 5,max(2,(os.cpu_count() or 4)-3))
 def wait_then_run(cmd):
     with turn: turn.wait_for(lambda:not at_once[0] or at_once[0]<most and left[0]>=need(cmd));at_once[0]+=1;left[0]-=need(cmd)
     try: return run(cmd)

@@ -98,9 +98,9 @@ def older_data_is_upgraded(_):
         copy=sqlite3.connect(d/'kaval.db.before-v2');assert copy.execute('PRAGMA user_version').fetchone()[0]==1 and copy.execute('SELECT COUNT(*) FROM notices').fetchone()[0]==1;copy.close()
         assert flag(a,{'batchId':b},'Z-1',1,'Dismissed').json()['by']=='Officer A (practice)'
 def every_connection_explains_itself(a):
-    c=a.get(K+'sources').json()['connections'];assert len({x['id'] for x in c})==len(c)==15 and {x['side'] for x in c}=={'in','check','out'}
+    c=a.get(K+'sources').json()['connections'];assert len({x['id'] for x in c})==len(c)==16 and {x['side'] for x in c}=={'in','check','out'}
     for x in c: assert all(x[k] for k in ('id','name','how','about','leaves','state','stateText')) and x['how'] in ('built in','file','by hand','off') and (x['text'] or x['id']=='places'),x
-    assert {x['id'] for x in c if x['state']=='never'}=={'portals','sending'} and next(x for x in c if x['id']=='bank')['state']=='waiting'
+    assert {x['id'] for x in c if x['state']=='never'}=={'portals','sending'} and next(x for x in c if x['id']=='bank')['state']=='waiting' and next(x for x in c if x['id']=='record')['state']=='stopped'
     for s in ('bank','telecom','sites','blacklist'): raw=a.get(K+f'sources/{s}/sample.csv');assert raw.status==200 and a.upload(K+f'sources/{s}/file','mine.csv',raw.body).status==201,s
     assert a.post(K+'sources/bank/practice').status in (200,201);assert a.get(K+'sources/none/sample.csv').status==404
 def the_single_page_lists_the_same_connections(_):

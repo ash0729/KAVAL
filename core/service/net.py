@@ -1,6 +1,6 @@
 """The only way out of KAVAL. A site check on a real address goes through this small gate on this computer.
 The gate looks a name up once, refuses anything that is not a public address, and keeps a list of who was contacted."""
-import asyncio,hashlib,ipaddress,json,os,re,socket,ssl,time,urllib.error,urllib.request
+import asyncio,hashlib,http.client,ipaddress,json,os,re,socket,ssl,time,urllib.error,urllib.request,zlib
 from datetime import datetime,timezone
 from urllib.parse import urlsplit
 PORTS={80,443,8000,8080,8443,8888};MOST=60_000_000;LINES=400
@@ -58,6 +58,40 @@ class Gate:
             self.open-=1
             try: w.close()
             except OSError: pass
+# ---- The public record of new certificates. Every new secure website is written down there, by name (RFC 9162, static-ct-api). ----
+RECORD=('mon.willow.ct.letsencrypt.org','mon.sycamore.ct.letsencrypt.org');PAGE=re.compile(r'/\d{4}h[12]/(?:checkpoint|tile/names/(?:x\d{3}/)*\d{3})')
+class Slower(OSError):
+    """The record asked for fewer questions."""
+class RecordLine(http.client.HTTPSConnection):
+    """One open line to the public record. It knows two addresses and two kinds of small files there, and can ask for nothing else."""
+    def __init__(self,host,lookup=public):
+        if host not in RECORD: raise Refused('not the public record')
+        super().__init__(host,443,timeout=20,context=ssl.create_default_context());self.lookup=lookup;self.used=0
+    def connect(self):
+        for ip in self.lookup(self.host,443)[:3]:
+            s=None
+            try: s=socket.create_connection((ip,443),10);s.settimeout(20);self.sock=self._context.wrap_socket(s,server_hostname=self.host);return
+            except OSError: s and s.close()
+        raise OSError('no answer from the public record')
+    def page(self,path):
+        """The words of one small file, or None when the record does not have it. Never follows a link to another place.
+        OSError: no answer. ValueError: an answer that cannot be used."""
+        if not PAGE.fullmatch(path): raise Refused('not a page of the record')
+        for again in (True,False):
+            try: self.request('GET',path,headers={'User-Agent':'Mozilla/5.0 (compatible; certificate-name-reader)','Accept-Encoding':'gzip'});r=self.getresponse();body=r.read(2_000_001);break
+            except (http.client.HTTPException,OSError):
+                self.close() # a line that was open for long may be closed on the other side
+                if not again: raise OSError('no answer from the public record') from None
+        if r.status in(429,503): self.close();raise Slower('slower')
+        if r.status==404: return None
+        if r.status!=200: self.close();raise OSError(f'the public record answered {r.status}')
+        if len(body)>2_000_000: self.close();raise ValueError('a file that is far too large')
+        self.used+=len(body)
+        if body[:2]!=b'\x1f\x8b': return body
+        try: z=zlib.decompressobj(31);text=z.decompress(body,16_000_000)
+        except zlib.error: raise ValueError('a broken file') from None
+        if z.unconsumed_tail: raise ValueError('a file that is far too large')
+        return text
 # ---- Who holds the name, and who hosts it? The registries answer this for everyone (RDAP, RFC 9083). ----
 ASK={'in':'https://rdap.nixiregistry.in/rdap/','com':'https://rdap.verisign.com/com/v1/','net':'https://rdap.verisign.com/net/v1/','org':'https://rdap.publicinterestregistry.org/rdap/'};_book={'at':0,'map':{}}
 HIDDEN=re.compile(r'redacted|privacy|private|proxy|whois ?guard|protect|not disclosed|withheld|identity shield|gdpr|masked|data removed',re.I)

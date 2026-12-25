@@ -37,6 +37,7 @@ function leadText(c){const k=c.keys.find(k=>k.value===c.lead),name=`<span class=
 function firstHTML(){
  const t=new Map(state.trend.types.map(x=>[x.id,x.status])),out=[],sites=siteList?.sites||[],waiting=sites.filter(s=>s.opened&&s.checked==='Pending'&&['high','critical'].includes(s.level))
  if(Api.app)for(const a of (siteList?.alerts||[]).filter(a=>!a.seen).slice(0,2))out.push({n:'!',title:a.host+' changed',text:a.changes.map(c=>c.label).join(', ')+'.',badge:['bad','Changed'],go:'site',id:a.host})
+ const news=dailyNews();if(news)out.push({n:'!',title:`${big(news.fresh)} new ${news.fresh===1?'name':'names'} from the search of new websites`,text:news.top.map(t=>t.name).join(', ')+(news.fresh>news.top.length?' and more.':'.'),badge:['bad','New'],go:'daily',id:'new'})
  for(const c of state.campaigns.slice(0,5-out.length)){
   const left=c.complaints.filter(id=>!decisionOf(caseOf(id))).length
   if(left)out.push({n:c.complaints.length,title:tidy(c.lead),text:`${c.label} in ${plural(c.districts.length,'district')}. ${left===c.complaints.length?'None reviewed yet':left+' still to review'}.`,badge:c.signs.includes('Look-alike site')?['warn','Look-alike site']:t.get(c.type)==='rising'?['bad','Rising']:null,go:'group',id:c.id})
@@ -119,8 +120,8 @@ function drawHome(){
  <div class="two work"><section class="panel"><h2>Open these first</h2><p>Biggest linked groups, then single complaints with the most warning signs.</p><div id="firstList">${firstHTML()}</div></section><section class="panel">${weeksHTML()}</section></div>
  ${cs.length?`<section class="gather scene" id="gather"><div class="hold"><div class="says"><div class="say"><h2>${plural(state.data.length,'person','people')} complained.</h2><p>Each dot is one person${all.length>1?`, from ${day(all[0])} to ${day(all.at(-1))}`:''}. Read one by one, they look like ${state.data.length} different problems.</p></div><div class="say"><h2>Some share a clue.</h2><p>The same payment ID, phone or site ties two complaints together. A weaker clue needs a second one beside it.</p></div><div class="say"><h2>${plural(cs.length,'scam')}. ${single} on their own.</h2><p>${apart?plural(apart,'near miss','near misses')+' stayed apart, and KAVAL says why.':'Nothing else came close.'} Press a dot to read that complaint.</p><button class="primary" data-go="groups">See the groups</button></div></div><canvas id="gatherDots" role="img" aria-label="${state.data.length} complaints. ${state.data.length-single} of them gather into ${plural(cs.length,'group')} and ${single} stay alone."></canvas><div class="heaps" id="heaps"></div></div></section>`:''}
  ${facesHTML()}${roadHTML()}
- <footer class="foot"><div class="brand big"><b>KAVAL</b><span lang="ta">காவல்</span></div><p>A working prototype for cyber patrolling in Tamil Nadu. It is not connected to I4C, and it never sends anything to anyone. Every name, number and practice site in it is invented.</p><p>${Api.app?'You are using the KAVAL app. Your work is saved on this computer only.':'This is the single page. It saves nothing, and its site checks are recordings.'}</p><div class="acts"><button data-tour>Show me around</button><button data-go="guide">Read the guide</button><button data-go="proof">See how often it is wrong</button></div></footer></div>`
- mapOnHome=nightMap($('mapBox'),{seat:(w,h)=>w<900?{x:w*.5,y:h*.3,size:Math.min(w*1.25,h*.62)}:{x:w*.71,y:h*.46,size:Math.min(w*.6,h*1.02)},label:(d,n,x)=>plural(n,'complaint')+(x&&x<n?', '+x+' linked':''),pick:d=>{placePicked=d;delete drawn.places;go('places')}})
+ <footer class="foot"><div class="brand big"><b>KAVAL</b><span lang="ta">காவல்</span></div><p>A working prototype for cyber patrolling in Tamil Nadu. It is not connected to I4C, and it never sends anything to anyone. The practice complaints, names, numbers and sites in it are invented. Only names from the search of new websites are real.</p><p>${Api.app?'You are using the KAVAL app. Your work is saved on this computer only.':'This is the single page. It saves nothing, and its site checks are recordings.'}</p><div class="acts"><button data-tour>Show me around</button><button data-go="guide">Read the guide</button><button data-go="proof">See how often it is wrong</button></div></footer></div>`
+ $('firstList').dataset.was=firstHTML();mapOnHome=nightMap($('mapBox'),{seat:(w,h)=>w<900?{x:w*.5,y:h*.3,size:Math.min(w*1.25,h*.62)}:{x:w*.71,y:h*.46,size:Math.min(w*.6,h*1.02)},label:(d,n,x)=>plural(n,'complaint')+(x&&x<n?', '+x+' linked':''),pick:d=>{placePicked=d;delete drawn.places;go('places')}})
  mapAt(c);if($('dayCount')&&c)$('dayCount').textContent=c.complaints.length+' of '+c.complaints.length+' linked'
  if($('gather')){const g=gather($('gatherDots'),$('heaps'));pin($('gather'),3,p=>g.to(p))}
  if($('faces'))pin($('faces'),3)
@@ -137,6 +138,7 @@ $('view-home').onclick=ev=>{
  else if(d.group){group=d.group;delete drawn.groups;go('groups')}
  else if(d.case)openCase(d.case)
  else if(d.site)openSite(d.site)
+ else if(d.daily)openDaily()
  else if(d.siteCheck){go('lab');checkSite(d.siteCheck)}
  else if(d.trySign){if(d.trySign==='broker'){tryText=TRY[1][1];delete drawn.check;go('check')}else go(d.trySign)}
  else if(d.go)go(d.go)

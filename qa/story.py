@@ -28,7 +28,7 @@ with App(people=False,run=('qa/walled.py',)) as a,sync_playwright() as p:
         with g.expect_download() as d: g.click(click)
         return Path(d.value.path()).read_bytes(),d.value.suggested_filename
     g.goto(a.url);g.wait_for_selector('.cards');shot('sign-in');g.click('[data-as=officer]');says('.herotext h2','17 complaints');shot('today')
-    page('sources');says('#view-sources .lead','connections working');assert g.locator('.conn').count()==13;shot('connections')
+    page('sources');says('#view-sources .lead','connections working');assert g.locator('.conn').count()==14;shot('connections')
     page('places');says('#town','62 complaints');g.click('#town [data-town=Madurai]');says('#town','Shares a scam with');shot('places')
     raw,name=saved('#mapFile');m=json.loads(raw);assert name=='KAVAL-places.geojson' and m['type']=='FeatureCollection';step(f'map file saved with {len(m["features"])} shapes')
     # The second look-up, by another person who cannot see the first answer.

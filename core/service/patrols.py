@@ -123,4 +123,4 @@ def add(app,store,data,load):
             for j in busy():
                 if j['process']: j['process'].kill()
                 j['error']='KAVAL was closed.'
-    return end
+    return end,known

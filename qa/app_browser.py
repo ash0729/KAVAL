@@ -1,5 +1,6 @@
 """Uses the real app in a real browser, start to finish. Run: python qa/app_browser.py [--part 1/3] [--ai]"""
 import io,json,sqlite3,sys,time,zipfile
+from datetime import datetime,timedelta,timezone
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]));sys.stdout.reconfigure(encoding='utf8')
 from playwright.sync_api import sync_playwright
@@ -15,15 +16,16 @@ def menu_fits(pg):
     switch(pg,'dig')
     for tongue in ('English','Tamil'):
         if tongue=='Tamil': pg.set_viewport_size({'width':1366,'height':768}); pg.click('#tongue'); pg.wait_for_selector('#rail .head [lang=ta]')
-        for w in (900,1024,1180,1280,1366,1440,1920):
-            pg.set_viewport_size({'width':w,'height':768}); pg.wait_for_timeout(60)
+        for w,dots in [(w,d) for d in (0,3) for w in (900,1024,1180,1280,1366,1440,1920)]:
+            # With the yellow dots too, which appear while a page is open.
+            pg.set_viewport_size({'width':w,'height':768}); pg.wait_for_timeout(60); pg.evaluate("n=>['patrol','lab','i4c','notices'].forEach(s=>dot(s,n))",dots)
             for n in ('home','patrol','complaints','lab','i4c','notices','history'):
-                pg.evaluate("n=>go(n)",n); pg.wait_for_timeout(40); hit=pg.evaluate(MENU); assert not any(hit),('the menu is cut off or overlaps',tongue,w,n,hit)
+                pg.evaluate("n=>go(n)",n); pg.wait_for_timeout(40); hit=pg.evaluate(MENU); assert not any(hit),('the menu is cut off or overlaps',tongue,w,dots,n,hit)
     pg.set_viewport_size({'width':1366,'height':768}); pg.click('#tongue'); switch(pg,'officer')
 def roles_see_only_their_own_buttons(pg,app):
     menu_fits(pg)
     view(pg,'complaints'); assert pg.is_visible('#review'); switch(pg,'auditor'); view(pg,'complaints'); assert pg.locator('#review,#dismiss,#reason').count()==0 and 'can read but not decide' in text(pg,'.decision') and pg.is_hidden('#importer')
-    for n,gone in (('groups','#flagAll'),('i4c','#i4cForm'),('conflicts','#clashForm'),('notices','#noticeForm'),('packages','#packForm'),('sources','[data-give],[data-remove]')): view(pg,n); pg.wait_for_selector(f'#view-{n} .page'); pg.wait_for_timeout(500); assert pg.locator(f'#view-{n} '+gone).count()==0,n
+    for n,gone in (('groups','#flagAll'),('i4c','#i4cForm'),('conflicts','#clashForm'),('notices','#noticeForm'),('packages','#packForm'),('sources','[data-give],[data-remove]')): view(pg,n); pg.wait_for_selector(f'#view-{n} .page'); pg.wait_for_function('s=>!document.querySelector(s)',arg=','.join(f'#view-{n} {g}' for g in gone.split(','))); pg.wait_for_timeout(300); assert pg.locator(','.join(f'#view-{n} {g}' for g in gone.split(','))).count()==0,n
     view(pg,'history'); pg.wait_for_selector('[name=person]'); pg.select_option('[name=person]','Officer A (practice)'); pg.wait_for_function("()=>[...document.querySelectorAll('.timeline li:not(.dayhead) b:first-child')].every(b=>b.textContent==='Officer A (practice)')")
     pg.click('#startTour'); pg.wait_for_selector('#tour:has-text("1 of 8")'); pg.keyboard.press('Escape'); switch(pg,'admin'); view(pg,'sources'); pg.click('[data-play-file=bank]') if pg.locator('[data-play-file=bank]').count() else None; pg.wait_for_selector('[data-switch=bank]')
 def an_administrator_adds_a_person(pg,app):
@@ -97,6 +99,26 @@ def stopping_the_app_is_explained(pg,app):
 def sets_can_be_switched(pg,app):
     for id,n in (('reset',6),('examples',7),('demo',62)): pg.click('#openSets'); pg.click('#'+id); pg.wait_for_selector(f'#stats:has-text("{n} complaints")')
     pg.click('#openSets'); pg.wait_for_selector('[data-batch] >> nth=2'); pg.click('[data-batch]:has-text("Six linked")'); pg.wait_for_selector('#stats:has-text("6 complaints")'); assert '#' not in text(pg,'#noteText')
+def the_daily_search_on_the_page(pg,app):
+    # The pretend record of qa/fakeweb.py stands in for the real one. Nothing here reaches another computer.
+    slow=lambda each=0:app.post('/ui/pretend-web/record',{'mode':'slow' if each else '','left':0,'after':0,'each':each}); app.post('/api/v1/samples/demo')
+    pg.reload(); pg.wait_for_selector('.hero'); view(pg,'patrol')
+    # Setting it up takes a yes. Cancel and a missing tick change nothing.
+    pg.click('#dailySet'); assert 'opens none of those websites' in text(pg,'#daily') and 'internet address' in text(pg,'#daily') and not pg.is_checked('[name=yes]'); pg.click('#dailyNo'); pg.click('#dailySet'); pg.click('#dailyForm .primary'); assert 'Tick the yes' in text(pg,'#msg') and not app.get('/api/v1/daily').json()['plan']['on']
+    pg.check('[name=yes]'); pg.uncheck('[name=kinds][value=trading]'); pg.uncheck('[name=kinds][value=banking]'); pg.click('#dailyForm .primary'); assert 'banking, trading or both' in text(pg,'#msg'); pg.check('[name=kinds][value=trading]'); pg.check('[name=kinds][value=banking]'); pg.select_option('[name=hour]',str((datetime.now(timezone(timedelta(hours=5.5))).hour+3)%24)); pg.click('#dailyForm .primary'); pg.wait_for_selector('#dailyOff'); assert 'searches every day' in text(pg,'#daily') and 'Officer A' in text(pg,'#daily')
+    # By hand: the board asks first, Not now goes nowhere, and a stopped search keeps an even share.
+    pg.click('.choice:has([value=new])'); pg.click('#beatForm .boardend button'); assert 'This goes online' in text(pg,'#beatYes'); pg.click('#beatNotNow'); assert app.get('/ui/pretend-web/record').json()==[]
+    slow(1); pg.click('#beatForm .boardend button'); pg.click('#beatYes .choice:has([value=all])'); pg.click('#beatYes .go'); pg.wait_for_function("()=>+document.querySelector('#gate0').textContent.replace(/,/g,'')>500",timeout=60000); assert pg.is_hidden('#daily') and 'Reading new website names' in text(pg,'.beatboard'); pg.click('#beatStop'); pg.wait_for_selector('.targetlist',timeout=30000); assert 'stopped the search early' in text(pg,'.beatfoot') and 'about 1 of every' in text(pg,'.beatfoot') and 'names of new websites' in text(pg,'.beattext') and 'Entry' not in text(pg,'#beatList')
+    # The timer finds something while the officer reads another page: a dot on the menu, a line on Today, and one press opens it.
+    view(pg,'home'); assert text(pg,'#navPatrol')==''; slow(); app.post('/ui/pretend-web/clock',{'add':86400}); pg.wait_for_function("()=>document.querySelector('#navPatrol').textContent>0",timeout=60000); assert pg.locator('#rail [data-set=patrol] .wait').count()==1 and 'from the search of new websites' in text(pg,'#firstList'); pg.click('[data-daily=new]'); pg.wait_for_selector('#view-patrol:not([hidden]) .targetlist'); pg.wait_for_function("()=>!document.querySelector('#navPatrol').textContent"); assert pg.locator('#daily.fresh').count()==0
+    t=pg.locator('.target.open'); assert t.locator('[data-beat-site]').count()==1; pg.click('[data-beat-say=kept]'); pg.wait_for_selector('[data-beat-show=kept]')
+    # It fits every width, in Tamil too. An auditor sees it and cannot change it.
+    for w,h in ((390,844),(820,1100),(1366,768),(1920,1080)):
+        pg.set_viewport_size({'width':w,'height':h}); pg.click('#dailySet'); pg.wait_for_timeout(80); assert pg.evaluate('document.documentElement.scrollWidth-innerWidth')<=1,w; pg.click('#dailyNo')
+    pg.set_viewport_size({'width':1366,'height':768}); switch(pg,'auditor'); view(pg,'patrol'); pg.wait_for_selector('#daily h2'); assert pg.locator('#dailySet,#dailyOff,#dailyStop').count()==0
+    view(pg,'history'); pg.wait_for_selector('.timeline li'); h=text(pg,'.timeline'); assert all(x in h for x in ('Turned on the daily search','Stopped a search of new websites','Daily search for Officer A','names of new websites for trading','Read what the search')),h[:900]
+    # The administrator switches the connection off. The officer sees why nothing happens.
+    switch(pg,'admin'); view(pg,'sources'); pg.click('[data-switch=record]'); pg.wait_for_selector('[data-conn=record]:has-text("switched this off")'); switch(pg,'officer'); view(pg,'patrol'); pg.wait_for_selector('#daily:has-text("switched this connection off")'); assert pg.locator('#dailySet').count()==0
 def a_patrol_is_saved(pg,app):
     app.post('/api/v1/samples/demo'); pg.reload(); pg.wait_for_selector('.hero'); view(pg,'patrol'); pg.click('.choice:has([value=banking])'); pg.click('.choice:has([value="100000"])'); pg.click('#beatForm .go'); pg.wait_for_selector('.targetlist',timeout=60000); first=text(pg,'.target.open .who b')
     pg.click('[data-beat-say=kept]'); pg.wait_for_selector('[data-beat-show=kept]'); second=text(pg,'.target.open .who b'); assert second!=first; pg.click('.target.open [data-beat-no]'); pg.fill('.beatno input','A real centre'); pg.keyboard.press('Enter'); pg.wait_for_selector('[data-beat-show=no]')
@@ -164,15 +186,15 @@ def full_guide_opens(pg,app):
     with pg.context.expect_page() as new: pg.click('.fullguide')
     g=new.value;bad=[];g.on('console',lambda m:bad.append(m.text) if m.type=='error' else None);g.reload();g.wait_for_load_state()
     broken=g.evaluate("()=>[...document.images].filter(i=>!i.naturalWidth).map(i=>i.src)")
-    assert 'simple guide' in g.title() and g.locator('img').count()==21 and not broken and not bad,(g.title(),broken,bad)
+    assert 'simple guide' in g.title() and g.locator('img').count()==22 and not broken and not bad,(g.title(),broken,bad)
     assert g.evaluate("()=>[...document.querySelectorAll('a[href^=\"#\"]')].every(a=>document.querySelector(a.getAttribute('href')))") and g.evaluate("()=>document.documentElement.scrollWidth<=innerWidth"); g.close()
 def local_ai(pg,app):
     from PIL import Image,ImageDraw,ImageFont
     im=Image.new('RGB',(620,300),'#e7f7dd');d=ImageDraw.Draw(im);f=ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf',27);d.multiline_text((26,40),'Your profit is ready.\nTo withdraw, pay the release fee\nto neithal.pay1@ybl\nCall 90000 01101 now.',fill='#111',font=f,spacing=14);b=io.BytesIO();im.save(b,'PNG')
     view(pg,'check'); pg.set_input_files('#tryFile',{'name':'chat.png','mimeType':'image/png','buffer':b.getvalue()}); pg.wait_for_selector('#tryNote:has-text("Check the words")',timeout=115000); t=pg.input_value('#tryBox'); print('      AI read:',t.replace('\n',' / ')); assert 'neithal.pay1@ybl' in t and '90000 01101' in t and 'Pay more to get money out' in text(pg,'#tryAnswer')
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('#readPage',timeout=20000); pg.click('#readPage'); pg.wait_for_selector('#aiForm table',timeout=60000); print('      AI form:',' | '.join(text(pg,'#aiForm').split('\n')[1:]))
-RUN={a_real_site_by_a_person:('qa/fakeweb.py',)}
-ALL=[a_patrol_is_saved,whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,every_website_in_one_table,a_watched_site_warns_on_every_page,the_office_sets_its_own_red_flags,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
+RUN={the_daily_search_on_the_page:('qa/fakeweb.py',),a_real_site_by_a_person:('qa/fakeweb.py',)}
+ALL=[a_patrol_is_saved,the_daily_search_on_the_page,whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,every_website_in_one_table,a_watched_site_warns_on_every_page,the_office_sets_its_own_red_flags,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
 if '--ai' in sys.argv: ALL=[local_ai]
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);names=[x for x in sys.argv[1:] if x.isidentifier()];failed=0;todo=[t for t in ALL if t.__name__ in names] if names else ALL[part-1::parts]

@@ -1,0 +1,20 @@
+"""Invented website names for the search of new websites, in the way scams and honest people name things. The rules in core/names.js were finished
+before LATER was written, and it was run once. FIRST had been used to improve them. Do not change a rule after reading LATER: write a new list instead.
+We wrote both the rules and these lists, so they say how much is missed, not how good KAVAL will be on real names.
+Every name ends in .example, which nobody can register."""
+FIRST={'banking':'''sbi-rewardz-claim yono-kyc-apk hdfc-customer-support24 icici-limit-increase axis-card-protection-off pnb-one-update canara-bank-kyc-form indian-bank-pan-link
+netbanking-verify-ac bank-account-unblock ekyc-mobile-seva aadhar-bank-link creditcard-apply-fast kotakk-bank hdfcbnk-alerts sbl-yono phonepe-cashback-gift paytm-lottery-2026 upi-money-return rbi-unclaimed-money'''.split(),
+ 'trading':'''zerodha-institutional groww-ipo-allotment angelone-algo-bot upst0x-login motilal-vip-room nifty-sure-shot bank-nifty-option-king intraday-jackpot-calls
+sebi-registered-advisor-tips nse-bulk-deal demat-double-money indian-stock-market-vip share-bazaar-guru stock-profit-academy kite-pro-trading ipo-confirm-allotment crypto-double-india coindcx-support 5paisa-recovery mutual-fund-fast-money'''.split(),
+ 'honest':'''ramu-textiles bankers-coaching-centre indian-bank-employees-union axis-engineering-works union-club-madurai canara-lodge federal-fitness kotak-krishna-temple nifty-crafts sbi-officers-association
+stock-photos-chennai share-auto-booking profit-and-loss-tuition tamil-traders-grocery invest-in-tamilnadu kyc-software-demo blood-bank-theni food-bank-trichy rice-traders-karur demat-explained-blog
+trading-cards-club angel-one-bakery upi-qr-stand-printers creditcard-comparison-blog bob-tailors yes-academy loan-mela-college-notes pan-asian-kitchen nse-nursery-school power-bank-store
+river-bank-resort insurance-help-erode gold-loan-calculator market-timings-app agri-market-prices chit-fund-law-notes student-share-house wealth-of-nations-book-club iob-colony-residents phone-repair-paytm-accepted'''.split()}
+LATER={'banking':'''sbi-aadhar-seeding yonosbi-points-expire hdfc-netbanking-suspended icicii-bank axisbank-kyc-pending pnb-kyc-verify-now canarabank-atm-block indianbank-app-download bob-world-kyc unionbank-reactivation
+kotak811-zero-account-offer fedbank-login-help paytm-wallet-kyc phonepay-reward-scratch upi-refund-desk npci-dispute-refund your-bank-card-expired pan-card-update-today hdfc-life-bonus-release credit-score-loan-instant-india''','trading':'''zer0dha-kite groww-vip-signal upstox-pro-invest angel-one-partner-login iifl-block-trade-vip motilal-oswal-institutional 5paisa-double-offer sensex-tips-daily banknifty-calls-premium ipo-guaranteed-listing
+sebi-approved-fund-manager demat-account-refund option-trading-jackpot-india share-market-sure-profit nse-stock-tips-telegram stock-king-academy-mumbai fii-trading-desk-india crypto-mining-daily-income forex-gold-signal-india goldman-wealth-club-india''','honest':'''sbi-colony-welfare-salem canara-hotel-udupi axis-dental-clinic union-school-karur yes-yoga-studio kotak-textile-mill federal-courier-service indian-coffee-house-kochi pnb-road-pharmacy icici-foundation-alumni-blog
+hdfc-home-buyers-forum bank-exam-notes-tamil credit-society-teachers-erode upi-explained-for-seniors nifty-fifty-quiz-club sensex-history-book stock-room-furniture trade-union-nilgiris option-theory-lecture market-street-bakery
+ipo-news-digest loan-word-dictionary kite-festival-chennai angel-trust-orphanage profit-first-bookkeeping vip-luggage-repair premium-tea-estates signal-processing-lab guru-nanak-college king-institute-guindy
+card-making-crafts pin-code-finder account-books-stationery savings-tips-for-students reward-stickers-for-kids broker-free-rentals-madurai gold-shop-kumbakonam mutual-aid-society wealth-tax-history-notes share-a-meal-trichy'''}
+for _l in (FIRST,LATER):
+    for _k in _l: _l[_k]=_l[_k].split() if isinstance(_l[_k],str) else _l[_k]

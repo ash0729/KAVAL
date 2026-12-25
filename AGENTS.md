@@ -70,3 +70,13 @@ If an interface change is needed, send proposed JSON, default behavior and faili
 - An officer's copy of a list lives in `data/patrol-in` only while it is read. It is deleted when the reading ends, when the officer stops it, and at the next start.
 - `qa/unseen/patrol.py` holds three lists. FIRST and SECOND were used while writing rules. LATER was run once and is the only one on the Proof page. Do not change a rule after reading LATER.
 - `/api/v1/health` reports 6.0 and the data file is version 5. Older files are copied first and then upgraded.
+
+## Changes since version 6 (version 7)
+- The owner approved a daily search of new website names. KAVAL reads the public certificate record of Let's Encrypt: names only. This is the second and last exception to "nothing goes online". It opens none of the found sites, asks no register about them, writes no complaint and prepares no notice.
+- It starts only after a yes: once per search by hand, or once for the daily plan, which then runs until somebody turns it off. It runs only while KAVAL is open, can be stopped, and every search, stop and change of the plan is in the history. If the person who agreed loses the right to check websites, the plan ends. An administrator can switch the connection off, which also stops a running search.
+- All reading goes through `RecordLine` in `core/service/net.py`. Do not add another host or path without the owner's yes. When the record says it is busy, KAVAL waits. Keep the User-Agent general.
+- Say what share of the day was read. The record does not say whether a website is new or only renewed its certificate, and it holds only Let's Encrypt certificates. Do not write "every new website".
+- A listed name is a reason to look, never proof. Names without a strong sign "wait".
+- The rules in `core/names.js` were finished before LATER in `qa/unseen/names.py` was run. Do not change a rule after reading LATER. Real names from the record stay out of the repository. Only counts may be written down.
+- Tests use the pretend record in `qa/fakeweb.py`, never the real one.
+- `/api/v1/health` reports 7.0. The data file stays at version 5.

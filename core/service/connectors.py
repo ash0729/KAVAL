@@ -1,6 +1,7 @@
 """Every way information comes into KAVAL or goes out of it, in one list.
 To add one, write a small class with a state() and put it in ALL. qa/test_desk.py checks each entry the same way.
 A new kind of reply file needs no Python: describe its columns in SOURCES in core/sources.js and add one FileConnector line."""
+import json
 from pathlib import Path
 from . import practice_sites,reader,rules,sheets
 ROOT=Path(__file__).resolve().parents[2]
@@ -43,6 +44,12 @@ class LookUp(Connector):
     def state(self,s): c=s.checks();n=sum(x['state']=='waiting' for x in c);return 'working',f'{count(len(c)-n,"answer")} checked by two people. {n} waiting for a second person.'
 class Papers(Connector):
     def state(self,s): p=[x for x in s.papers() if x['kind']==self.id];return 'working',f'{sum(x["state"]=="approved" for x in p)} approved, {sum(x["state"]=="waiting" for x in p)} waiting.'
+class NewSites(Connector):
+    can_switch=True
+    def state(self,s):
+        p,l=(json.loads(s.recall(k) or 'null') for k in('daily','daily-last'));done=f' Last search: {l["names"]:,} names.' if l else ''
+        return ('working',f'Searches every day at {p["hour"]:02}:00.'+done) if p and p['on'] else ('stopped','Nobody has turned on the daily search.'+done)
+    def show(self,s,off): x=super().show(s,off);return {**x,'text':'An administrator switched this off. KAVAL does not read the record.'} if x['state']=='off' else x
 class Never(Connector):
     how='off'
     def state(self,s): return 'never',self.why
@@ -52,6 +59,7 @@ ALL=[
  FileConnector(id='telecom',name='Phone company replies',about='What a phone company wrote back about a number.'),
  FileConnector(id='sites',name='Reported site lists',about='Sites another office has listed.'),
  FileConnector(id='blacklist',name='Blacklists',about='Sites on an approved blacklist, with the reason and how reliable the list is.'),
+ NewSites(id='record',name='Record of new websites',about='The public record where every new certificate is written down by name. KAVAL reads names there and opens none of the sites.',leaves='No clue and no complaint. The keeper of the record can see this computer’s internet address.',page='patrol'),
  Lab(id='lab',name='Website check',side='check',about='Opens a site twice, as a computer and as a phone, and compares.',leaves='Practice sites: nothing. A real site is opened only after you say yes, and it can see this computer’s internet address.',page='lab'),
  Register(id='register',name='Website register',side='check',about='The public list that says how old a web name is.',leaves='Only the web name you asked about, after you say yes.',page='lab'),
  Watch(id='watch',name='Look-alike list',side='check',about='Banks, brokers and offices that scammers like to copy.',page='complaints'),

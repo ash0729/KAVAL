@@ -144,7 +144,7 @@ function patrolReader(file,on){
 
 // ---- One patrol ----
 function patrol(id,options={}){
- const c=prepare(id),known=new Map(options.known||[]),w={...Object.fromEntries(K.SIGN_LIST.map(s=>[s.id,s.weight])),careful:2,...options.weights},SIZE=options.small?1<<18:1<<22,A=new Uint8Array(SIZE),B=new Uint8Array(SIZE),mine=BIT[c.type]
+ const c=prepare(id),known=new Map(options.known||[]),w={...Object.fromEntries(K.SIGN_LIST.map(s=>[s.id,s.weight])),careful:2,...options.weights},SIZE=options.small||options.record?1<<18:1<<22,A=new Uint8Array(SIZE),B=new Uint8Array(SIZE),mine=BIT[c.type]
  const rows=[],keys=new Map,hosts=new Map,n={read:0,names:0,posts:0,fits:0,advice:0,warned:0}
  const mark=(k,bit)=>{A[hash(k,2166136261)&SIZE-1]|=bit;B[hash(k,84696351)&SIZE-1]|=bit},kinds=k=>A[hash(k,2166136261)&SIZE-1]&B[hash(k,84696351)&SIZE-1]
  function site(host){
@@ -160,6 +160,14 @@ function patrol(id,options={}){
   const i=rows.push(row)-1
   for(const k of row.keys){let x=keys.get(k);if(!x)keys.set(k,x=[]);if(x.at(-1)!==i)x.push(i)}
   row.signs.sort((a,b)=>b.weight-a.weight);row.hit=row.signs.reduce((s,x)=>s+x.weight,0)>=w.careful;if(row.hit)n.warned++;return row
+ }
+ // A name from the public record of certificates. It stands alone, so the stricter rules of names.js decide.
+ const once=new Set,add0=host=>{
+  n.names++
+  const reg=K.registered(host),key='site|'+reg,signs=K.nameCase(id,host)?.signs||[];if(known.size)seenBefore([key],signs)
+  if(!signs.length){if(c.name.test(host))n.fits++;return}
+  n.fits++;if(once.has(host))return;if(once.size<200000)once.add(host)
+  keep({n:n.read,name:true,text:own(short(host,300)),keys:[key],signs,sites:[own(host)],shape:/\d/.test(reg)?reg.replace(/\d+/g,'#'):'',found:[]})
  }
  const seenBefore=(ks,signs)=>{for(const k of ks){const x=known.get(k);if(x){const v=k.slice(k.indexOf('|')+1);signs.push({id:'known',label:'Already in a complaint',weight:3,reason:`${spaced(v)} is in ${x.ids.length===1?'complaint '+x.ids[0]:x.ids.length+' complaints, for example '+x.ids[0]}.`,ids:x.ids.slice(0,20)});return}}}
  function addName(host,t){
@@ -205,17 +213,18 @@ function patrol(id,options={}){
  const wordSign=(id,s)=>({id,label:s.label,weight:w[id==='asks-secret'?'secret':id]??1,reason:s.reason.replace('The complaint says','It says'),start:s.start,end:s.end})
  return {
   add(text){
+   if(options.record){n.read++;add0(text);return true}
    if(n.read>=MOST)return false
    n.read++;let t=text.length>LONG?text.slice(0,LONG):text;t=t.trim();if(!t)return true
    const host=t.length<=300&&asName(t);host?addName(host,t):addPost(t);return true
   },
   state:()=>({...n}),
-  finish(more={}){return finish({c,id,rows,keys,kinds,n,mine,...more})}
+  finish(more={}){return finish({c,id,rows,keys,kinds,n,mine,record:!!options.record,...more})}
  }
 }
 
 // ---- Rows that share a payment ID, a phone or a site are one target ----
-function finish({c,id,rows,keys,kinds,n,members}){
+function finish({c,id,rows,keys,kinds,n,members,record}){
  const up=rows.map((_,i)=>i),find=x=>{while(up[x]!==x)x=up[x]=up[up[x]];return x},common=new Map,shape=new Map
  for(const [k,list] of keys){if(kindsOf(kinds(k))>=COMMON_KINDS){common.set(k,list.length);continue}for(let j=1;j<list.length;j++){const a=find(list[0]),b=find(list[j]);if(a!==b)up[Math.max(a,b)]=Math.min(a,b)}}
  const groups=new Map;rows.forEach((r,i)=>{const g=find(i);let x=groups.get(g);if(!x)groups.set(g,x={rows:[],hit:false});x.rows.push(r);x.hit||=r.hit})
@@ -232,14 +241,16 @@ function finish({c,id,rows,keys,kinds,n,members}){
   const list=[...clues].map(([k,m])=>({kind:k.slice(0,k.indexOf('|')),value:k.slice(k.indexOf('|')+1),rows:m,...(common.has(k)?{common:true}:{})})).sort((a,b)=>!!a.common-!!b.common||b.rows-a.rows||(a.value<b.value?-1:1)),web=[...sites].sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1)).map(x=>x[0])
   if(!g.hit){const x=list.find(x=>!x.common&&x.rows>=OFTEN);if(!x)continue;signs.set('repeat',{id:'repeat',label:'The same contact again and again',weight:1,reason:`${spaced(x.value)} is in ${x.rows} posts about ${c.label.toLowerCase()}. The words themselves show no strong sign.`,rows:x.rows})}
   const best=[...signs.values()].sort((a,b)=>b.weight-a.weight||b.rows-a.rows),free=list.filter(x=>!x.common),level=g.hit?best[0].weight:1
-  const site=free.find(x=>x.kind==='site'),lead=site?{kind:'site',value:web.find(h=>K.registered(h)===site.value)||site.value}:free[0]?{kind:free[0].kind,value:free[0].value}:web[0]?{kind:'site',value:web[0]}:list[0]?{kind:list[0].kind,value:list[0].value}:{kind:'words',value:short(g.rows[0].text,70)}
+  const site=free.find(x=>x.kind==='site'),lead=site?{kind:'site',value:record?site.value:web.find(h=>K.registered(h)===site.value)||site.value}:free[0]?{kind:free[0].kind,value:free[0].value}:web[0]?{kind:'site',value:web[0]}:list[0]?{kind:list[0].kind,value:list[0].value}:{kind:'words',value:short(g.rows[0].text,70)}
   const texts=new Set,examples=[];for(const r of [...g.rows].sort((a,b)=>b.signs.length-a.signs.length||a.n-b.n)){if(texts.has(r.text))continue;texts.add(r.text);examples.push(example(r));if(examples.length===5)break}
   const names=g.rows.filter(r=>r.name).length
   targets.push({id:'T-'+hash(lead.kind+'|'+lead.value,2166136261).toString(16).padStart(8,'0')+hash(lead.kind+'|'+lead.value,84696351).toString(16).padStart(8,'0'),lead,level,rows:g.rows.length,names,posts:g.rows.length-names,first:g.rows[0].n,signs:best,clues:list.slice(0,12),moreClues:Math.max(0,list.length-12),sites:web.slice(0,12),moreSites:Math.max(0,web.length-12),known:[...ids].slice(0,20),alike:!!g.alike,examples,...(members?{members:g.rows.map(r=>r.n)}:{})})
  }
  // The order is a plain rule: serious signs first, then how many rows belong together, then how many different reasons.
- targets.sort((a,b)=>b.level-a.level||b.rows-a.rows||b.signs.length-a.signs.length||a.first-b.first)
- return {category:id,label:c.label,counts:{...n,targets:targets.length,serious:targets.filter(t=>t.level===3).length,warning:targets.filter(t=>t.level===2).length,hint:targets.filter(t=>t.level===1).length,waiting:Math.max(0,n.fits-n.advice-targets.reduce((s,t)=>s+t.rows,0)),shown:Math.min(SHOWN,targets.length),kept:Math.min(KEPT,targets.length)},common:[...common].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,m])=>({kind:k.slice(0,k.indexOf('|')),value:k.slice(k.indexOf('|')+1),rows:m})),targets:members?targets:targets.slice(0,KEPT)}
+ // One owner can put hundreds of names on the public record, so there the number of reasons counts before the number of names.
+ targets.sort(record?(a,b)=>b.level-a.level||b.signs.length-a.signs.length||b.rows-a.rows||(a.lead.value<b.lead.value?-1:1):(a,b)=>b.level-a.level||b.rows-a.rows||b.signs.length-a.signs.length||a.first-b.first)
+ const most=record?200:KEPT // a whole day of the record holds more targets than a list of posts
+ return {category:id,label:c.label,counts:{...n,targets:targets.length,serious:targets.filter(t=>t.level===3).length,warning:targets.filter(t=>t.level===2).length,hint:targets.filter(t=>t.level===1).length,waiting:Math.max(0,n.fits-n.advice-targets.reduce((s,t)=>s+t.rows,0)),shown:Math.min(SHOWN,targets.length),kept:Math.min(most,targets.length)},common:[...common].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,m])=>({kind:k.slice(0,k.indexOf('|')),value:k.slice(k.indexOf('|')+1),rows:m})),targets:members?targets:targets.slice(0,most)}
 }
 // A short piece of the post, with the places an officer should look at.
 function example(r){

@@ -74,3 +74,11 @@ Tests: `run.cjs`, `groups.cjs` and `sources.cjs` in `core/tests/`.
 - `Kaval.pile(i)` makes line `i` of the practice pile. The same number always gives the same line, so results can be compared.
 
 Tests: `core/tests/patrol.cjs` and `qa/test_patrol.py`.
+
+## New website names (names.js, service/daily.py)
+- `Kaval.nameCase(category, host)` returns `null` when a name is not about the category, or `{signs}` with the reasons. No signs means the name waits. It is never called safe. The rules were finished before `LATER` in `qa/unseen/names.py` was run, so do not change them after reading that list.
+- `Kaval.patrol(category, {record:true})` uses those rules in place of the ones for posts. `patrol-run.cjs` reads one certificate per line and runs both categories at once.
+- `RecordLine` in `service/net.py` is the only way to the public record. It knows two hosts and one kind of path, follows no redirect and refuses private addresses.
+- `service/daily.py` keeps the plan, the timer and the search. It spreads the files evenly over the last 24 hours, reads 16 at a time, and slows down when the record asks for it.
+
+Tests: `core/tests/names.cjs` and `qa/test_daily.py`. They use the pretend record in `qa/fakeweb.py` and never the real one.
