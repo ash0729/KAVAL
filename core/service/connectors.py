@@ -25,7 +25,7 @@ class FileConnector(Connector):
     def practice(self): return (ROOT/'qa/sources'/(self.id+'.csv')).read_bytes()
     def read(self,name,data):
         """Returns (records, warnings, left out). Raises sheets.SheetError with a plain reason."""
-        book=sheets.raw(name,data);why=''
+        kind=rules.sources()[self.id];book=sheets.raw(name,data,kind.get('most',sheets.MAX_ROWS),kind.get('times',False));why=''
         for rows in book.values():
             try: x=rules.call('readSource',self.id,[c for _,c in rows],[n for n,_ in rows]);return x['records'],x['warnings'],x['left']
             except ValueError as e: why=why or str(e)
@@ -56,6 +56,8 @@ class Never(Connector):
 ALL=[
  Complaints(id='complaints',name='Complaint files',how='file',about='Excel or CSV lists of complaints.',page='complaints'),
  FileConnector(id='bank',name='Bank replies',about='What a bank wrote back about a payment ID.'),
+ FileConnector(id='accounts',name='Account replies',about='Which bank account a payment ID pays into, in the bank’s own words.',page='money'),
+ FileConnector(id='statements',name='Account statements',about='What came into an account and where it went next.',page='money'),
  FileConnector(id='telecom',name='Phone company replies',about='What a phone company wrote back about a number.'),
  FileConnector(id='sites',name='Reported site lists',about='Sites another office has listed.'),
  FileConnector(id='blacklist',name='Blacklists',about='Sites on an approved blacklist, with the reason and how reliable the list is.'),
@@ -67,6 +69,7 @@ ALL=[
  LookUp(id='i4c',name='I4C look-up',side='check',how='by hand',about='Two people look up a clue on the official site and write down the answer.',leaves='KAVAL sends nothing. A person types the clue into the official site.',page='i4c'),
  Connector(id='places',name='Map file',side='out',about='A GeoJSON file that other map programs can open.',leaves='A file you save. District names and counts only.',page='places'),
  Papers(id='package',name='Intelligence package',side='out',about='One ZIP about a linked group, for another police unit.',leaves='A file you save, after a second person approves it.',page='packages'),
+ Papers(id='request',name='Request to a bank',side='out',about='Questions for a bank, with an answer sheet KAVAL can read back.',leaves='A file you save, after a second person approves it. It holds whole account numbers.',page='requests'),
  Papers(id='notice',name='Notice and evidence',side='out',about='A draft notice with its proof.',leaves='A file you save, after a senior officer approves it.',page='notices'),
  Never(id='portals',name='Live link to national portals',side='in',about='Such as I4C and the complaint portal.',why='It needs written permission and official access. Until then, use the look-up by hand.'),
  Never(id='sending',name='Automatic sending',side='out',about='Such as mailing a notice to a web company.',why='KAVAL has no way to send. An officer delivers approved papers by the official route.')]

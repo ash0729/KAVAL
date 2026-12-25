@@ -80,3 +80,14 @@ If an interface change is needed, send proposed JSON, default behavior and faili
 - The rules in `core/names.js` were finished before LATER in `qa/unseen/names.py` was run. Do not change a rule after reading LATER. Real names from the record stay out of the repository. Only counts may be written down.
 - Tests use the pretend record in `qa/fakeweb.py`, never the real one.
 - `/api/v1/health` reports 7.0. The data file stays at version 5.
+
+## Changes since version 7 (version 8)
+- KAVAL reads two more kinds of reply: which account each payment ID pays into (`accounts`), and account statements (`statements`). The rules are in `core/money.js`, the routes in `core/service/money.py`, the pages in `ui/money.js`.
+- KAVAL has no link to a bank, to NPCI or to a payment service. It reads files an officer brings. Do not write anything that suggests otherwise. The practice banks (A, B and C) and all their numbers are invented.
+- Only a bank's written reply joins two payment IDs. Names that look alike are shown as a reason to ask and join nothing. An ID with two replies that name two accounts joins neither until an officer settles it. A payment service joins nothing.
+- A shared account says where the money went. It never says who took it. Signs of a borrowed account are reasons to ask, with their limits written beside them. No score. The holder may be a victim.
+- A full account number leaves the rules in two places only: the answer to `POST /accounts/number`, which needs the right `money` and a written reason and is kept in the history without the number, and the approved request for the bank. Everywhere else it is a bank code and four digits. Names, PAN, mobile numbers and addresses in a reply are never read.
+- A bank request (`KBR-…`) needs a flagged complaint behind each question, a legal power typed by the officer, a file number and a second person. KAVAL never suggests a legal power and sends nothing.
+- Money never changes the priority, the group or the type of a complaint.
+- The single page keeps the practice bank answers out until somebody presses the button, so the moment can be shown on stage.
+- `/api/v1/health` reports 8.0. The data file stays at version 5.

@@ -21,7 +21,7 @@ root=args.root.resolve()
 URL=(root/('KAVAL-Demo.html' if args.built else 'ui/index.html')).as_uri()
 HEAD='id,district,language,story,payee,contact,role\n'
 SIZES=((1366,768),(1920,1080),(390,844))
-PAGES=['home','patrol','complaints','groups','places','lab','check','rules','i4c','conflicts','notices','packages','sources','history','proof','guide']
+PAGES=['home','patrol','complaints','groups','money','places','lab','check','rules','i4c','conflicts','notices','packages','requests','sources','history','proof','guide']
 
 def csv(page,text,name='test.csv'):
     page.set_input_files('#file',{'name':name,'mimeType':'text/csv','buffer':text.encode('utf8')})
@@ -272,6 +272,42 @@ def places_are_true_to_the_data(page):
     with page.expect_download() as d: page.click('#mapFile')
     g=json.loads(d.value.path().read_text(encoding='utf8')); assert g['type']=='FeatureCollection' and sum(f['properties']['complaints'] for f in g['features'] if f['properties']['layer']=='complaints')==62
     page.click('#town [data-town=Madurai]'); page.click('#town [data-case]'); assert page.locator('#view-complaints').is_visible() and 'Madurai' in text(page)
+def the_bank_answer_joins_strangers(page):
+    use(page,'demo'); view(page,'money'); t=text(page,'.yard'); assert '22 payment IDs.' in t and '0 of 22' in t and 'neithal.pay1@ybl and neithal.pay2@okaxis' in text(page,'#view-money') and page.locator('#account,.bay[data-account]').count()==0
+    before=page.evaluate("()=>[state.campaigns.length,JSON.stringify([...state.data.map(r=>[r.id,r.priority,r.campaign])])]"); conflicts=int(text(page,'#navConflicts'))
+    page.click('#moneyPlay'); page.wait_for_selector('.yard:has-text("One bank account.")'); t=text(page,'.yard'); assert '5 payment IDs.' in t and '14 of 22' in t and 'nothing in common between these 5 complaints' in t
+    first=page.locator('.bay[aria-pressed=true]'); assert '··7306' in first.inner_text() and first.locator('.ticketchip').count()==5 and page.locator('.trail .start').count()==5 and page.locator('.trail .pid').count()==5 and page.locator('.trail .end').count()==2
+    a=text(page,'#view-money'); assert '4 signs of a borrowed account' in a and 'not proof' in a and 'does not show who took it' in a and 'KAVAL has no link to any bank' in a and 'invented' in a and '₹7,446 had not left' in a and '11 other payments came in' in a
+    # Every ticket is in exactly one box, and nothing about the complaints themselves changed.
+    chips=page.eval_on_selector_all('[data-chip]','x=>x.map(i=>i.dataset.chip)'); assert len(chips)==len(set(chips))==22; assert page.evaluate("()=>[state.campaigns.length,JSON.stringify([...state.data.map(r=>[r.id,r.priority,r.campaign])])]")==before
+    assert not re.search(r'\d{9,}',page.inner_html('#view-money')),'a full account number is on the page'
+    page.wait_for_timeout(1500); page.hover('.trail .pid >> nth=0'); assert page.locator('.trail.lit .start.on').count()==1 and page.locator('.trail.lit .end.on').count()==0
+    page.click('.bay:has-text("··4821")'); page.wait_for_selector('#account h2:has-text("··4821")'); assert '15 complaints from the linked group neithal' not in text(page,'#account') and '15 complaints, already linked' in text(page,'#account'); page.focus('.trail .end[data-account]'); page.keyboard.press('Enter'); page.wait_for_selector('#account h2:has-text("··5520")'); assert '2 money trails meet here' in text(page,'#account') and 'Practice Bank C' in text(page,'#account h2')
+    page.click('.bay.service'); page.wait_for_selector('#account:has-text("This one joins nothing")'); page.click('[data-clash="kurinji.hr@okicici"]'); page.wait_for_selector('.clashname:has-text("One ID, two accounts")'); assert int(text(page,'#navConflicts'))==conflicts+1
+    # A complaint and a group both say where their money went, and lead back.
+    view(page,'complaints'); page.fill('#search','TN-034'); page.click('.row'); page.wait_for_selector('#caseMoney:has-text("4 other complaints lead to the same account")'); page.click('#caseMoney [data-trail]'); page.wait_for_selector('#account h2:has-text("··7306")'); view(page,'groups'); page.click('[data-pick] >> nth=0'); page.wait_for_selector('#groupMoney:has-text("2 other complaints lead to the same account")')
+    view(page,'money'); page.click('#moneyReset'); page.wait_for_selector('#moneyPlay'); assert '0 of 22' in text(page,'.yard'); view(page,'groups'); page.wait_for_selector('#groupMoney',state='attached'); page.wait_for_timeout(150); assert page.is_hidden('#groupMoney')
+    csv(page,HEAD+'A,Salem,English,Lost money,,,unknown\n','one.csv'); view(page,'money'); page.wait_for_selector('.yard:has-text("No payment IDs.")'); assert page.locator('#moneyPlay').count()==0
+    csv(page,HEAD+'A,Salem,English,Paid money,one@ybl,,unknown\n','two.csv'); view(page,'money'); page.wait_for_selector('.yard:has-text("1 payment ID.")'); page.click('#moneyPlay'); page.wait_for_selector('.yard:has-text("0 of 1")')
+def a_corrected_clue_changes_the_money_trail(page):
+    use(page,'demo'); view(page,'money'); page.click('#moneyPlay'); page.wait_for_selector('.yard:has-text("14 of 22")')
+    view(page,'complaints'); page.fill('#search','TN-057'); page.click('.row'); page.click('[data-mark=edited]'); page.fill('form.mark [name=value]','pudhu.kadai@paytm'); page.click('form.mark .primary'); page.wait_for_selector('#noteText:has-text("Corrected")')
+    view(page,'money'); page.wait_for_selector('.yard:has-text("14 of 23")'); assert page.locator('[data-chip="pudhu.kadai@paytm"]').count()==1
+def money_fits_every_screen(page):
+    use(page,'demo'); view(page,'money'); page.click('#moneyPlay'); page.wait_for_selector('.bay.next'); page.emulate_media(reduced_motion='reduce'); bad={}
+    for last in ('7306','4821','5520','0700'):
+        page.set_viewport_size({'width':1366,'height':768}); page.click(f'.bay:has-text("··{last}")'); page.wait_for_selector(f'#account h2:has-text("··{last}")'); page.wait_for_timeout(120); bad.update({last+' '+k:v for k,v in page.evaluate(CONTRAST).items()})
+        for w,h in ((320,700),(390,844),(700,900),(760,900),(820,1180),(1093,614),(1366,768),(1920,1080),(2560,1440)):
+            page.set_viewport_size({'width':w,'height':h}); page.wait_for_timeout(90); over=page.evaluate("()=>{const v=document.querySelector('#view-money');return [document.documentElement.scrollWidth-innerWidth,v.scrollWidth-v.clientWidth,...[...document.querySelectorAll('.bay,.ticketchip,.accounthead')].map(x=>x.scrollWidth-x.clientWidth)]}"); assert max(over)<=1,(last,w,max(over)); assert page.locator('.trail').count()==(w>=760) and page.locator('.traillist').count()==(w<760),(last,w)
+            squashed=page.evaluate(SQUASHED,'#view-money'); assert not squashed,(last,w,squashed)
+            # Words in the picture stay inside their boxes and off each other.
+            if w>=760: hit=page.evaluate("()=>{const B=x=>x.getBoundingClientRect(),out=[];for(const g of document.querySelectorAll('.trail :is(.pid,.plate,.end)')){const r=B(g.querySelector('rect'));for(const t of g.querySelectorAll('text')){const b=B(t);if(b.left<r.left||b.right>r.right)out.push(t.textContent)}}const s=B(document.querySelector('.trail svg'));for(const t of document.querySelectorAll('.trail .start text'))if(B(t).left<s.left-1)out.push(t.textContent);return out}"); assert not hit,(last,w,hit)
+    assert not bad,bad
+def asking_a_bank_needs_every_check(page):
+    use(page,'demo'); view(page,'money'); page.click('#moneyPlay'); page.wait_for_selector('.bay.next'); page.click('.bay:has-text("··5520")'); page.wait_for_selector('#account [data-ask=DEMC]'); page.click('#account [data-ask=DEMC]'); page.wait_for_selector('#askChecks [data-check=decision][data-status=block]'); assert text(page,'#title')=='Bank requests' and page.input_value('#q-to')=='DEMC' and page.locator('[name=askItem]').count()==2 and page.input_value('#q-law')==''
+    page.locator('[name=askItem]').nth(1).uncheck(); page.wait_for_selector('#askChecks [data-check=decision][data-status=pass]'); page.locator('[name=askItem]').nth(0).uncheck(); page.wait_for_selector('#askChecks [data-check=what][data-status=block]'); page.locator('[name=askItem]').nth(1).check(); page.wait_for_selector('#askChecks [data-fix=read]'); page.click('[data-fix=read]'); page.click('#review'); view(page,'requests'); page.wait_for_selector('#askChecks [data-check=decision][data-status=pass]')
+    page.fill('#q-law','<b>x</b> as given'); page.fill('#q-reference','CR 12/2026'); page.wait_for_selector('#askChecks [data-check=law][data-status=pass]'); left=page.eval_on_selector_all('#askChecks li:not([data-status=pass])','x=>x.map(i=>i.dataset.check)'); assert left==['people'] and page.locator('#sendAsk').count()==0 and 'needs the KAVAL app' in text(page,'#askForm'),left
+    page.select_option('#q-to','@paytm'); page.wait_for_selector('[name=askItem] >> nth=4'); assert page.input_value('#q-law')=='<b>x</b> as given' and page.locator('#askForm b b').count()==0
 def disagreements_show_both_sides(page):
     use(page,'demo'); view(page,'conflicts'); page.wait_for_selector('.versus'); n=int(text(page,'#navConflicts')); assert page.locator('#view-conflicts .list button').count()==n>=9
     page.click('[data-clash="list:site:marudham-bank.example"]'); page.wait_for_selector('.clashname:has-text("Genuine or a scam")'); t=text(page,'.versus'); assert 'the genuine site' in t and 'reported for fraud' in t and 'needs the KAVAL app' in text(page,'#view-conflicts') and page.locator('#clashForm').count()==0
@@ -282,7 +318,7 @@ def single_page_says_what_needs_the_app(page):
     page.fill('#playForm input','90000 01102'); page.click('#playForm button'); assert 'Practice register: it has a record' in text(page,'#playOut'); page.fill('#playForm input','nobody@ybl'); page.click('#playForm button'); assert 'no record found' in text(page,'#playOut'); page.fill('#playForm input','<img src=x>'); page.click('#playForm button'); assert 'Type a phone number' in text(page,'#playOut')
     view(page,'packages'); page.wait_for_selector('#packChecks [data-check=decision][data-status=block]'); page.click('[data-fix=group]'); page.click('#flagAll'); view(page,'packages'); page.wait_for_selector('#packChecks [data-check=decision][data-status=pass]')
     page.select_option('#p-purpose',index=2); page.fill('#p-unit','Unit 7'); page.click('.pickone:has([value=full])'); page.wait_for_selector('#packChecks [data-check=details][data-status=block]'); page.fill('#p-why','The court asked for them'); page.wait_for_selector('#packChecks [data-check=details][data-status=pass]'); left=page.eval_on_selector_all('#packChecks li:not([data-status=pass])','x=>x.map(i=>i.dataset.check)'); assert left==['people'] and page.locator('#sendPack').count()==0,left
-    view(page,'sources'); page.wait_for_selector('.conn'); t=text(page,'#view-sources'); assert page.locator('.conn').count()==14 and 'Record of new websites' in t and 'Left out on purpose' in t and 'Live link to national portals' in t and page.locator('[data-give],[data-switch]').count()==0; page.click('[data-facts=bank]'); page.wait_for_selector('#facts td:has-text("BR-2201")')
+    view(page,'sources'); page.wait_for_selector('.conn'); t=text(page,'#view-sources'); assert page.locator('.conn').count()==17 and 'Record of new websites' in t and 'Left out on purpose' in t and 'Live link to national portals' in t and page.locator('[data-give],[data-switch]').count()==0; page.click('[data-facts=bank]'); page.wait_for_selector('#facts td:has-text("BR-2201")')
     view(page,'history'); assert 'This page saves nothing' in text(page,'#view-history') and page.is_hidden('#me') and page.is_hidden('#door')
 def an_officer_corrects_clues(page):
     groups="()=>state.campaigns.map(c=>c.complaints.length).sort((a,b)=>a-b)"
@@ -317,10 +353,10 @@ def the_stopwatch_counts_mistakes(page):
     page.click('[data-race=kaval]'); assert page.input_value('#raceForm [name=phone]') and page.locator('#race mark').count()==3; page.click('#raceForm .primary'); page.wait_for_selector('#race:has-text("with KAVAL, 1 try, 0 mistakes")')
 def tour_visits_every_stop(page):
     page.click('#startTour'); seen=[]
-    for i in range(12):
-        page.wait_for_selector(f'#tour:has-text("{i+1} of 12")'); page.wait_for_selector('.spot'); seen.append(page.locator('#title').text_content()); page.click('#tourNext')
-    assert page.is_hidden('#tour') and page.locator('.spot').count()==0 and seen==['Today','Today','Linked groups','Places','Complaints','Patrol','Check a website','Check a website','Check a website','Disagreements','Notices','Proof'],seen
-    page.click('#startTour'); page.keyboard.press('ArrowRight'); page.wait_for_selector('#tour:has-text("2 of 12")'); page.keyboard.press('ArrowLeft'); page.wait_for_selector('#tour:has-text("1 of 12")'); page.keyboard.press('Escape'); assert page.is_hidden('#tour')
+    for i in range(13):
+        page.wait_for_selector(f'#tour:has-text("{i+1} of 13")'); page.wait_for_selector('.spot'); seen.append(page.locator('#title').text_content()); page.click('#tourNext')
+    assert page.is_hidden('#tour') and page.locator('.spot').count()==0 and seen==['Today','Today','Linked groups','Money trail','Places','Complaints','Patrol','Check a website','Check a website','Check a website','Disagreements','Notices','Proof'],seen
+    page.click('#startTour'); page.keyboard.press('ArrowRight'); page.wait_for_selector('#tour:has-text("2 of 13")'); page.keyboard.press('ArrowLeft'); page.wait_for_selector('#tour:has-text("1 of 13")'); page.keyboard.press('Escape'); assert page.is_hidden('#tour')
 def patrol(page,name=None,body=None,pile=10000,kind='trading'):
     if page.locator('#view-patrol').is_hidden(): view(page,'patrol')
     page.click(f'.choice:has([value={kind}])')
@@ -431,7 +467,7 @@ CONTRAST="""()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),lum=c=>{cons
 
 FULL=[sample_is_unchanged,keyboard_only,findings_match_the_text,site_check_shows_the_difference,key_evidence_fits_a_laptop_screen,links_explain_and_navigate,search_and_filters,
  replacing_reviewed_data_can_be_undone,export_is_complete,hostile_text_stays_text,layout_holds,large_batches_stay_quick,print_is_one_page,
- today_is_true_to_the_data,a_patrol_says_why,a_patrol_reads_your_own_list,the_single_page_never_offers_to_go_online,a_patrol_can_be_left_or_stopped,a_target_leads_to_a_check,a_finished_patrol_fits_every_screen,groups_show_what_is_shared,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,places_are_true_to_the_data,disagreements_show_both_sides,single_page_says_what_needs_the_app,an_officer_corrects_clues,rules_show_what_they_change,only_finished_checks_get_a_tick,the_stopwatch_counts_mistakes,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,ai_misses_are_shown,every_screen_fits_and_escapes,text_is_readable]
+ today_is_true_to_the_data,a_patrol_says_why,a_patrol_reads_your_own_list,the_single_page_never_offers_to_go_online,a_patrol_can_be_left_or_stopped,a_target_leads_to_a_check,a_finished_patrol_fits_every_screen,groups_show_what_is_shared,the_bank_answer_joins_strangers,a_corrected_clue_changes_the_money_trail,money_fits_every_screen,asking_a_bank_needs_every_check,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,places_are_true_to_the_data,disagreements_show_both_sides,single_page_says_what_needs_the_app,an_officer_corrects_clues,rules_show_what_they_change,only_finished_checks_get_a_tick,the_stopwatch_counts_mistakes,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,ai_misses_are_shown,every_screen_fits_and_escapes,text_is_readable]
 failed=0
 with sync_playwright() as p:
     browser=p.chromium.launch()
@@ -449,6 +485,7 @@ with sync_playwright() as p:
         finally: context.close()
     checks=FULL
     part,parts=map(int,args.part.split('/')); checks=[c for c in checks if c.__name__ in args.names] if args.names else checks[part-1::parts]
+    assert checks and (not args.names or len(checks)==len(set(args.names))),'No such test: '+', '.join(args.names)
     failed=sum(run(c) for c in checks)
     browser.close()
 print(f'{len(checks)-failed} passed, {failed} failed'); sys.exit(1 if failed else 0)

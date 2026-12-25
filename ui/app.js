@@ -1,7 +1,7 @@
 // KAVAL shell: shared helpers, the open set of complaints, page switching and the open menu.
 // Text from complaints and web pages is always escaped and never becomes a link.
 const $=id=>document.getElementById(id), e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-const VIEWS={home:'Today',patrol:'Patrol',complaints:'Complaints',groups:'Linked groups',places:'Places',lab:'Check a website',sites:'Websites',check:'Check a message',rules:'Set the rules',i4c:'I4C look-up',conflicts:'Disagreements',notices:'Notices',packages:'Packages',sources:'Connections',history:'History',proof:'Proof',guide:'Guide'}
+const VIEWS={home:'Today',patrol:'Patrol',complaints:'Complaints',groups:'Linked groups',money:'Money trail',places:'Places',lab:'Check a website',sites:'Websites',check:'Check a message',rules:'Set the rules',i4c:'I4C look-up',conflicts:'Disagreements',notices:'Notices',packages:'Packages',requests:'Bank requests',sources:'Connections',history:'History',proof:'Proof',guide:'Guide'}
 const drawn={}, ICON={
  pass:'<svg viewBox="0 0 24 24" aria-label="Passed"><circle cx="12" cy="12" r="11" fill="#00704d"/><path class="tick" pathLength="1" d="M7 12.500l3.500 3.500L17 9" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/></svg>',
  block:'<svg viewBox="0 0 24 24" aria-label="Not ready"><path d="M7.600 1.200h8.800l6.400 6.400v8.800l-6.400 6.400H7.600l-6.400-6.400V7.600z" fill="#b9241a"/><path d="M8.300 8.300l7.400 7.400M15.700 8.300l-7.400 7.400" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/></svg>',
@@ -44,7 +44,7 @@ function open(get,message){
 function redraw(){for(const k in drawn)delete drawn[k];pfNow=null;refilter();draw();counts()}
 // What banks, phone companies, I4C and other lists add to this set. Read once, and again after any change.
 const others=(s=state)=>s.others||=Api.intel(s).catch(err=>{s.others=null;throw err})
-function changed(...views){state.others=null;for(const v of views)delete drawn[v];draw();counts()}
+function changed(...views){state.others=state.money=null;for(const v of [...views,'money','requests','groups'])delete drawn[v];draw();counts()}
 // Small numbers in the menu: what is waiting for this person.
 let waitingPapers=[]
 // The yellow dot beside a word at the top. It takes room, so the header measures itself again.
@@ -58,7 +58,7 @@ async function counts(){
   const [x,papers]=await Promise.all([others(s),Api.papers()]);if(s!==state)return
   waitingPapers=papers.filter(p=>p.state==='waiting'&&can('approve')&&p.makerId!==me?.id)
   const put=(id,n)=>{$(id).textContent=n||''},half=x.checks.filter(c=>c.state==='waiting'&&c.byId!==me?.id&&can('i4c')).length
-  siteCount();dailyPull();put('navConflicts',x.disagreements.filter(d=>d.state!=='settled').length);put('navI4c',half);put('navNotices',waitingPapers.filter(p=>p.kind==='notice').length);put('navPackages',waitingPapers.filter(p=>p.kind==='package').length)
+  siteCount();dailyPull();put('navConflicts',x.disagreements.filter(d=>d.state!=='settled').length);put('navI4c',half);put('navNotices',waitingPapers.filter(p=>p.kind==='notice').length);put('navPackages',waitingPapers.filter(p=>p.kind==='package').length);put('navRequests',waitingPapers.filter(p=>p.kind==='request').length)
   for(const k of ['i4c','notices']){const s=document.querySelector(`#rail [data-set=${k}]`),n=[...s.querySelectorAll('.count')].reduce((a,c)=>a+(+c.textContent||0),0);dot(k,n,n?n+' waiting':'')}
   mark()
  }catch{}
@@ -76,7 +76,7 @@ function draw(){
  for(const v in VIEWS)$('view-'+v).hidden=v!==view
  document.body.dataset.view=view;$('title').textContent=VIEWS[view];mark()
  if(opened)arrive($('view-'+view))
- if(!drawn[view]){drawn[view]=true;({home:drawHome,patrol:drawPatrol,complaints:render,groups:drawGroups,places:drawPlaces,lab:drawLab,sites:drawSites,check:drawCheck,rules:drawRules,i4c:drawI4c,conflicts:drawConflicts,notices:drawNotices,packages:drawPackages,sources:drawSources,history:drawHistory,proof:drawProof,guide:drawGuide})[view]()}
+ if(!drawn[view]){drawn[view]=true;({home:drawHome,patrol:drawPatrol,complaints:render,groups:drawGroups,money:drawMoney,places:drawPlaces,lab:drawLab,sites:drawSites,check:drawCheck,rules:drawRules,i4c:drawI4c,conflicts:drawConflicts,notices:drawNotices,packages:drawPackages,requests:drawRequests,sources:drawSources,history:drawHistory,proof:drawProof,guide:drawGuide})[view]()}
 }
 // The header: a word for each group of pages, and the pages of the open group below it in large letters.
 addEventListener('scroll',()=>document.body.classList.toggle('down',scrollY>60),{passive:true})

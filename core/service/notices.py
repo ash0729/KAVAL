@@ -121,6 +121,10 @@ def summary(p,code):
     d.add_heading('What they share',2)
     for k in c['keys'][:8]: d.add_paragraph(clean(f'{k["label"]} {k["value"]}, in {len(k["ids"])} complaints'),style='List Bullet')
     for k in c['weakLinks'][:4]: d.add_paragraph(clean(f'{k["a"]} and {k["b"]} match on two weaker clues: {"; ".join(k["basis"])}'),style='List Bullet')
+    if c.get('accounts'):
+        d.add_heading('Where the money goes',2)
+        for x in c['accounts'][:6]: d.add_paragraph(clean(f'{", ".join(x["ids"])} pay into {x["bank"]+", " if x["bank"] else ""}{x["name"]}, as the bank wrote.'.replace(' pay into',' pays into' if len(x['ids'])==1 else ' pay into')+(f' {len(x["others"])} other complaint{"" if len(x["others"])==1 else "s"} outside this group also lead{"s" if len(x["others"])==1 else ""} there.' if x['others'] else '')),style='List Bullet')
+        d.add_paragraph('An account that several complaints share is a lead. It does not say who is behind them.')
     d.add_heading('Where',2);d.add_paragraph(clean(', '.join(g['districts'])+'. places.geojson opens in map programs. Points show district towns, not addresses.'))
     d.add_heading('What other sources say',2);t=d.add_table(rows=1,cols=4);t.style='Light Grid Accent 1'
     for x,h in zip(t.rows[0].cells,('Clue','Complaints','I4C look-up','Others')): x.text=h

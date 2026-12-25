@@ -125,7 +125,7 @@ function rejectedNote(r,key){
 }
 async function saveMark(d,said){
  const s=state,r=caseOf(s.selected);$('msg').textContent=''
- try{const next=await Api.mark(s,r,d);if(state!==s)return;const keep=s.selected;state={...next,selected:keep,decisions:s.decisions,others:null};marking=null;for(const k in drawn)if(k!=='lab'&&k!=='check')delete drawn[k];note(said);render();counts();$('found')?.scrollIntoView({block:'nearest'})}catch(err){fail(err)}
+ try{const next=await Api.mark(s,r,d);if(state!==s)return;const keep=s.selected;state={...next,selected:keep,decisions:s.decisions,others:null,money:null};marking=null;for(const k in drawn)if(k!=='lab'&&k!=='check')delete drawn[k];note(said);render();counts();$('found')?.scrollIntoView({block:'nearest'})}catch(err){fail(err)}
 }
 function takeWords(){
  // The words chosen with the mouse in the story, as positions in the original text.
@@ -168,6 +168,7 @@ function detailHTML(r){
  <section><h3>From the complaint record</h3><dl class="facts"><div><dt>Payment recipient</dt><dd class="id">${e(r.payee||'Unknown')}</dd></div><div><dt>${ROLE[r.role]}</dt><dd class="id">${e(r.contact||'Unknown')}</dd></div></dl></section>
  ${groupHTML(r)}<section><h3>Linked complaints</h3>${linkList(linked,'Why linked?')||'<p>None. No other complaint names this payee.</p>'}</section>
  ${excluded.length?`<section><h3>Contact match excluded</h3>${linkList(excluded,'Why excluded?')}</section>`:''}
+ <section id="caseMoney" class="moneyline" hidden></section>
  <section id="log" class="no-print" hidden></section>
  </div></div></div>
  <div class="decision"><p>${d?`<b>${d.state==='Flagged'?'Flagged for review':'Lead dismissed'}</b> <span class="soft">${d.by?'by '+e(d.by)+', ':''}${utc(d.at)}${d.reason?' · '+e(d.reason):''}</span>`:'<b>Not reviewed</b>'}</p>
@@ -203,7 +204,7 @@ function render(){
   $('export').onclick=()=>{const {searchText,...record}=r,d=decisionOf(r);save('kaval-'+r.id.replace(/[^\w-]+/g,'_')+'.json',JSON.stringify({demo:true,ruleVersion:2,record,reason:reasonFor(r),decision:{state:d.state,at:d.at,...(d.reason?{reason:d.reason}:{})}},null,2))}
   $('print').onclick=()=>window.print()
   $('next').onclick=()=>{const i=visible.findIndex(x=>x.id===r.id),n=[...visible.slice(i+1),...visible.slice(0,i+1)].find(x=>x.id!==r.id&&!decisionOf(x));if(n)choose(n.id)}
-  const s=state
+  const s=state;moneyLine('caseMoney',[r.id],s)
   if(Api.app&&s.decisions.get(r.id))Api.evidence(s,r.id).then(ev=>{
    if(state!==s||state.selected!==r.id||!$('log')||!ev.events.length)return
    $('log').hidden=false;$('log').innerHTML='<h3>History</h3><ul class="log">'+ev.events.map(x=>`<li>${e(x.data.state)} <span class="soft">${x.data.by?e(x.data.by)+', ':''}${ist(x.at)}${x.data.reason?' · '+e(x.data.reason):''}</span></li>`).join('')+'</ul>'

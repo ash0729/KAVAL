@@ -1,5 +1,6 @@
 """Makes the synthetic practice batches and their answer keys. Fixed seed: same output every time.
-python qa/make_data.py   writes qa/demo.csv, qa/batch-30.csv, qa/batch-500.csv and matching .truth.json files.
+python qa/make_data.py   writes qa/demo.csv, qa/batch-30.csv, qa/batch-500.csv and matching .truth.json files,
+the invented bank answers qa/sources/accounts.csv and statements.csv, and the page's copy of qa/sources in ui/sample.js.
 Every name, number, site and payment ID is invented. Sites use the reserved .example ending."""
 import csv,json,random
 from datetime import date,timedelta
@@ -90,3 +91,46 @@ said=next(x for x in rows if x['id']=='TN-057');assert 'Loan tharom' in said['st
 write('demo',rows,truth)
 write('batch-30',*build(30,11,dict(neithal=6,kurinji=5,marudham=4)))
 write('batch-500',*build(500,23,dict(neithal=90,kurinji=60,marudham=45,kadan=40,mullai=35)))
+
+# ---- What invented banks answered about the practice complaints ----
+# The bank codes DEMA, DEMB and DEMC belong to no bank, and no account number here was ever issued.
+A,B,C=[('Practice Bank '+x,'DEM'+x) for x in 'ABC']
+def acct(bank,branch,number): return dict(bank=bank[0],ifsc=bank[1]+'0'+branch,number=number)
+SHARED,FIVE,CALLS=acct(A,'000214','9021004824821'),acct(B,'000377','5500731947306'),acct(C,'000102','3380016612245')
+NEXT,THIRD=acct(C,'000340','3380022715520'),acct(A,'000911','9021007768043')
+KIND={'person':'Savings account of one person','business':'Current account of a business','service':'Payment service account'}
+LINKS=[('neithal.pay1@ybl',SHARED,'business','2026-11-18','2026-12-22'),('neithal.pay2@okaxis',SHARED,'business','2026-11-18','2026-12-22'),('seller999020@paytm',SHARED,'business','2026-11-18','2026-12-22'),('seller473312@ybl',SHARED,'business','2026-11-18','2026-12-22'),
+ ('seller977801@ybl',FIVE,'person','2026-12-02','2026-12-22'),('seller918704@ibl',FIVE,'person','2026-12-02','2026-12-22'),('seller918265@okaxis',FIVE,'person','2026-12-02','2026-12-22'),('seller674118@okaxis',FIVE,'person','2026-12-02','2026-12-22'),('seller281707@ibl',FIVE,'person','2026-12-02','2026-12-22'),
+ ('seller764763@okaxis',CALLS,'person','2026-12-05','2026-12-22'),('seller316618@okaxis',CALLS,'person','2026-12-05','2026-12-22'),
+ ('kurinji.hr@okicici',acct(A,'000509','9021003351190'),'person','2026-10-02','2026-12-16'),('kurinji.hr@okicici',acct(C,'000118','3380019046634'),'person','2026-11-27','2026-12-20'),
+ ('mullai.store@paytm',acct(B,'000212','5500418830958'),'business','2026-08-30','2026-12-15'),('paygate.collect@axl',acct(C,'000001','3380000000700'),'service','2025-02-11','2026-12-20')]
+def statement(r,a,paid,extra,ids,ends):
+    """paid: (day, amount, payment ID) from complaints. extra: people who paid and have not complained. Nearly all of it leaves the same day."""
+    lines=[];n=0
+    def add(when,way,amount,vpa,other,ifsc,how):
+        nonlocal n;n+=1;lines.append((when,[a['number'],a['ifsc'],when,way,f'{amount}.00',vpa,other,ifsc,how,f'{when[2:4]}{when[5:7]}{when[8:10]}{a["number"][-2:]}{n:04d}']))
+    coming=paid+[(d,r.choice([999,1499,2000,3500,4999,7500,9000,15000]),r.choice(ids)) for d in extra]
+    for day in sorted({d for d,_,_ in coming}):
+        t=8*60+r.randrange(100);total=0
+        for d,amount,vpa in coming:
+            if d!=day: continue
+            t+=r.randrange(12,70);add(f'{day} {t//60:02d}:{t%60:02d}','In',amount,vpa,f'payer{r.randrange(1000,9999)}@{r.choice(["ybl","okaxis","paytm","ibl"])}','','UPI');total+=amount
+        if day==ends: continue # the last day's money had not left yet
+        for part,to in ((.72,NEXT),(.18,THIRD if a is SHARED else None),(.07 if a is SHARED else .24,None)):
+            amount=int(total*part)//100*100;t+=r.randrange(15,80)
+            if amount<500 or part==.18 and not to: continue
+            add(f'{day} {min(t,1439)//60:02d}:{min(t,1439)%60:02d}','Out',amount,'',to['number'] if to else '',to['ifsc'] if to else '','IMPS' if to else 'ATM cash')
+    return [l for _,l in sorted(lines,key=lambda x:x[0])]
+def bank_answers(rows):
+    r=random.Random(31);day=lambda n:next(x['date'] for x in rows if x['id']==n)
+    p1,p2,s1,s2=[v for v,a,*_ in LINKS if a is SHARED];told={'TN-041':(12000,p1),'TN-047':(7000,p1),'TN-061':(1000,p1),'TN-013':(12499,p1),'TN-059':(18770,p1),'TN-038':(18499,p2),'TN-058':(1000,p2),'TN-004':(4770,p2),'TN-044':(12770,p2),'TN-055':(12770,p2),'TN-024':(12000,s1),'TN-045':(7999,s2),'TN-016':(5000,p1),'TN-040':(8500,p1),'TN-005':(6000,p2)}
+    five=[v for v,a,*_ in LINKS if a is FIVE];rent={'TN-003':(3500,five[0]),'TN-009':(3500,five[1]),'TN-023':(25999,five[2]),'TN-027':(1000,five[3]),'TN-034':(2250,five[4])}
+    pay=lambda t:[(day(k),n,v) for k,(n,v) in t.items()]
+    lines=statement(r,SHARED,pay(told),[f'2026-12-{d:02d}' for d in (8,10,10,11,14,15,15,16,17,19,20,20,21)],[p1,p2,s1,s2],'2026-12-21')+statement(r,FIVE,pay(rent),[f'2026-12-{d:02d}' for d in (10,13,13,14,14,14,15,17,18)],five,'2026-12-18')
+    for name,head,body in (('accounts',['Payment ID','Bank','Account number','IFSC','Account type','Account opened on','Reply number','Reply date'],[[v,a['bank'],a['number'],a['ifsc'],KIND[k],since,f'AR-{3101+i}',on] for i,(v,a,k,since,on) in enumerate(LINKS)]),
+     ('statements',['Account number','IFSC','Date and time','In or out','Amount','Payment ID used','Other account','Other IFSC','How','Transaction number'],lines)):
+        with open(OUT/'sources'/(name+'.csv'),'w',newline='',encoding='utf8') as f: w=csv.writer(f,lineterminator='\n');w.writerow(head);w.writerows(body)
+bank_answers(rows)
+# The single page cannot open files, so it carries a copy. Only this line of ui/sample.js is written here.
+FILES=['bank','accounts','statements','telecom','sites','blacklist'];page=OUT.parent/'ui'/'sample.js';lines=page.read_text(encoding='utf8').split('\n');at=next(i for i,l in enumerate(lines) if l.startswith('window.practiceSources='))
+lines[at]='window.practiceSources='+json.dumps({n:(OUT/'sources'/(n+'.csv')).read_text(encoding='utf8') for n in FILES},ensure_ascii=False)+lines[at][lines[at].rindex('}')+1:];page.write_text('\n'.join(lines),encoding='utf8',newline='\n')

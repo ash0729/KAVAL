@@ -25,6 +25,17 @@ When a website gets a certificate, its name is written in a public record. KAVAL
 
 On 25 December 2026 it read 1.2 million real names in 143 seconds, looked for banking scams and listed six. Nobody opened those sites, so they are reasons to look, not proven scams. On 40 invented scam names it had never seen, it listed 28.
 
+## Follow the money
+Two complaints can name different payment IDs that fill the same bank account. No complaint can show that. Only a bank can, so **Money trail** works with the bank's written answer.
+
+1. **Ask.** **Bank requests** lists what to ask and whom. KAVAL writes the letter and an answer sheet. A second person approves it, and you carry it yourself.
+2. **Bring the answer.** Add the bank's Excel or CSV file on **Money trail**. It can hold which account each payment ID pays into, the account statement, or both.
+3. **Read the trail.** KAVAL puts the payment IDs together, shows where the money went next, what may still be there, and which payments fit no complaint yet.
+
+In the practice data five complaints from five districts share nothing. The invented bank answer shows that all five paid into one account, opened six days before the first payment.
+
+A link counts only when a bank wrote it down. Names that look alike join nothing. When two replies disagree, KAVAL waits for an officer. A shared account shows where the money went, not who took it. Full account numbers stay covered: an officer must write a reason to see one, and the history keeps it. KAVAL has no link to any bank or to NPCI.
+
 ## Check a real website
 Type an address under **Check**. KAVAL reads the address first, without going online. If you press **Yes, open it twice**, it opens the page in a closed test browser as a computer and as a phone, compares the two, asks the public register how old the name is, and reads the name on the picture with the local AI. Fixed rules then give the answer. It never types, signs in, pays, downloads or passes a captcha. The site and the register can see this computer's internet address.
 
@@ -35,7 +46,7 @@ At the first start, choose **practice people** or make your own accounts. Practi
 ## Who can do what
 | Role | Can | Cannot |
 |---|---|---|
-| Officer | Read, decide, check sites, look up clues, prepare papers | Approve papers or settle a serious disagreement |
+| Officer | Read, decide, check sites, look up clues, add bank answers, see a full account number with a reason, prepare papers | Approve papers or settle a serious disagreement |
 | Supervisor | Everything an officer can, approve papers, and change the rules | Approve a paper they prepared |
 | Auditor | Read everything and check the history | Change anything |
 | Administrator | Add people, switch connections, change the rules | Decide or approve |
@@ -66,6 +77,7 @@ The Python app runs the same JavaScript rules through the Node program that Play
 - The history shows if a saved step was changed. Someone who can write to the data folder could still rebuild the whole history. The fingerprints printed in approved papers are what would give that away.
 - A real website is opened only after a person says yes, every time. Private and internal addresses are always refused.
 - No answer means a site is safe. A site can recognise a test browser and behave well, and new tricks appear every day.
+- **KAVAL is not connected to any bank, to NPCI or to a payment service.** It reads only the files an officer adds. The signs of a borrowed account use KAVAL's own starting limits. They need a bank's advice before real use.
 - Nothing is ever sent. Drafts are marked "not issued" and their legal wording is a placeholder.
 - The officer ranks, the package reasons and the list of UPI endings need checking by someone who knows the current rules.
 - The Tamil wording needs a check by a fluent reader.

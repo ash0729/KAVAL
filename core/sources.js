@@ -37,10 +37,17 @@ function readSource(id,rows,nums){
  for(let i=0;i<Math.min(10,rows.length);i++){const m=find(rows[i]);if(names.every(k=>!S.columns[k][1]||m[k]!==undefined)){at=i;map=m;break}}
  if(at<0)throw Error('This file needs these columns: '+names.filter(k=>S.columns[k][1]).map(k=>S.columns[k][0]).join(', ')+'.')
  const body=rows.slice(at+1);if(!body.length)throw Error('There are no lines under the headings.')
- if(body.length>500)throw Error('This prototype takes up to 500 lines in one file.')
+ const most=S.most||500;if(body.length>most)throw Error(`This prototype takes up to ${most} lines in one file.`)
  const records=[],warnings=[],seen=new Set();let left=0
+ // Names, addresses and identity numbers are never read, even when the sender put them in.
+ const spare=S.notRead?.(rows[at],new Set(Object.values(map)))||[];if(spare.length)warnings.push('Not read and not kept: '+spare.join(', ')+'. KAVAL does not need them.')
  body.forEach((cells,i)=>{
   const n=nums?.[at+1+i]??at+2+i,get=k=>map[k]===undefined?'':String(cells[map[k]]??'').trim().slice(0,200),skip=why=>{left++;warnings.push(`Row ${n} was left out: ${why}`)}
+  if(S.line){
+   const r=S.line(get,skip,why=>warnings.push(`Row ${n}: ${why}`));if(!r)return
+   const key=JSON.stringify(r);if(seen.has(key))return skip('it repeats an earlier line.')
+   seen.add(key);records.push({source:id,label:S.label,kind:S.kind,...r,row:n});return
+  }
   const value=TIDY[S.kind](get('value'));if(!value)return skip(`“${get('value').slice(0,40)}” is not a ${{payment:'payment ID',phone:'phone number',site:'site'}[S.kind]}.`)
   if(!get('ref'))return skip('it has no '+S.columns.ref[0].toLowerCase()+'.')
   const on=dateOf(get('on'));if(!on)return skip(`the date “${get('on').slice(0,20)}” was not understood.`)
@@ -114,6 +121,9 @@ function disagreements(input){
     add('time-'+(rows===early?'start':'end'),'check','The dates do not fit',subject,[{source:r.label,says:verb+' on '+plain(when),on:r.on,ref:r.ref},{source:plural(rows.length,'complaint'),says:'used on '+plain(edge),on:edge,ref:rows.map(x=>x.id).slice(0,4).join(', ')+(rows.length>4?' and more':'')}],rows.map(x=>x.id),rows===early?'It was used before the source says it existed.':'It was used after the source says it had stopped.','Check the complaint date first. Then ask the source if the ID or number was used by someone else before or after.')
    }
   }
+  // Two replies send the money of one payment ID to two accounts.
+  const two=u.kind==='payment'&&K.linkClash?.(u.value,records)
+  if(two)add('account','check','One ID, two accounts',subject,two.map(r=>({source:r.label,says:'pays into '+K.accountName(r.account,r.ifsc),on:r.on,ref:r.ref})),ids,'A payment ID can be moved to another account. Until this is settled, KAVAL joins it to neither.','Ask the payment service which account it paid into on the day of the complaint.')
   // Two replies put it in two places.
   const spots=mine.filter(r=>r.place),names=[...new Set(spots.map(r=>r.place))]
   if(names.length>1)add('place','check','In two places at once',subject,spots.map(r=>({source:r.label,says:'in '+r.place,on:r.on,ref:r.ref})),ids,'Two replies place it in different districts, so the map may point to the wrong one.','Ask which reply is the current one.')
@@ -170,7 +180,9 @@ function intel(input){return {disagreements:disagreements(input),clues:clueTable
 function packageContent(input,group,ids,leftOut,detail){
  const inside=new Set(ids),rows=input.results.filter(r=>inside.has(r.id)),clues=clueTable({...input,only:ids}),own=disagreements(input).filter(d=>d.complaints.some(id=>inside.has(id)))
  const keys=group.keys.map(k=>({label:k.label,value:k.value,ids:k.ids.filter(id=>inside.has(id))})).filter(k=>k.ids.length>1)
- return {group:{id:group.id,label:group.label,lead:group.lead,districts:[...new Set(rows.map(r=>K.placeOf(r.district)||r.district))].sort(),first:rows.map(r=>r.date).filter(Boolean).sort()[0]||'',last:rows.map(r=>r.date).filter(Boolean).sort().pop()||''},
+ // Which bank accounts this group pays into, with the number covered. Only there when a bank has answered.
+ const accounts=(K.money&&(input.records||[]).some(r=>r.kind==='link')?K.money(input).accounts:[]).filter(a=>!a.apart&&a.complaints.some(id=>inside.has(id))).map(a=>({name:a.name,bank:a.bank,ids:a.ids.map(i=>i.value),inside:a.complaints.filter(id=>inside.has(id)),others:a.complaints.filter(id=>!inside.has(id))}))
+ return {...(accounts.length?{accounts}:{}),group:{id:group.id,label:group.label,lead:group.lead,districts:[...new Set(rows.map(r=>K.placeOf(r.district)||r.district))].sort(),first:rows.map(r=>r.date).filter(Boolean).sort()[0]||'',last:rows.map(r=>r.date).filter(Boolean).sort().pop()||''},
   complaints:rows.map(r=>shareable(r,detail)),leftOut,keys,weakLinks:group.weakLinks.filter(p=>inside.has(p.a)&&inside.has(p.b)).map(p=>({a:p.a,b:p.b,basis:p.basis.map(b=>(K.KEY_LABEL[b.kind]||b.kind)+': '+b.value)})),
   signs:[...new Set(rows.flatMap(r=>(r.signs||[]).map(s=>s.label)))],clues,disagreements:own.map(d=>({title:d.title,level:d.level,state:d.state,about:d.subject.value,claims:d.claims,complaints:d.complaints.filter(id=>inside.has(id)),reason:d.reason,next:d.next,...(d.state==='settled'?{settled:{trust:d.settled.trust,reason:d.settled.reason,by:d.settled.by,at:d.settled.at}}:{})})),
   unknown:[...(clues.some(c=>c.i4c.state==='not checked')?[clues.filter(c=>c.i4c.state==='not checked').length+' of '+clues.length+' clues have not been looked up in I4C.']:[]),...(rows.some(r=>!r.date)?[rows.filter(r=>!r.date).length+' complaints have no date.']:[]),...(rows.some(r=>!K.placeOf(r.district))?['Some places are not on the map.']:[]),'KAVAL does not know who is behind this group. That needs an investigation.'],
@@ -184,5 +196,5 @@ function practiceRegister(text){
  if(!key)return {status:'bad',text:'Type a phone number, a payment ID or a site.'}
  const n=REGISTER[key];return n?{status:'found',value:key,reports:n,ref:'PR-'+String([...key].reduce((s,c)=>(s*31+c.charCodeAt(0))%9000,7)+1000)}:{status:'not found',value:key,reports:0,ref:''}
 }
-Object.assign(K,{intel,packageContent,SOURCES,sourceKinds:()=>SOURCES,KINDS,FRESH_DAYS,readSource,cluesOf,disagreements,clueTable,shareable,practiceRegister,tidyClue:(kind,v)=>TIDY[kind]?.(String(v||''))||null})
+Object.assign(K,{intel,packageContent,SOURCES,sourceKinds:()=>SOURCES,dateOf,KINDS,FRESH_DAYS,readSource,cluesOf,disagreements,clueTable,shareable,practiceRegister,tidyClue:(kind,v)=>TIDY[kind]?.(String(v||''))||null})
 })(globalThis)

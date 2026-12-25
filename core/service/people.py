@@ -4,8 +4,8 @@ from pathlib import Path
 PRACTICE=json.loads((Path(__file__).resolve().parents[1]/'practice-people.json').read_text(encoding='utf8'))
 # What each role may do. Nobody can approve their own paper, whatever the role.
 ROLES={
- 'officer':('Officer','Reads complaints, decides, checks sites and prepares papers.',{'read','decide','lab','i4c','source','settle','notice','package','download'}),
- 'supervisor':('Supervisor','Does what an officer does, and approves papers made by others.',{'read','decide','lab','i4c','source','settle','settle-serious','notice','package','download','approve','history','tune'}),
+ 'officer':('Officer','Reads complaints, decides, checks sites and prepares papers.',{'read','decide','lab','i4c','source','settle','notice','package','money','download'}),
+ 'supervisor':('Supervisor','Does what an officer does, and approves papers made by others.',{'read','decide','lab','i4c','source','settle','settle-serious','notice','package','money','download','approve','history','tune'}),
  'auditor':('Auditor','Reads everything and checks the history. Changes nothing.',{'read','download','history'}),
  'admin':('Administrator','Adds people and switches connections. Cannot decide or approve.',{'read','history','people','switch','tune'})}
 RANKS=['Sub-Inspector','Inspector','Deputy Superintendent','Superintendent','Deputy Inspector General','Inspector General','Additional Director General','Director General']

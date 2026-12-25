@@ -11,8 +11,9 @@ class Table(list):
     '''Heading row first, then the complaints. nums holds the row number each line has in the file.'''
     def __init__(self,rows,nums,skipped=0): super().__init__(rows);self.nums=nums;self.skipped=skipped
 class SheetError(ValueError): pass
-def _text(v):
+def _text(v,times=False):
     if v is None: return ''
+    if times and isinstance(v,datetime.datetime): return v.strftime('%Y-%m-%d %H:%M')
     if isinstance(v,(datetime.datetime,datetime.date)): return v.strftime('%Y-%m-%d')
     if isinstance(v,float) and v.is_integer(): return str(int(v))
     return str(v).strip()
@@ -24,7 +25,7 @@ def _csv(data):
     try: found=[(n,[c.strip() for c in r]) for n,r in enumerate(csv.reader(io.StringIO(text),strict=True),1) if any(c.strip() for c in r)]
     except csv.Error: raise SheetError('This CSV has a broken quote or row. Open it in Excel and save it again.')
     return {'CSV':found} if found else {}
-def _xlsx(data):
+def _xlsx(data,most=MAX_ROWS,times=False):
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             if sum(i.file_size for i in z.infolist())>MAX_UNPACKED: raise SheetError('This workbook unpacks to more than 40 MB, so it was not opened.')
@@ -39,20 +40,20 @@ def _xlsx(data):
             rows=[]
             for n,row in enumerate(ws.iter_rows(max_col=MAX_COLS),1):
                 if n>MAX_SCAN: raise SheetError(f'“{ws.title}” has more than {MAX_SCAN} rows. Delete the empty rows at the bottom and try again.')
-                if len(rows)>MAX_ROWS+TITLES+1: break
+                if len(rows)>most+TITLES+1: break
                 for c in row:
                     if c.data_type=='f': raise SheetError(f'Cell {c.coordinate} in “{ws.title}” is a formula. Copy the sheet and paste as values.')
-                cells=[_text(c.value) for c in row]
+                cells=[_text(c.value,times) for c in row]
                 if any(cells): rows.append((n,cells))
             if rows: out[ws.title]=rows
     finally: book.close()
     return out
-def raw(name,data):
+def raw(name,data,most=MAX_ROWS,times=False):
     """Every sheet as [(row number, cells), ...], before anyone decides which row holds the headings."""
     if not data: raise SheetError('This file is empty.')
     if len(data)>MAX_BYTES: raise SheetError('This file is larger than 5 MB.')
     if data[:8]==b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1': raise SheetError('This is a password-protected or old .xls workbook. Save it as .xlsx without a password.')
-    if data[:4]==b'PK\x03\x04': sheets=_xlsx(data)
+    if data[:4]==b'PK\x03\x04': sheets=_xlsx(data,most,times)
     elif name.lower().endswith('.csv'): sheets=_csv(data)
     else: raise SheetError('Use a .csv or .xlsx file.')
     if not sheets: raise SheetError('No rows were found in this file.')

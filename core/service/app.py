@@ -10,7 +10,7 @@ from pydantic import BaseModel,Field
 from . import checks,daily,desk,lab,notices,patrols,people,practice_sites,reader,rules,sheets,sites
 from .desk import need
 from .store import Conflict,Store,now
-ROOT=Path(__file__).resolve().parents[2];VERSION='7.0'
+ROOT=Path(__file__).resolve().parents[2];VERSION='8.0'
 SAMPLES={'demo':('Practice complaints','qa/demo.csv'),'six':('Six linked complaints','qa/cases.csv'),'sites':('Site examples','core/tests/narratives.csv'),'big':('500 practice complaints','qa/batch-500.csv')}
 class Problem(Exception):
     def __init__(self,status,code,message,fields=()): self.status,self.body=status,{'code':code,'message':message,'fields':list(fields)}

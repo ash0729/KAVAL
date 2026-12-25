@@ -50,5 +50,5 @@ box.onsubmit=async ev=>{
  ev.preventDefault()
  if(ev.target.id==='handForm'){$('msg').textContent='';try{const p=await Api.delivered(paperData.notice,$('handTo').value);paperData.notice=await Api.paper(p.ref);note('Written down. The three-hour clock is running.');delete drawn.history;await drawNotices()}catch(err){fail(err)}return}
  if(ev.target.id!=='verifyForm')return
- try{const v=await Api.verify($('vRef').value,$('vCode').value);$('vOut').innerHTML=v.genuine?`<b class="teal">✓ Real ${v.kind==='package'?'package':'draft'}.</b> Approved on ${ist(v.at)} by ${e(v.approver)}, ${e(v.rank)}. It is about <span class="id">${e(v.url)}</span>. If the paper says anything else, do not act on it.`:'<b class="red">✕ Not real, or it was changed.</b> Do not act on it.'}catch(err){fail(err)}
+ try{const v=await Api.verify($('vRef').value,$('vCode').value);$('vOut').innerHTML=v.genuine?`<b class="teal">✓ Real ${v.kind==='notice'?'draft':v.kind}.</b> Approved on ${ist(v.at)} by ${e(v.approver)}, ${e(v.rank)}. It is about <span class="id">${e(v.url)}</span>. If the paper says anything else, do not act on it.`:'<b class="red">✕ Not real, or it was changed.</b> Do not act on it.'}catch(err){fail(err)}
 }}

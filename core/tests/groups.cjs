@@ -91,6 +91,9 @@ test('a site named inside a link does not shift the highlights after it',()=>{
  const got=go([row(s)]).results[0].findings.map(f=>[f.kind,s.slice(f.start,f.end)])
  assert.deepEqual(got,[['domain','shop.example'],['url','shop.example/pay.example/x'],['phone','90000 01101'],['upi','ravi@ybl'],['telegram','@abcde12']])
 })
+test('a number that is not working is not a job offer',()=>{
+ for(const [s,want] of [['90001 13242 எண் இப்போது வேலை செய்யவில்லை.','unknown'],['வீட்டு முன்பணம் அனுப்பினேன். எண் வேலை செய்யாது','unknown'],['வேலை வாங்கித் தருவதாக சொன்னார்கள்','job'],['வீட்டில் இருந்து வேலை செய்ய அழைத்தார்கள்','job'],['வேலை தருவதாக பேசினார்கள். எண் வேலை செய்யவில்லை','job']])assert.equal(go([row(s)]).results[0].type.id,want,s)
+})
 test('percentages are still read as a promise of profit',()=>{
  for(const [s,want] of [['30% weekly',true],['gave 12 % profit',true],['1000% returns',true],['30% discount',false]])assert.equal(go([row(s)]).results[0].signs.some(x=>/sure profit/i.test(x.label)),want,s)
 })

@@ -5,7 +5,7 @@
 const K=root.Kaval
 const TYPES=[
  ['investment','Fake investment',/\b(?:invest\w*|trading|trade|profit|returns?|crypto|stocks?|ipo|mutual funds?|sebi|brokers?|demat)\b|முதலீடு|முதலீட்ட|லாபம்|வர்த்தக|பங்குச்/gi],
- ['job','Fake job',/\b(?:jobs?|recruit\w*|offer letter|hiring|part.?time|work from home|velai|velaikku|interview|hr)\b|வேலை|நேர்காணல்/gi],
+ ['job','Fake job',/\b(?:jobs?|recruit\w*|offer letter|hiring|part.?time|work from home|velai|velaikku|interview|hr)\b|வேலை(?!\s*செய்ய(?:வில்ல|ல|ாது|ாம))|நேர்காணல்/gi],
  ['bank','Bank or KYC',/\b(?:kyc|bank|otp|upi pin|pin|debit card|credit card|pan card|net ?banking)\b|வங்கி|கேஒய்சி|ஓடிபி/gi],
  ['shopping','Fake shop',/\b(?:order\w*|delivery|shop\w*|sarees?|product|pudavai)\b|ஆர்டர்|பொருள்|டெலிவரி|புடவை|சேலை/gi],
  ['loan','Loan app',/\b(?:loans?|emi|kadan|instant credit)\b|கடன்/gi],

@@ -20,9 +20,11 @@ const local=(text,source)=>{const rows=Kaval.parseCSV(text),r=judgeRows(rows);re
 const SETS={demo:()=>[demoData,'Practice complaints'],six:()=>[sample,'Six linked complaints'],sites:()=>[siteExamples,'Site examples']}
 const recorded=()=>(globalThis.RECORDED?.captures||[])
 // The single page carries the same practice replies the app can load, and the recorded site checks.
-let kept=null
-const records=()=>kept||=Object.entries(practiceSources).flatMap(([id,text])=>Kaval.readSource(id,text.trim().split('\n').map(l=>l.split(','))).records)
-const given=s=>({results:s.data,records:records(),checks:[],captures:recorded().map(c=>({id:c.id,host:c.host,at:c.at,live:c.live})),watchlist:Kaval.watchlist,settled:{},now:new Date().toISOString()})
+// What a bank said about accounts stays out until someone asks for it on the Money page, as it would in real work.
+let kept=null,banked=false
+const MONEY=['accounts','statements'],everyRecord=()=>kept||=Object.entries(practiceSources).flatMap(([id,text])=>Kaval.readSource(id,text.trim().split('\n').map(l=>l.split(','))).records)
+const records=()=>everyRecord().filter(r=>!MONEY.includes(r.source)),bankRecords=()=>banked?everyRecord().filter(r=>MONEY.includes(r.source)):[]
+const given=s=>({results:s.data,records:[...records(),...bankRecords().filter(r=>r.kind==='link')],checks:[],captures:recorded().map(c=>({id:c.id,host:c.host,at:c.at,live:c.live})),watchlist:Kaval.watchlist,settled:{},now:new Date().toISOString()})
 // The single page works out the full picture of every site itself, from the recordings and the open complaints.
 const answers={};let riskHere=null
 const board=s=>{
@@ -67,8 +69,12 @@ return {
  app,local,download,
  session:()=>call('session'),setup:d=>post('setup',d),signIn:(username,password)=>post('session',{username,password}),signOut:()=>post('session/end'),password:(old,password)=>post('session/password',{old,password}),
  people:()=>call('people'),addPerson:d=>post('people',d),changePerson:(id,d)=>post('people/'+encodeURIComponent(id),d),approvers:()=>call('approvers'),
- sources:()=>app?call('sources'):Promise.resolve({connections:CONNECTIONS.map(c=>c.takesFile?{...c,state:'working',stateText:'Working',text:plural(records().filter(r=>r.source===c.id).length,'practice fact')+' built into this page.',files:[]}:c),recent:[]}),
- giveSource:(id,file)=>call('sources/'+id+'/file',{method:'POST',body:form(file)}),practiceSource:id=>post('sources/'+id+'/practice'),removeSource:id=>post('sources/files/'+id+'/remove'),switchSource:(id,on)=>post('sources/'+id+'/switch',{on}),facts:id=>app?call('sources/'+id+'/facts'):Promise.resolve(records().filter(r=>r.source===id)),
+ sources:()=>app?call('sources'):Promise.resolve({connections:CONNECTIONS.map(c=>c.takesFile?{...c,state:'working',stateText:'Working',text:plural(everyRecord().filter(r=>r.source===c.id).length,'practice fact')+' built into this page.',files:[]}:c),recent:[]}),
+ giveSource:(id,file)=>call('sources/'+id+'/file',{method:'POST',body:form(file)}),practiceSource:id=>post('sources/'+id+'/practice'),removeSource:id=>post('sources/files/'+id+'/remove'),switchSource:(id,on)=>post('sources/'+id+'/switch',{on}),facts:id=>app?call('sources/'+id+'/facts'):Promise.resolve(Kaval.maskMoney(everyRecord().filter(r=>r.source===id))),
+ accounts:s=>app?call('accounts'+query({batchId:s.batchId})):new Promise(r=>r(Kaval.money({results:s.data,campaigns:s.campaigns,records:bankRecords(),settled:{}}))),
+ practiceAnswers:async()=>{if(!app){banked=true;return null}const read=[];for(const id of MONEY)read.push(await post('sources/'+id+'/practice'));return {read}},forgetAnswers:()=>{banked=false;return Promise.resolve(null)},
+ giveAnswer:file=>call('accounts/answer',{method:'POST',body:form(file)}),wholeNumber:(s,account,reason)=>post('accounts/number',{batchId:s.batchId,account,reason}),
+ checkRequest:(s,d,m)=>app?post('requests/check',{batchId:s.batchId,...d}):Promise.resolve(Kaval.checkRequest({...d,maker:'',approver:''},{ask:m.asks.find(q=>q.key===d.to),decisions:Object.fromEntries(s.decisions)})),sendRequest:(s,d)=>post('requests',{batchId:s.batchId,to:d.to,items:d.items,law:d.law||'',reference:d.reference||'',approver:d.approver||''}),
  intel:s=>app?call('intel'+query({batchId:s.batchId})):Promise.resolve({...Kaval.intel(given(s)),checks:[],records:records()}),
  answer:d=>post('checks',d),settle:(s,d,trust,reason)=>post('disagreements',{batchId:s.batchId,id:d.id,basis:d.basis,trust,reason}),
  mapFile:(s,f)=>app?download('/api/v1/places.geojson'+query({batchId:s.batchId,type:f.type,group:f.group,since:f.from,until:f.to})):Promise.resolve(save('KAVAL-places.geojson',JSON.stringify(Kaval.geojson(Kaval.places(s.data,{...f,records:records()}),{made:new Date().toISOString(),set:s.source,filters:Object.fromEntries(Object.entries(f).filter(x=>x[1]))}),null,1))),

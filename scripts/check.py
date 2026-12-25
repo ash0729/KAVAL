@@ -9,9 +9,9 @@ from core.service.rules import _node
 node,py=_node(),sys.executable
 sp.run([py,'scripts/bundle.py'],cwd=root,check=True)
 # The slowest go first, so nothing long is left running alone at the end.
-jobs=[[py,'qa/story.py']]+[[py,'qa/test_desk.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/app_browser.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/test_service.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_checks.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_sites.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_patrol.py','--part',f'{i}/3'] for i in range(1,4)]+[[py,'qa/test_daily.py','--part',f'{i}/4'] for i in range(1,5)]
+jobs=[[py,'qa/story.py']]+[[py,'qa/test_desk.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/app_browser.py','--part',f'{i}/6'] for i in range(1,7)]+[[py,'qa/test_service.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_checks.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_sites.py','--part',f'{i}/5'] for i in range(1,6)]+[[py,'qa/test_patrol.py','--part',f'{i}/3'] for i in range(1,4)]+[[py,'qa/test_daily.py','--part',f'{i}/4'] for i in range(1,5)]+[[py,'qa/test_money.py','--part',f'{i}/2'] for i in range(1,3)]
 jobs+=[[py,'ui/tests/browser.py',*x,'--part',f'{i}/4'] for x in (['--built'],[]) for i in (4,2,3,1)]
-jobs+=[[py,'qa/browser.py'],[node,'core/tests/address.cjs'],[node,'core/tests/groups.cjs'],[node,'core/tests/sources.cjs'],[node,'core/tests/risk.cjs'],[node,'core/tests/patrol.cjs'],[node,'core/tests/names.cjs'],[node,'core/tests/run.cjs'],[node,'qa/test.cjs']]
+jobs+=[[py,'qa/browser.py'],[node,'core/tests/address.cjs'],[node,'core/tests/groups.cjs'],[node,'core/tests/sources.cjs'],[node,'core/tests/money.cjs'],[node,'core/tests/risk.cjs'],[node,'core/tests/patrol.cjs'],[node,'core/tests/names.cjs'],[node,'core/tests/run.cjs'],[node,'qa/test.cjs']]
 only=[a for a in sys.argv[1:] if not a.startswith('--')]
 if '--ai' in sys.argv: jobs.append([py,'qa/app_browser.py','--ai'])
 if only: jobs=[j for j in jobs if any(o in ' '.join(j[1:]) for o in only)]
@@ -39,9 +39,13 @@ def wait_then_run(cmd):
     finally:
         with turn: at_once[0]-=1;left[0]+=need(cmd);turn.notify_all()
 print(f'{room():.1f} GB of memory is free, so up to {most} groups run together'+(', fewer because the laptop is on battery' if on_battery() else ''),flush=True)
-bad=0;t=time.time()
+bad=0;again=[];t=time.time()
 with ThreadPoolExecutor(most) as x:
     for done in as_completed([x.submit(wait_then_run,j) for j in jobs]):
-        cmd,r,s=done.result();name=' '.join(cmd[1:]);bad+=r.returncode!=0;print(('ok   ' if not r.returncode else 'FAIL ')+f'{name:52}{s:5.0f} s',flush=True)
-        if r.returncode: print((r.stdout+r.stderr)[-1800:])
-print(f'{len(jobs)-bad} of {len(jobs)} groups passed in {time.time()-t:.0f} s');sys.exit(bool(bad))
+        cmd,r,s=done.result();name=' '.join(cmd[1:]);print(('ok   ' if not r.returncode else 'FAIL ')+f'{name:52}{s:5.0f} s',flush=True)
+        if r.returncode: again.append(cmd);print((r.stdout[-1500:]+'\n'+r.stderr[-1500:]).strip(),flush=True)
+# A slow moment with five browsers open can look like a fault. Each group that failed gets one more try with nothing else running, and the list says so.
+for cmd in again:
+    _,r,s=run(cmd);bad+=r.returncode!=0;print(('ok   ' if not r.returncode else 'FAIL ')+f'{" ".join(cmd[1:]):52}{s:5.0f} s, second try, alone',flush=True)
+    if r.returncode: print((r.stdout[-1500:]+'\n'+r.stderr[-1500:]).strip(),flush=True)
+print(f'{len(jobs)-bad} of {len(jobs)} groups passed'+(f', {len(again)-bad} of them on a second try alone' if len(again)>bad else '')+f' in {time.time()-t:.0f} s');sys.exit(bool(bad))

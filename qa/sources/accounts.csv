@@ -1,0 +1,16 @@
+Payment ID,Bank,Account number,IFSC,Account type,Account opened on,Reply number,Reply date
+neithal.pay1@ybl,Practice Bank A,9021004824821,DEMA0000214,Current account of a business,2026-11-18,AR-3101,2026-12-22
+neithal.pay2@okaxis,Practice Bank A,9021004824821,DEMA0000214,Current account of a business,2026-11-18,AR-3102,2026-12-22
+seller999020@paytm,Practice Bank A,9021004824821,DEMA0000214,Current account of a business,2026-11-18,AR-3103,2026-12-22
+seller473312@ybl,Practice Bank A,9021004824821,DEMA0000214,Current account of a business,2026-11-18,AR-3104,2026-12-22
+seller977801@ybl,Practice Bank B,5500731947306,DEMB0000377,Savings account of one person,2026-12-02,AR-3105,2026-12-22
+seller918704@ibl,Practice Bank B,5500731947306,DEMB0000377,Savings account of one person,2026-12-02,AR-3106,2026-12-22
+seller918265@okaxis,Practice Bank B,5500731947306,DEMB0000377,Savings account of one person,2026-12-02,AR-3107,2026-12-22
+seller674118@okaxis,Practice Bank B,5500731947306,DEMB0000377,Savings account of one person,2026-12-02,AR-3108,2026-12-22
+seller281707@ibl,Practice Bank B,5500731947306,DEMB0000377,Savings account of one person,2026-12-02,AR-3109,2026-12-22
+seller764763@okaxis,Practice Bank C,3380016612245,DEMC0000102,Savings account of one person,2026-12-05,AR-3110,2026-12-22
+seller316618@okaxis,Practice Bank C,3380016612245,DEMC0000102,Savings account of one person,2026-12-05,AR-3111,2026-12-22
+kurinji.hr@okicici,Practice Bank A,9021003351190,DEMA0000509,Savings account of one person,2026-10-02,AR-3112,2026-12-16
+kurinji.hr@okicici,Practice Bank C,3380019046634,DEMC0000118,Savings account of one person,2026-11-27,AR-3113,2026-12-20
+mullai.store@paytm,Practice Bank B,5500418830958,DEMB0000212,Current account of a business,2026-08-30,AR-3114,2026-12-15
+paygate.collect@axl,Practice Bank C,3380000000700,DEMC0000001,Payment service account,2025-02-11,AR-3115,2026-12-20

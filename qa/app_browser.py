@@ -25,9 +25,9 @@ def menu_fits(pg):
 def roles_see_only_their_own_buttons(pg,app):
     menu_fits(pg)
     view(pg,'complaints'); assert pg.is_visible('#review'); switch(pg,'auditor'); view(pg,'complaints'); assert pg.locator('#review,#dismiss,#reason').count()==0 and 'can read but not decide' in text(pg,'.decision') and pg.is_hidden('#importer')
-    for n,gone in (('groups','#flagAll'),('i4c','#i4cForm'),('conflicts','#clashForm'),('notices','#noticeForm'),('packages','#packForm'),('sources','[data-give],[data-remove]')): view(pg,n); pg.wait_for_selector(f'#view-{n} .page'); pg.wait_for_function('s=>!document.querySelector(s)',arg=','.join(f'#view-{n} {g}' for g in gone.split(','))); pg.wait_for_timeout(300); assert pg.locator(','.join(f'#view-{n} {g}' for g in gone.split(','))).count()==0,n
+    for n,gone in (('groups','#flagAll'),('i4c','#i4cForm'),('conflicts','#clashForm'),('notices','#noticeForm'),('packages','#packForm'),('money','#moneyPick,#moneyPlay,#wholeAsk,[data-ask]'),('requests','#askForm'),('sources','[data-give],[data-remove]')): view(pg,n); pg.wait_for_selector(f'#view-{n} .page'); pg.wait_for_function('s=>!document.querySelector(s)',arg=','.join(f'#view-{n} {g}' for g in gone.split(','))); pg.wait_for_timeout(300); assert pg.locator(','.join(f'#view-{n} {g}' for g in gone.split(','))).count()==0,n
     view(pg,'history'); pg.wait_for_selector('[name=person]'); pg.select_option('[name=person]','Officer A (practice)'); pg.wait_for_function("()=>[...document.querySelectorAll('.timeline li:not(.dayhead) b:first-child')].every(b=>b.textContent==='Officer A (practice)')")
-    pg.click('#startTour'); pg.wait_for_selector('#tour:has-text("1 of 8")'); pg.keyboard.press('Escape'); switch(pg,'admin'); view(pg,'sources'); pg.click('[data-play-file=bank]') if pg.locator('[data-play-file=bank]').count() else None; pg.wait_for_selector('[data-switch=bank]')
+    pg.click('#startTour'); pg.wait_for_selector('#tour:has-text("1 of 9")'); pg.keyboard.press('Escape'); switch(pg,'admin'); view(pg,'sources'); pg.click('[data-play-file=bank]') if pg.locator('[data-play-file=bank]').count() else None; pg.wait_for_selector('[data-switch=bank]')
 def an_administrator_adds_a_person(pg,app):
     switch(pg,'admin'); pg.click('#me'); pg.click('[data-me=people]'); pg.wait_for_selector('#people[open]'); assert pg.locator('[data-person]').count()==5
     pg.fill('#newPerson [name=name]','<b>Mala</b>'); pg.fill('#newPerson [name=username]','mala'); pg.fill('#newPerson [name=password]','first password 1'); pg.click('#newPerson .primary'); pg.wait_for_selector('[data-person] >> nth=5'); assert pg.locator('#people b b').count()==0
@@ -46,6 +46,26 @@ def replies_can_be_added_and_removed(pg,app):
     view(pg,'sources'); pg.wait_for_selector('.conn'); reply=lambda n,d:(pg.click('[data-give=bank]'),pg.set_input_files('#giveFile',{'name':n,'mimeType':'text/csv','buffer':d}))
     reply('bad.csv',b'a,b\n1,2\n'); pg.wait_for_selector('#msg:has-text("needs these columns")'); reply('<b>r.csv',b'UPI ID,Status,Reply number,Reply date,Branch\nneithal.pay1@ybl,Frozen,<i>R1</i>,2026-12-20,Trichy\nnonsense,Frozen,R2,2026-12-20,\n'); pg.wait_for_selector('#noteText:has-text("1 fact read. 1 line left out")'); pg.wait_for_selector('[data-remove]'); assert pg.locator('#view-sources :is(td b,td i)').count()==0
     pg.click('[data-facts=bank]'); pg.wait_for_selector('#facts td:has-text("Tiruchirappalli")'); view(pg,'places'); pg.wait_for_selector('#view-places td:has-text("neithal.pay1@ybl")'); view(pg,'sources'); pg.click('[data-remove]'); pg.wait_for_selector('#noteText:has-text("Removed")'); view(pg,'places'); pg.wait_for_selector('#view-places:has-text("Nothing yet. Add a bank")')
+def the_bank_answer_in_the_app(pg,app):
+    shown=lambda s:pg.wait_for_selector(s)
+    view(pg,'money'); shown('#moneyPick'); shown('.yard:has-text("0 of 22")')
+    # A wrong file, then the practice answer, then the same answer again.
+    up=lambda n,d:pg.set_input_files('#moneyFile',{'name':n,'mimeType':'text/csv','buffer':d})
+    up('list.csv',b'a,b\n1,2\n'); shown('#msg:not(:empty)'); assert '0 of 22' in text(pg,'.yard')
+    root=Path(__file__).resolve().parent/'sources'; up('answer.csv',(root/'accounts.csv').read_bytes()); shown('.yard:has-text("5 payment IDs.")'); assert '15 lines read' in text(pg,'#noteText') and 'Where did it go?' in text(pg,'.trail') and text(pg,'#msg')==''
+    up('statement.csv',(root/'statements.csv').read_bytes()); shown('#account:has-text("DEMC ··5520")'); assert '88 lines read' in text(pg,'#noteText'); up('again.csv',(root/'statements.csv').read_bytes()); shown('#noteText:has-text("already here")')
+    # The whole number: a reason first, the history after, and covered again when you leave it.
+    pg.click('#wholeAsk'); pg.fill('#wholeWhy','x'); pg.click('#wholeForm button'); shown('#msg:not(:empty)'); assert pg.locator('.whole.shown').count()==0; pg.fill('#wholeWhy','For the letter to <b>the bank</b>'); pg.click('#wholeForm button'); shown('.whole.shown'); n=text(pg,'.whole.shown b'); assert n.isdigit() and n.endswith('7306') and len(n)>8 and text(pg,'#msg')==''
+    pg.click('#wholeHide'); pg.wait_for_selector('.whole.shown',state='detached'); assert n not in pg.content(); pg.click('#wholeAsk'); pg.fill('#wholeWhy','A second look at it'); pg.click('#wholeForm button'); shown('.whole.shown'); pg.click('.bay:has-text("··4821")'); shown('#account h2:has-text("··4821")'); assert n not in pg.content()
+    view(pg,'history'); shown('.timeline:has-text("Looked at the full number of account")'); assert 'For the letter to <b>the bank</b>' in text(pg,'.timeline') and n not in pg.content() and pg.locator('.timeline b b,.timeline span b').count()==0
+    # The request: made by one person, approved by another, and only then saved.
+    view(pg,'money'); pg.click('.bay:has-text("··5520")'); shown('#account [data-ask]'); pg.click('#account [data-ask]'); shown('#sendAsk'); assert pg.is_disabled('#sendAsk'); pg.locator('[name=askItem]').nth(1).uncheck(); pg.fill('#q-law','Placeholder for the legal team'); pg.fill('#q-reference','CR 12/2026'); pg.select_option('#q-approver',label='DIG B (practice), Deputy Inspector General'); shown('#sendAsk:not([disabled])'); pg.click('#sendAsk'); shown('#view-requests .desk:has-text("You cannot approve your own paper")'); assert pg.locator('#view-requests [data-get]').count()==0
+    switch(pg,'dig'); pg.wait_for_function("()=>document.querySelector('#navRequests').textContent==='1'"); view(pg,'requests'); shown('#view-requests .desk:has-text("DEMC ··5520")'); pg.click('#view-requests [data-answer=approve]'); shown('#view-requests .ticket'); assert 'give it to the bank only' in text(pg,'#view-requests .ticket')
+    with pg.expect_download() as d: pg.click('#view-requests [data-get=zip]')
+    z=zipfile.ZipFile(d.value.path()); assert z.testzip() is None and '1-request.docx' in z.namelist(); view(pg,'history'); shown('.timeline:has-text("Approved bank request")')
+    # Settling the ID with two accounts moves its ticket into the account the officer trusts.
+    view(pg,'money'); assert pg.locator('.bay.split').count()==1; pg.click('.bay.service'); shown('[data-clash]'); pg.click('[data-clash="kurinji.hr@okicici"]'); shown('.clashname:has-text("One ID, two accounts")'); pg.locator('#clashForm label:has(input[type=radio])').first.click(); pg.fill('#clashForm [name=reason]','The bank wrote again and named this one.'); pg.click('#clashForm .primary'); shown('#noteText:has-text("Settled")'); view(pg,'money'); shown('.bay[data-account] [data-chip="kurinji.hr@okicici"]'); assert pg.locator('.bay.split').count()==0
+    switch(pg,'auditor'); view(pg,'money'); shown('.yard:has-text("14 of 22")'); assert pg.locator('#moneyPick,#wholeAsk,#view-money [data-ask]').count()==0
 def old_messages_do_not_follow_you(pg,app):
     view(pg,'sources'); pg.click('[data-play-file=bank]'); pg.wait_for_selector('#noteText:has-text("facts read")'); view(pg,'places'); assert text(pg,'#noteText')==''; pg.click('#openSets'); pg.click('#reset'); pg.wait_for_selector('#stats:has-text("6 complaints")')
 def excel_with_other_headings(pg,app):
@@ -132,11 +152,11 @@ def a_patrol_is_saved(pg,app):
     switch(pg,'auditor'); view(pg,'patrol'); pg.wait_for_selector('.pastbeats'); assert pg.locator('#beatForm').count()==0 and 'not start one' in text(pg,'.beatboard'); pg.click('.pastbeats button'); pg.wait_for_selector('.targetlist'); assert pg.locator('[data-beat-say],[data-beat-no]').count()==0
 def tour_in_the_app(pg,app):
     pg.click('#startTour')
-    for i in range(12): pg.wait_for_selector(f'#tour:has-text("{i+1} of 12")'); pg.wait_for_selector('.spot',timeout=20000); pg.click('#tourNext')
+    for i in range(13): pg.wait_for_selector(f'#tour:has-text("{i+1} of 13")'); pg.wait_for_selector('.spot',timeout=20000); pg.click('#tourNext')
     assert pg.is_hidden('#tour')
     # Someone in a hurry presses Next without waiting for the website check to finish.
     pg.click('#startTour')
-    for i in range(11): pg.click('#tourNext')
+    for i in range(12): pg.click('#tourNext')
     pg.wait_for_selector('.scores.spot'); pg.wait_for_function("()=>document.querySelectorAll('.spot').length===1"); assert text(pg,'#title')=='Proof'; pg.click('#tourStop'); assert pg.is_hidden('#tour') and pg.locator('.spot').count()==0
 def a_new_address_wins(pg,app):
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('.live'); pg.fill('#labUrl','onlinesbi.sbi'); pg.keyboard.press('Enter'); pg.wait_for_selector('#labYes:has-text("onlinesbi.sbi")'); pg.click('#labOnly'); pg.wait_for_selector('#verdict'); first=text(pg,'#verdict')
@@ -194,7 +214,7 @@ def local_ai(pg,app):
     view(pg,'check'); pg.set_input_files('#tryFile',{'name':'chat.png','mimeType':'image/png','buffer':b.getvalue()}); pg.wait_for_selector('#tryNote:has-text("Check the words")',timeout=115000); t=pg.input_value('#tryBox'); print('      AI read:',t.replace('\n',' / ')); assert 'neithal.pay1@ybl' in t and '90000 01101' in t and 'Pay more to get money out' in text(pg,'#tryAnswer')
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('#readPage',timeout=20000); pg.click('#readPage'); pg.wait_for_selector('#aiForm table',timeout=60000); print('      AI form:',' | '.join(text(pg,'#aiForm').split('\n')[1:]))
 RUN={the_daily_search_on_the_page:('qa/fakeweb.py',),a_real_site_by_a_person:('qa/fakeweb.py',)}
-ALL=[a_patrol_is_saved,the_daily_search_on_the_page,whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,every_website_in_one_table,a_watched_site_warns_on_every_page,the_office_sets_its_own_red_flags,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
+ALL=[a_patrol_is_saved,the_daily_search_on_the_page,whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,the_bank_answer_in_the_app,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,every_website_in_one_table,a_watched_site_warns_on_every_page,the_office_sets_its_own_red_flags,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
 if '--ai' in sys.argv: ALL=[local_ai]
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);names=[x for x in sys.argv[1:] if x.isidentifier()];failed=0;todo=[t for t in ALL if t.__name__ in names] if names else ALL[part-1::parts]

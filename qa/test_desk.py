@@ -40,8 +40,8 @@ def nothing_answers_a_stranger(a):
 def every_role_keeps_to_its_job(a):
     b=demo(a);id=b['rows'][0]['id'];ok=lambda s:s not in (401,403)
     tries={'read':('GET','batches'),'history file':('GET','history.csv'),'people':('GET','people'),'decide':('POST','decisions',{'batchId':b['batchId'],'id':id,'state':'Flagged','reason':'','expectedVersion':99}),'lab':('POST','lab/visits',{'url':'x'}),'i4c':('POST','checks',{'kind':'site','value':'x','outcome':'found'}),
-     'source':('POST','sources/none/practice',{}),'switch':('POST','sources/none/switch',{'on':True}),'settle':('POST','disagreements',{'batchId':b['batchId'],'id':'x','basis':'x'}),'notice':('POST','drafts/check',{'batchId':b['batchId'],'id':id}),'package':('POST','packages/check',{'batchId':b['batchId']}),'approve':('POST','papers/none/decide',{'answer':'approve','expectedVersion':1}),'map':('GET','places.geojson?batchId='+b['batchId'])}
-    want={'officer':{'read','decide','lab','i4c','source','settle','notice','package','map'},'dig':{'read','history file','decide','lab','i4c','source','settle','notice','package','approve','map'},'auditor':{'read','history file','map'},'admin':{'read','history file','people','switch'}}
+     'source':('POST','sources/none/practice',{}),'switch':('POST','sources/none/switch',{'on':True}),'settle':('POST','disagreements',{'batchId':b['batchId'],'id':'x','basis':'x'}),'notice':('POST','drafts/check',{'batchId':b['batchId'],'id':id}),'package':('POST','packages/check',{'batchId':b['batchId']}),'whole number':('POST','accounts/number',{'batchId':b['batchId'],'account':'x','reason':'x'}),'bank request':('POST','requests/check',{'batchId':b['batchId']}),'approve':('POST','papers/none/decide',{'answer':'approve','expectedVersion':1}),'map':('GET','places.geojson?batchId='+b['batchId'])}
+    want={'officer':{'read','decide','lab','i4c','source','settle','notice','package','whole number','bank request','map'},'dig':{'read','history file','decide','lab','i4c','source','settle','notice','package','whole number','bank request','approve','map'},'auditor':{'read','history file','map'},'admin':{'read','history file','people','switch'}}
     for who,may in want.items():
         a.use(who)
         for name,t in tries.items(): r=a.get(K+t[1]) if t[0]=='GET' else a.post(K+t[1],t[2]);assert ok(r.status)==(name in may),(who,name,r.status,r.body[:120])
@@ -98,15 +98,15 @@ def older_data_is_upgraded(_):
         copy=sqlite3.connect(d/'kaval.db.before-v2');assert copy.execute('PRAGMA user_version').fetchone()[0]==1 and copy.execute('SELECT COUNT(*) FROM notices').fetchone()[0]==1;copy.close()
         assert flag(a,{'batchId':b},'Z-1',1,'Dismissed').json()['by']=='Officer A (practice)'
 def every_connection_explains_itself(a):
-    c=a.get(K+'sources').json()['connections'];assert len({x['id'] for x in c})==len(c)==16 and {x['side'] for x in c}=={'in','check','out'}
+    c=a.get(K+'sources').json()['connections'];assert len({x['id'] for x in c})==len(c)==19 and {x['side'] for x in c}=={'in','check','out'}
     for x in c: assert all(x[k] for k in ('id','name','how','about','leaves','state','stateText')) and x['how'] in ('built in','file','by hand','off') and (x['text'] or x['id']=='places'),x
     assert {x['id'] for x in c if x['state']=='never'}=={'portals','sending'} and next(x for x in c if x['id']=='bank')['state']=='waiting' and next(x for x in c if x['id']=='record')['state']=='stopped'
-    for s in ('bank','telecom','sites','blacklist'): raw=a.get(K+f'sources/{s}/sample.csv');assert raw.status==200 and a.upload(K+f'sources/{s}/file','mine.csv',raw.body).status==201,s
+    for s in ('bank','accounts','statements','telecom','sites','blacklist'): raw=a.get(K+f'sources/{s}/sample.csv');assert raw.status==200 and a.upload(K+f'sources/{s}/file','mine.csv',raw.body).status==201,s
     assert a.post(K+'sources/bank/practice').status in (200,201);assert a.get(K+'sources/none/sample.csv').status==404
 def the_single_page_lists_the_same_connections(_):
     from scripts.connections import copy
     assert copy()==(ROOT/'ui/connections.js').read_text(encoding='utf8'),'run scripts/connections.py'
-    page=(ROOT/'ui/sample.js').read_text(encoding='utf8');said=json.loads(page.split('window.practiceSources=')[1].strip().rstrip(';'));assert said=={n:(ROOT/f'qa/sources/{n}.csv').read_text(encoding='utf8') for n in ('bank','telecom','sites','blacklist')}
+    page=(ROOT/'ui/sample.js').read_text(encoding='utf8');said=json.loads(page.split('window.practiceSources=')[1].strip().rstrip(';'));assert said=={n:(ROOT/f'qa/sources/{n}.csv').read_text(encoding='utf8') for n in ('bank','accounts','statements','telecom','sites','blacklist')}
 def reply_files_are_read_with_care(a):
     up=lambda rows,name='r.xlsx',s='bank':a.upload(K+f'sources/{s}/file',name,xlsx(('Reply',rows)));H=['UPI ID','Current status','Opened on','Closed on','Branch','Letter number','Dated']
     r=up([['Reply from the bank'],[],H,['Ab.Shop@ybl','ACTIVE','02/11/2026','','Trichy','L-1','19.12.26'],['not an id','Active','','','','L-2','2026-12-19'],['cc.shop@ybl','On hold','31/02/2026','','Mumbai','L-3','2026-12-19'],['dd.shop@ybl','Active','','','','','2026-12-19'],['ee.shop@ybl','Active','','','','L-5','soon'],['Ab.Shop@ybl','active','02/11/2026','','Trichy','L-1','19.12.26']])

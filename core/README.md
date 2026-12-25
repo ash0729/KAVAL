@@ -66,6 +66,15 @@ Something that is not a file needs a small class with a `state()` in the same li
 
 Tests: `run.cjs`, `groups.cjs` and `sources.cjs` in `core/tests/`.
 
+## Money (money.js, service/money.py)
+- `Kaval.money({results, campaigns, records, settled})` returns the accounts that payment IDs lead to, the IDs with two answers (`split`), names that only look alike (`likely`), IDs without an answer (`open`) and what to ask next (`asks`). `records` come from `Kaval.readSource('accounts', …)` and `Kaval.readSource('statements', …)`. No full account number is in what it returns.
+- Each account lists its IDs with how sure the link is, the complaints behind them, money in and out, where it went, which payments fit a complaint, and `signs` with a reason for each. There is no score.
+- `Kaval.MONEY_LIMITS` holds the limits for the signs: 80% gone within 24 hours, 6 payers in 48 hours, opened in the last 30 days, 3 payment IDs. They are starting values, not a rule from any bank.
+- `Kaval.checkRequest(draft, facts)` returns six checks for a request to a bank. `Kaval.maskMoney(records)` covers account numbers in facts shown on a screen.
+- `Kaval.accountNumber(records, id)` is the only function that gives a full number. Only `service/money.py` calls it, after a written reason or for an approved request.
+
+Tests: `core/tests/money.cjs` and `qa/test_money.py`.
+
 ## Patrols (patrol.js, pile.js, patrol-run.cjs)
 - `Kaval.patrol(category, {known, weights})` returns `{add, state, finish}`. Call `add` with each line, read `state` for the counts so far, and `finish` for the ranked targets. It keeps no line that shows no sign, so 1 million lines fit in about 160 MB.
 - `Kaval.patrolReader(fileName, onLine)` reads a CSV or text file from pieces of any size. It picks the column that holds the posts and stops with a plain message if the file cannot be read.

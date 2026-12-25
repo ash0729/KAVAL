@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import Depends,File,Request,UploadFile
 from fastapi.responses import JSONResponse,Response
 from pydantic import BaseModel,Field
-from . import connectors,notices,people,rules,sheets
+from . import connectors,money,notices,people,rules,sheets
 from .store import Conflict,now
 class SetUp(BaseModel): mode:Literal['practice','own'];name:str=Field('',max_length=200);username:str=Field('',max_length=60);password:str=Field('',max_length=400)
 class SignIn(BaseModel): username:str=Field(max_length=200);password:str=Field(max_length=400)
@@ -85,7 +85,7 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
     @app.get('/api/v1/sources/{id}/sample.csv')
     def sample_file(id:str,u=need('read')): return Response(b'\xef\xbb\xbf'+source(id).practice(),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="KAVAL-{id}-sample.csv"'})
     @app.get('/api/v1/sources/{id}/facts')
-    def facts(id:str,u=need('read')): return [r for r in store.source_records() if r['source']==source(id).id][:500]
+    def facts(id:str,u=need('read')): return rules.call('maskMoney',[r for r in store.source_records() if r['source']==source(id).id][:500])
     @app.post('/api/v1/sources/files/{id}/remove')
     def remove(id:str,u=need('source')):
         try: store.remove_source(id,u)
@@ -97,10 +97,12 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
         if not c: raise Problem(404,'not-found','No such connection.')
         store.setting('off:'+id,'no' if d.on else 'yes',u,{'source':id,'name':c.name,'state':'on' if d.on else 'off'});return c.show(store,off())
     # ---- What other sources add to the open complaints ----
+    # Lines of a bank statement stay out of here. Only money.py reads them.
+    def others(): return [r for r in store.source_records(off()) if r['kind']!='transfer']
     def given(batch):
         caps={}
         for c in store.captures(): caps.setdefault(c['host'],{'id':c['id'],'host':c['host'],'at':c['at'],'live':c['live']})
-        return {'results':batch['rows'],'records':store.source_records(off()),'checks':store.checks(),'captures':list(caps.values()),'watchlist':rules.listed(),'settled':store.settled(batch['batchId']),'now':now()}
+        return {'results':batch['rows'],'records':others(),'checks':store.checks(),'captures':list(caps.values()),'watchlist':rules.listed(),'settled':store.settled(batch['batchId']),'now':now()}
     def intel(id):
         k=(id,store.version())
         if k not in kept:
@@ -112,7 +114,7 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
     @app.get('/api/v1/intel')
     def other_sources(batchId:str,u=need('read')):
         # A first I4C answer stays hidden from everyone else, so the second look-up is a real one.
-        x=intel(batchId);return {**x,'checks':[mine_or_hidden(c,u) for c in store.checks()],'records':store.source_records(off())}
+        x=intel(batchId);return {**x,'checks':[mine_or_hidden(c,u) for c in store.checks()],'records':[r for r in others() if not money.private(r)]}
     @app.post('/api/v1/checks')
     def answer(d:Answer,u=need('i4c')):
         if rules.call('tidyClue',d.kind,d.value)!=d.value: raise Problem(422,'invalid','That is not a clue KAVAL can look up.',['value'])
@@ -133,7 +135,7 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
         store.settle(d.batchId,d.id,x['basis'],trust,reason,x['subject']['value'],u);return next(x for x in intel(d.batchId)['disagreements'] if x['id']==d.id)
     @app.get('/api/v1/places.geojson')
     def places(batchId:str,type:str='',group:str='',since:str='',until:str='',u=need('download')):
-        b=load(batchId);o={'type':type[:40],'group':group[:80],'from':since[:10],'to':until[:10],'records':store.source_records(off())};p=rules.call('places',b['rows'],o);filters={k:v for k,v in o.items() if v and k!='records'}
+        b=load(batchId);o={'type':type[:40],'group':group[:80],'from':since[:10],'to':until[:10],'records':others()};p=rules.call('places',b['rows'],o);filters={k:v for k,v in o.items() if v and k!='records'}
         g=rules.call('geojson',p,{'made':now(),'set':b['name'],'filters':filters});body=json.dumps(g,ensure_ascii=False,indent=1).encode();store.log('download',{'what':'map file','file':b['name'],'digest':hashlib.sha256(body).hexdigest(),'filters':filters},u)
         return Response(body,media_type='application/geo+json',headers={'Content-Disposition':'attachment; filename="KAVAL-places.geojson"'})
     # ---- Papers: made by one person, approved by another ----
@@ -149,6 +151,7 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
         b=load(d['batchId']);g=next((g for g in b['campaigns'] if g['id']==d['group']),None);ids=g['complaints'] if g else [];state=lambda i:b['decisions'].get(i,{}).get('state');yes=[i for i in ids if state(i)=='Flagged'];no=[i for i in ids if state(i)=='Dismissed']
         facts={'complaints':len(ids),'flagged':len(yes),'dismissed':len(no),'waiting':len(ids)-len(yes)-len(no),'disagreements':[x for x in intel(d['batchId'])['disagreements'] if set(x['complaints'])&set(yes)]}
         return b,g,yes,no,rules.call('checkPackage',{**d,'maker':u['name'],'approver':a['name'] if a else ''},facts)
+    same_request=money.add(app,store,load,need,off,approver,brief)
     @app.get('/api/v1/papers')
     def papers(u=need('read')): return [brief(p) for p in store.papers()]
     @app.post('/api/v1/packages/check')
@@ -161,7 +164,8 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
         data={**f,'ref':ref,'at':now(),'title':f'{len(yes)} complaints, {g["lead"]}','maker':u['name'],'makerId':u['id'],'approver':a['name'],'approverId':a['id'],'rank':a['rank'],'batchName':b['name'],'batchDigest':b['digest'],'content':rules.call('packageContent',given(b),g,yes,no,d.detail)}
         return JSONResponse(brief(store.add_paper(ref,'package',d.batchId,g['id'],data,u)),201)
     def same(p,u):
-        """Has anything changed since the package was made? The approver must sign what is true now."""
+        """Has anything changed since the paper was made? The approver must sign what is true now."""
+        if p['kind']=='request': return same_request(p,u)
         d=p['data'];b,g,yes,no,ok=package_facts(d,{'name':d['maker']},u)
         fresh=rules.call('packageContent',given(b),g,yes,no,d['detail']) if g and yes else None
         return ok,bool(fresh) and notices.canonical(fresh)==notices.canonical(d['content'])
@@ -169,6 +173,7 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
     def one_paper(ref:str,u=need('read')):
         p=paper(ref);d=p['data'];out={**brief(p),'details':{k:v for k,v in d.items() if k not in ('content','evidence')}}
         if p['kind']=='package': out['content']=d['content']
+        if p['kind']=='request': out['content']=money.on_screen(d['content'])
         if p['code']: out['qr']=notices.qr_svg(f'KAVAL {ref} {p["code"]}')
         if p['state']=='waiting':
             who_signs=u if 'approve' in u['can'] and u['id']!=d['makerId'] else approver(d['approverId'],u)
@@ -194,9 +199,9 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
                 file=notices.notice_pack(done,code,parts,store.last_hash(),shots)
             else:
                 ok,still=same(p,u)
-                if not ok['ready']: raise Problem(422,'not-ready','This package cannot be approved. '+next(i['label']+': '+i['reason'] for i in ok['items'] if i['status']!='pass'),[i['id'] for i in ok['items'] if i['status']!='pass'])
-                if not still: raise Problem(409,'stale','Something changed after this package was made. Return it, so it can be made again.')
-                done['fingerprint']=notices.fingerprint(done);code=notices.make_code(key,ref,done['fingerprint']);file=notices.package(done,code,store.last_hash())
+                if not ok['ready']: raise Problem(422,'not-ready',f'This {p["kind"]} cannot be approved. '+next(i['label']+': '+i['reason'] for i in ok['items'] if i['status']!='pass'),[i['id'] for i in ok['items'] if i['status']!='pass'])
+                if not still: raise Problem(409,'stale',f'Something changed after this {p["kind"]} was made. Return it, so it can be made again.')
+                done['fingerprint']=notices.fingerprint(done);code=notices.make_code(key,ref,done['fingerprint']);file=(money.request_zip if p['kind']=='request' else notices.package)(done,code,store.last_hash())
             papers_dir.mkdir(parents=True,exist_ok=True);(papers_dir/(ref+'.zip')).write_bytes(file)
             out=store.decide_paper(ref,v.expectedVersion,'approved',done,u,code,hashlib.sha256(file).hexdigest());return {**brief(out),'qr':notices.qr_svg(f'KAVAL {ref} {code}'),'fingerprint':done['fingerprint']}
         except Conflict: raise Problem(409,'changed','Someone already decided this paper. It has been refreshed.')
@@ -218,7 +223,7 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
         if not p['file_sha'] or not f.is_file(): raise Problem(404,'not-found','This paper has no ZIP.')
         data=f.read_bytes()
         if hashlib.sha256(data).hexdigest()!=p['file_sha']: store.log('changed file found',{'ref':ref},u);raise Problem(409,'changed','The copy on this computer was changed outside KAVAL, so it will not be handed out.')
-        store.log('download',{'what':'evidence ZIP' if p['kind']=='notice' else 'package ZIP','ref':ref,'digest':p['file_sha']},u);return Response(data,media_type='application/zip',headers={'Content-Disposition':f'attachment; filename="{ref}{"-evidence" if p["kind"]=="notice" else ""}.zip"'})
+        store.log('download',{'what':{'notice':'evidence ZIP','request':'request ZIP'}.get(p['kind'],'package ZIP'),'ref':ref,'digest':p['file_sha']},u);return Response(data,media_type='application/zip',headers={'Content-Disposition':f'attachment; filename="{ref}{"-evidence" if p["kind"]=="notice" else ""}.zip"'})
     @app.get('/api/v1/papers/{ref}.docx')
     def paper_docx(ref:str,u=need('download')):
         p=ready(ref)
