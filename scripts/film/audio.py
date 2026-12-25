@@ -13,7 +13,7 @@ for i,a in T['says']:
         e=W[k+1][0] if k+1<len(W) and W[k+1][0]-s<.7 else min(L[i]['end'],s+.6);v.append([round(a+s,3),round(a+e,3)])
 T['voiced']=v
 X=T['sounds']+[[word('o1',w),'card'] for w in ('vellore','madurai','salem')]+[[word('o3','same')+.1,'join'],[word('o4','kaaval'),'join'],[at['w4']-.25,'bad'],[at['b3']-1.0,'good'],[at['e2']-.5,'hang']]
-X+=[[word(i,w)-.05,'step',n] for n,(i,w) in enumerate([('s1','reads'),('s1','finds'),('s1','joins'),('s1','looks'),('s2','officer'),('s2','senior')])]
+X+=[[word(i,w)-.05,'step',n] for n,(i,w) in enumerate([('s1','before'),('s1','complaints'),('s1','bank'),('s1','inside'),('s2','officer'),('s2','senior')])]
 T['sounds']=sorted(X,key=lambda x:x[0])
 opt={'novoice':{'voice':False},'voiceonly':{'music':False,'fx':False},'musiconly':{'voice':False,'fx':False},'fxonly':{'voice':False,'music':False}}.get(how,{});opt={**opt,'made':how!='musiconly'}
 with sync_playwright() as p:

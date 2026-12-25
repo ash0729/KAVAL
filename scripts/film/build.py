@@ -3,20 +3,21 @@ import json,pathlib,re,sys
 HERE=pathlib.Path(__file__).parent;sys.stdout.reconfigure(encoding='utf8');CORE=pathlib.Path(sys.argv[1]) if len(sys.argv)>1 else pathlib.Path('.')
 LINES={x['id']:x for x in json.loads((HERE/'times.json').read_text(encoding='utf8'))}
 clips={d.name:json.loads((d/'meta.json').read_text(encoding='utf8')) for d in (HERE/'clips').iterdir() if (d/'meta.json').exists()}
-SIGN=2.3;REST=.6 # how long the last picture of a filmed piece stays
+SIGN=1.8;REST=.3 # how long the last picture of a filmed piece stays
 def seq(*ids,start=.5,gap=.45,tail=.6,gaps={}):
     t=start;out=[]
     for i in ids: out.append([i,round(t-LINES[i]['start'],3)]);t+=LINES[i]['end']-LINES[i]['start']+gaps.get(i,gap)
     return out,round(t-gaps.get(ids[-1],gap)+tail,3)
-hook,hl=seq('o1','o2','o3','o4',start=.9,gap=.5,tail=1.1,gaps={'o3':1.7});steps,sl=seq('s1','s2','s3',start=1.0,gap=.6,tail=1.3);fold,fl=seq('a1',start=.45,tail=2.7);end,el=seq('e1','e2',start=.9,gap=1.5,tail=4.2)
+hook,hl=seq('o1','o3','o4',start=.8,gap=.55,tail=.9,gaps={'o3':1.5});steps,sl=seq('s1','s2','s3',start=.8,gap=.55,tail=1.0);fold,fl=seq('a1',start=.4,tail=2.3);end,el=seq('e1','e2',start=.8,gap=1.3,tail=3.0)
 PLAN=[('scene','hook',hl,hook),('scene','steps',sl,steps),
  ('sign','Start KAVAL','Open it and sign in'),('scene','folder',fl,fold),('clip','start'),
+ ('sign','Go on patrol','Before anyone complains'),('clip','patrol'),
  ('sign','Read a complaint','See the clues and who else has them'),('clip','complaint'),
- ('sign','Check a website','An invented scam site'),('clip','website'),
- ('sign','Check a real one','State Bank of India'),('clip','bank'),('clip','unknown'),
- ('sign','Watch a site','See what it changes'),('clip','watch'),
+ ('sign','Check a website','An invented scam site, then a real bank'),('clip','website'),('clip','bank'),('clip','unknown'),
+ ('sign','Follow the money','After the bank has answered'),('clip','money'),
+ ('sign','Ask the case','Calls, payments and draft letters'),('clip','cases'),
  ('sign','Write a notice','Twelve checks and two people'),('clip','notice'),
- ('sign','More tools','Messages, map, Tamil and history'),('clip','more'),
+ ('sign','More tools','Second looks, messages, map and Tamil'),('clip','watch'),('clip','more'),
  ('scene','end',el,end)]
 segs,says,sounds,t,ch=[],[],[],0,0;chapters=[]
 for p in PLAN:
@@ -25,7 +26,7 @@ for p in PLAN:
     elif p[0]=='scene': s.update(name=p[1],long=p[2]);says+=[[i,round(t+a,3)] for i,a in p[3]]
     else:
         m=clips[p[1]];s.update(name=p[1],long=m['long']+REST)
-        for x in m['marks']: x['to']=min([x['to']]+[c[0]+.02 for c in m['clicks'] if x['t']<c[0]<x['to']]) # a mark ends when something is pressed
+        for x in m['marks']: x['to']=min([x['to'],s['long']-.05]+[c[0]+.02 for c in m['clicks'] if x['t']<c[0]<x['to']]) # a mark ends when something is pressed, or just before the scene does
         mine=[[i,a] for i,a in m['say']]
         if p[1]=='notice':
             put={i:a for i,a in mine}

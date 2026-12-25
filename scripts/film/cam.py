@@ -17,7 +17,10 @@ class Cam:
     @property
     def t(s): return len(s.img)/FPS
     def shoot(s):
-        b=s.pg.screenshot(type='jpeg',quality=90)
+        for go in range(4): # the page's clock stands still, so a slow computer only costs time
+            try: b=s.pg.screenshot(type='jpeg',quality=90,timeout=45000);break
+            except Exception as x:
+                if 'Timeout' not in type(x).__name__ or go==3: raise
         if b!=s.last: s.n+=1;(s.dir/f'{s.n:05}.jpg').write_bytes(b);s.last=b
         return s.n
     def step(s):
@@ -57,16 +60,23 @@ class Cam:
             s.pg.keyboard.type(ch);s.keys.append(round(s.t,3));s.live(1/cps if i%4 else 1.5/cps)
     def scroll(s,to,dur=1.0):
         """to: a height of the page, or an element and how far below the top it should come to rest."""
-        y0=s.pg.evaluate('scrollY')
+        y0=s.pg.evaluate('scrollY');[m.update(to=min(m['to'],round(s.t,3))) for m in s.marks] # a mark stays where it is, so it ends when the page moves
         if isinstance(to,tuple): to=y0+s.rect(to[0])[1]-to[1]
         to=max(0,min(to,s.pg.evaluate('document.documentElement.scrollHeight-innerHeight')));n=round(dur*FPS)
         for k in range(1,n+1): s.pg.evaluate('y=>scrollTo({top:y,behavior:"instant"})',y0+(to-y0)*ease(k/n));s.live(1/FPS)
     def say(s,id): s.line=LINES[id];s.line_at=s.t-s.line['start']+.05;s.say_.append([id,round(s.line_at,3)]);s.busy=s.line_at+s.line['end']
     def word(s,w,n=1):
         hits=[a for a,x in s.line['words'] if x.lower().startswith(w.lower())];return s.line_at+hits[n-1]
+    def moving(s):
+        """Is anything on the page still on its way in? Endless animations do not count."""
+        return s.pg.evaluate("()=>document.getAnimations().some(a=>Number.isFinite(Number(a.effect?.getComputedTiming().endTime))&&a.playState!=='finished')")
     def until(s,t,live=False):
+        """Waits. The picture may only stand still once everything on the page has arrived, or a letter could stay missing."""
+        n=0
+        while not live and s.n and t-s.t>1e-6 and s.moving(): s.live(1/FPS);n+=1
+        if n>9: print(f'  let the page finish for {n/FPS:.1f} s before {s.t:.1f}')
         d=t-s.t
-        if d>0: (s.live if live else s.hold)(d)
+        if d>1e-6: (s.live if live else s.hold)(d)
     def at(s,w,n=1,lead=0,live=False): s.until(s.word(w,n)-lead,live)
     def done(s,extra=.35,live=False): s.until(s.busy+extra,live)
     def cam(s,to=None,dur=1.0,pad=1.12,top=None):
@@ -78,7 +88,14 @@ class Cam:
     def mark(s,sel,sec,label='',i=0,pad=6,kind='box'): b=s.rect(sel,i);s.marks.append({'t':round(s.t,3),'to':round(s.t+sec,3),'r':[round(b[0]-pad,1),round(b[1]-pad,1),round(b[2]+2*pad,1),round(b[3]+2*pad,1)],'label':label,'kind':kind})
     def tag(s,text): s.tags.append([round(s.t,3),text])
     def save(s): (s.dir/'meta.json').write_text(json.dumps({'name':s.name,'long':round(s.t,3),'img':s.img,'cur':s.cur,'cams':s.cams,'marks':s.marks,'say':s.say_,'keys':s.keys,'clicks':s.clicks,'tags':s.tags},ensure_ascii=False),encoding='utf8');print(f'{s.name}: {s.t:.1f} s of film, {s.n} pictures, took {time.time()-s.began:.0f} s',flush=True)
-def freeze(pg): pg.clock.pause_at(__import__('datetime').datetime.fromtimestamp(pg.evaluate('Date.now()')/1000+.3).astimezone());pg.evaluate(SYNC)
+def freeze(pg):
+    """Stops the page's clock a moment ahead. On a busy computer that moment may already have passed, so it tries again with more room."""
+    import datetime
+    for room in (.3,1.5,5,15):
+        try: pg.clock.pause_at(datetime.datetime.fromtimestamp(pg.evaluate('Date.now()')/1000+room).astimezone());break
+        except Exception as x:
+            if 'past' not in str(x) or room==15: raise
+    pg.evaluate(SYNC)
 class Replay:
     """Runs a check once for real and writes down what the app answered and when. Then the page gets the same answers at the same pace."""
     def __init__(s,desk,url,yes=False,to=None,first=None,most=90):
@@ -96,6 +113,21 @@ class Replay:
             if r.request.method=='POST': s.at=len(cam.img)
             now=(len(cam.img)-(s.at or 0))/FPS;r.fulfill(status=201 if r.request.method=='POST' else 200,content_type='application/json',body=json.dumps([j for t,j in s.states if t<=now][-1]))
         cam.pg.route('**/api/v1/lab/jobs**',go)
+class PatrolReplay:
+    """The same for a patrol: it is run once for real, and the page gets the same counts, spread over the seconds the film has for it."""
+    def __init__(s,desk,kind,rows,to):
+        for go in range(6): # a busy computer would show a time that is not typical, so it waits a moment and runs again
+            t=time.time();j=desk.post('patrols/jobs',{'category':kind,'rows':rows});s.states=[(0,j)]
+            while not j['done']: time.sleep(.05);j=get(desk,'patrols/jobs/'+j['id']);s.states.append((time.time()-t,j)) if j!=s.states[-1][1] else None
+            if s.states[-1][0]<12: break
+            print('  slow patrol:',round(s.states[-1][0],1),'s',flush=True);time.sleep(15)
+        s.took=s.states[-1][0];s.states=[(a*to/s.took,j) for a,j in s.states];s.was=get(desk,'patrols');s.was={**s.was,'patrols':[]};print('  patrol took',round(s.took,1),'s,',len(s.states),'answers, app says',get(desk,'patrols/'+j['patrol'])['seconds'],'s')
+    def on(s,pg,cam):
+        s.at=None
+        def go(r):
+            if r.request.method=='POST': s.at=len(cam.img)
+            now=(len(cam.img)-(s.at or 0))/FPS;r.fulfill(status=201 if r.request.method=='POST' else 200,content_type='application/json',body=json.dumps([j for t,j in s.states if t<=now][-1]))
+        pg.route('**/api/v1/patrols/jobs**',go);pg.route('**/api/v1/patrols',lambda r:r.fulfill(status=200,content_type='application/json',body=json.dumps(s.was)))
 def get(desk,path):
     import urllib.request
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(desk.url+'/api/v1/'+path,headers={'Cookie':desk.cookie}),timeout=60) as f: return json.load(f)
