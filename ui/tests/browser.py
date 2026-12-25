@@ -21,7 +21,7 @@ root=args.root.resolve()
 URL=(root/('KAVAL-Demo.html' if args.built else 'ui/index.html')).as_uri()
 HEAD='id,district,language,story,payee,contact,role\n'
 SIZES=((1366,768),(1920,1080),(390,844))
-PAGES=['home','patrol','complaints','groups','money','places','lab','check','rules','i4c','conflicts','notices','packages','requests','sources','history','proof','guide']
+PAGES=['home','patrol','complaints','groups','money','cases','places','lab','check','rules','i4c','conflicts','notices','packages','requests','sources','history','proof','guide']
 
 def csv(page,text,name='test.csv'):
     page.set_input_files('#file',{'name':name,'mimeType':'text/csv','buffer':text.encode('utf8')})
@@ -298,7 +298,7 @@ def money_fits_every_screen(page):
     for last in ('7306','4821','5520','0700'):
         page.set_viewport_size({'width':1366,'height':768}); page.click(f'.bay:has-text("··{last}")'); page.wait_for_selector(f'#account h2:has-text("··{last}")'); page.wait_for_timeout(120); bad.update({last+' '+k:v for k,v in page.evaluate(CONTRAST).items()})
         for w,h in ((320,700),(390,844),(700,900),(760,900),(820,1180),(1093,614),(1366,768),(1920,1080),(2560,1440)):
-            page.set_viewport_size({'width':w,'height':h}); page.wait_for_timeout(90); over=page.evaluate("()=>{const v=document.querySelector('#view-money');return [document.documentElement.scrollWidth-innerWidth,v.scrollWidth-v.clientWidth,...[...document.querySelectorAll('.bay,.ticketchip,.accounthead')].map(x=>x.scrollWidth-x.clientWidth)]}"); assert max(over)<=1,(last,w,max(over)); assert page.locator('.trail').count()==(w>=760) and page.locator('.traillist').count()==(w<760),(last,w)
+            page.set_viewport_size({'width':w,'height':h}); page.wait_for_function("wide=>document.querySelectorAll('.trail').length===+wide&&document.querySelectorAll('.traillist').length===+!wide",arg=w>=760); page.wait_for_timeout(90); over=page.evaluate("()=>{const v=document.querySelector('#view-money');return [document.documentElement.scrollWidth-innerWidth,v.scrollWidth-v.clientWidth,...[...document.querySelectorAll('.bay,.ticketchip,.accounthead')].map(x=>x.scrollWidth-x.clientWidth)]}"); assert max(over)<=1,(last,w,max(over)); assert page.locator('.trail').count()==(w>=760) and page.locator('.traillist').count()==(w<760),(last,w)
             squashed=page.evaluate(SQUASHED,'#view-money'); assert not squashed,(last,w,squashed)
             # Words in the picture stay inside their boxes and off each other.
             if w>=760: hit=page.evaluate("()=>{const B=x=>x.getBoundingClientRect(),out=[];for(const g of document.querySelectorAll('.trail :is(.pid,.plate,.end)')){const r=B(g.querySelector('rect'));for(const t of g.querySelectorAll('text')){const b=B(t);if(b.left<r.left||b.right>r.right)out.push(t.textContent)}}const s=B(document.querySelector('.trail svg'));for(const t of document.querySelectorAll('.trail .start text'))if(B(t).left<s.left-1)out.push(t.textContent);return out}"); assert not hit,(last,w,hit)
@@ -347,16 +347,24 @@ def only_finished_checks_get_a_tick(page):
     secret={**ok,'asks':[{'kind':'secret','label':'OTP'}]}; assert not any('no PIN' in x for x in ticks({'scanner':ok,'phone':secret},'same'))
     young=ticks({'scanner':ok,'phone':ok},'same',age={'days':12,'on':'2026-12-11'}); assert not any('old' in x for x in young),young
     assert not any('picture says' in x for x in ticks({'scanner':ok,'phone':ok},'same',picture={'status':'ok','name':'State Bank of India','kind':'bank'})),'a borrowed name got a tick'
+def a_half_filled_answer_survives_a_second_load(page):
+    use(page,'demo'); view(page,'lab'); page.wait_for_selector('#labSites button'); page.click('[data-site="neithal-lnvest.example"]'); page.wait_for_selector('#pfForm')
+    page.locator('#pfForm [value=changed]').check(force=True); page.select_option('#pfForm [name=type]',index=2); kind=page.input_value('#pfForm [name=type]'); page.fill('#pfForm [name=remarks]','Copies the <b>real</b> name')
+    page.evaluate('loadMore(labCapture.host)'); page.wait_for_timeout(500); page.evaluate('showResult()'); page.wait_for_timeout(500)
+    assert page.is_checked('#pfForm [value=changed]') and kind and page.input_value('#pfForm [name=type]')==kind and page.input_value('#pfForm [name=remarks]')=='Copies the <b>real</b> name' and page.is_enabled('#pfForm .primary')
+    page.click('#pfForm .primary'); page.wait_for_selector('#jKind .answer:has-text("Another kind")'); assert not page.is_checked('#pfForm [value=changed]') and page.input_value('#pfForm [name=remarks]')=='' and page.is_disabled('#pfForm .primary')
+    # Another website starts with an empty form.
+    page.locator('#pfForm [value=examine]').check(force=True); page.evaluate("openSite('thamirai-store.example')"); page.wait_for_function("()=>pfNow?.host==='thamirai-store.example'&&document.querySelector('#pfForm')"); assert page.locator('#pfForm [name=answer]:checked').count()==0
 def the_stopwatch_counts_mistakes(page):
-    use(page,'demo'); view(page,'proof'); page.wait_for_selector('[data-race=hand]'); assert 'Not measured yet' in text(page,'#race')
+    use(page,'demo'); view(page,'proof'); page.wait_for_selector('[data-race=hand]'); assert 'Not measured yet' in text(page,'#race') and 'Questions about a case' in text(page,'#view-proof') and '52 of 60' in text(page,'#view-proof')
     page.click('[data-race=hand]'); page.fill('#raceForm [name=phone]','90000 71101'); page.click('#raceForm .primary'); page.wait_for_selector('.racesum'); assert '1 try, 2 mistakes' in text(page,'#race') and 'Not right yet: payment id and website' in text(page,'#noteText').replace('payment ID','payment id')
     page.click('[data-race=kaval]'); assert page.input_value('#raceForm [name=phone]') and page.locator('#race mark').count()==3; page.click('#raceForm .primary'); page.wait_for_selector('#race:has-text("with KAVAL, 1 try, 0 mistakes")')
 def tour_visits_every_stop(page):
     page.click('#startTour'); seen=[]
-    for i in range(13):
-        page.wait_for_selector(f'#tour:has-text("{i+1} of 13")'); page.wait_for_selector('.spot'); seen.append(page.locator('#title').text_content()); page.click('#tourNext')
-    assert page.is_hidden('#tour') and page.locator('.spot').count()==0 and seen==['Today','Today','Linked groups','Money trail','Places','Complaints','Patrol','Check a website','Check a website','Check a website','Disagreements','Notices','Proof'],seen
-    page.click('#startTour'); page.keyboard.press('ArrowRight'); page.wait_for_selector('#tour:has-text("2 of 13")'); page.keyboard.press('ArrowLeft'); page.wait_for_selector('#tour:has-text("1 of 13")'); page.keyboard.press('Escape'); assert page.is_hidden('#tour')
+    for i in range(14):
+        page.wait_for_selector(f'#tour:has-text("{i+1} of 14")'); page.wait_for_selector('.spot'); seen.append(page.locator('#title').text_content()); page.click('#tourNext')
+    assert page.is_hidden('#tour') and page.locator('.spot').count()==0 and seen==['Today','Today','Linked groups','Money trail','Cases','Places','Complaints','Patrol','Check a website','Check a website','Check a website','Disagreements','Notices','Proof'],seen
+    page.click('#startTour'); page.keyboard.press('ArrowRight'); page.wait_for_selector('#tour:has-text("2 of 14")'); page.keyboard.press('ArrowLeft'); page.wait_for_selector('#tour:has-text("1 of 14")'); page.keyboard.press('Escape'); assert page.is_hidden('#tour')
 def patrol(page,name=None,body=None,pile=10000,kind='trading'):
     if page.locator('#view-patrol').is_hidden(): view(page,'patrol')
     page.click(f'.choice:has([value={kind}])')
@@ -465,7 +473,31 @@ CONTRAST="""()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),lum=c=>{cons
   const s=getComputedStyle(p),a=lum(rgb(s.color)),b=lum(back(p)),r=(Math.max(a,b)+.05)/(Math.min(a,b)+.05),big=parseFloat(s.fontSize)>=24||parseFloat(s.fontSize)>=18.6&&+s.fontWeight>=700
   if(r<(big?3:4.5))out[t.data.trim().slice(0,40)]=r.toFixed(2);if(parseFloat(s.fontSize)<11)out['tiny '+t.data.trim().slice(0,30)]=s.fontSize}return out}"""
 
-FULL=[sample_is_unchanged,keyboard_only,findings_match_the_text,site_check_shows_the_difference,key_evidence_fits_a_laptop_screen,links_explain_and_navigate,search_and_filters,
+def case_ask(page,q):
+    n=page.locator('#caseTalk .said').count(); page.fill('#caseQ',q); page.press('#caseQ','Enter'); page.wait_for_function('n=>document.querySelectorAll("#caseTalk .said:not(.waiting)").length>n',arg=n); return page.inner_text('.said.new')
+def a_case_answers_with_its_rows(page):
+    view(page,'cases'); assert page.locator('.bay').count()==2; page.click('.bay >> nth=0'); page.wait_for_selector('#caseStrip'); page.wait_for_function("()=>document.querySelector('.casenums dd').textContent==='421'") # it counts up
+    page.wait_for_timeout(1700); drawn=page.evaluate("()=>{const c=document.querySelector('#caseStrip'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=16)if(d[i]>240&&d[i+1]>180&&d[i+2]<60)n++;return n}"); assert drawn>40,('no yellow payment marks',drawn)
+    t=case_ask(page,'Who are the top 10 contacts?'); assert '90000 71340, 62 times' in t and page.locator('.said.new tbody tr:not(.from)').count()==8; page.click('.said.new [data-all]'); assert page.locator('.said.new tbody tr:not(.from)').count()==10
+    page.click('.said.new [data-line] >> nth=0'); page.wait_for_selector('#caseBox[open] .here'); row=page.inner_text('#caseBox .here'); assert '9000071340' in row and page.inner_text('#caseBox .here th') in page.inner_text('#caseBoxTitle'); page.keyboard.press('Escape'); assert page.is_hidden('#caseBox')
+    # A short second question goes on from the first, and Tamil gets a Tamil answer.
+    assert '3' in case_ask(page,'only 3') and page.locator('.said.new tbody tr:not(.from)').count()==3; t=case_ask(page,'இரவு 2 மணி முதல் 4 மணி வரை என்ன அழைப்புகள்?'); assert re.search('[஀-௿]{4}',page.inner_text('.said.new .saying')) and page.locator('.said.new tbody tr:not(.from)').count()==7,t
+    # What the records cannot say is said plainly, and nobody is called guilty.
+    assert 'did not understand' in case_ask(page,'who will win the election') and page.locator('.said.new table').count()==0; assert page.locator('.said.new table').count()==0; t=case_ask(page,'is he guilty'); assert 'guilty' in t.lower() and page.locator('.said.new table').count()==0
+    t=case_ask(page,'closing balance of the account'); assert 'Did you mean' in t and page.locator('.said.new table').count()==0; page.click('.said.new [data-ask]'); page.wait_for_selector('.said.new .facts-table')
+    t=case_ask(page,'<img src=x onerror=alert(1)> top contacts'); assert '<img src=x' in t and page.locator('#view-cases img').count()==0
+    page.click('.why [data-ask] >> nth=6'); page.wait_for_function("()=>document.querySelector('.said.new .facts-table')?.innerText.includes('Payment time')"); assert 'sign to check' in page.inner_text('.said.new')
+    asked=page.locator('#caseTalk .said').count(); page.click('[data-act=back]'); page.click('.bay >> nth=1'); page.wait_for_selector('#caseTalk'); assert page.locator('#caseTalk .said').count()==0,'one case shows the questions of another'; page.click('[data-act=back]'); assert page.inner_text('.bay >> nth=0 >> .casefacts').strip().endswith(f'{asked} questions'); page.click('.bay >> nth=0'); page.wait_for_selector('.said.new'); assert page.locator('#caseTalk .said').count()==asked
+def a_case_fits_every_screen(page):
+    view(page,'cases'); page.click('.bay >> nth=0'); page.wait_for_selector('#caseStrip'); case_ask(page,'Which calls were within 5 minutes of a payment?')
+    for w,h in SIZES:
+        page.set_viewport_size({'width':w,'height':h})
+        for tab in ('ask','files','papers'):
+            page.click(f'[data-tab={tab}]'); page.wait_for_timeout(120); assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(w,tab); assert page.get_attribute(f'#tab-{tab}','aria-selected')=='true'
+    page.set_viewport_size({'width':1366,'height':768}); page.click('#tab-ask'); page.keyboard.press('ArrowRight'); assert focused(page)=='tab-files'; assert page.locator('.filetable tbody tr').count()==7 and page.locator('.filetable .red,.filetable [data-refused]').count()>=2
+    page.click('.filetable [data-refused] >> nth=0'); page.wait_for_selector('#caseBox[open]'); assert page.locator('#caseBox tbody tr').count()==3; page.click('#caseBox [data-act=shut]'); page.keyboard.press('ArrowRight') if focused(page).startswith('tab-') else page.click('#tab-papers'); assert 'need the KAVAL app' in page.inner_text('#caseBody')
+    page.click('#tab-ask'); page.evaluate('scrollTo(0,0)'); b=page.locator('#caseStrip').bounding_box(); page.mouse.move(b['x']+b['width']*.76,b['y']+b['height']*.42); page.wait_for_selector('#stripTip:not([hidden])'); page.mouse.click(b['x']+b['width']*.76,b['y']+b['height']*.42); page.wait_for_function("()=>document.querySelector('.said.new .asked')?.innerText.includes('Show the calls on')"); assert page.locator('.said.new tbody tr:not(.from)').count()>0
+FULL=[sample_is_unchanged,a_half_filled_answer_survives_a_second_load,a_case_answers_with_its_rows,a_case_fits_every_screen,keyboard_only,findings_match_the_text,site_check_shows_the_difference,key_evidence_fits_a_laptop_screen,links_explain_and_navigate,search_and_filters,
  replacing_reviewed_data_can_be_undone,export_is_complete,hostile_text_stays_text,layout_holds,large_batches_stay_quick,print_is_one_page,
  today_is_true_to_the_data,a_patrol_says_why,a_patrol_reads_your_own_list,the_single_page_never_offers_to_go_online,a_patrol_can_be_left_or_stopped,a_target_leads_to_a_check,a_finished_patrol_fits_every_screen,groups_show_what_is_shared,the_bank_answer_joins_strangers,a_corrected_clue_changes_the_money_trail,money_fits_every_screen,asking_a_bank_needs_every_check,lab_compares_two_visits,messages_are_checked_while_typing,notices_need_every_check,places_are_true_to_the_data,disagreements_show_both_sides,single_page_says_what_needs_the_app,an_officer_corrects_clues,rules_show_what_they_change,only_finished_checks_get_a_tick,the_stopwatch_counts_mistakes,tour_visits_every_stop,tamil_menu_and_guide,names_on_the_map_do_not_collide,phone_and_projector_look_right,ai_misses_are_shown,every_screen_fits_and_escapes,text_is_readable]
 failed=0

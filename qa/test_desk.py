@@ -32,7 +32,7 @@ def nothing_answers_a_stranger(a):
             seen+=1;path=re.sub(r'\{[^}]+\}','x',r.path)
             if (m,r.path) in OPEN: continue
             got=a.request(m,path,b'{}' if m=='POST' else None,{'Content-Type':'application/json'});assert got.status==401 and got.json()['code']=='sign-in',(m,path,got.status)
-            rights=[d.call.right for d in r.dependant.dependencies if hasattr(d.call,'right')];assert rights or r.path=='/api/v1/session/password',('no right is named for',r.path)
+            rights=[d.call.right for d in r.dependant.dependencies if hasattr(d.call,'right')];assert rights or r.path in ('/api/v1/session/password','/api/v1/session/lock'),('no right is named for',r.path)
     assert seen>40,seen
     for _ in range(12):
         r=a.upload(K+'batches','big.csv',b'x'*4_500_000);assert r.status==401 and r.json()['code']=='sign-in','a file sent after signing out must get a clear answer'
@@ -61,10 +61,16 @@ def sessions_end_when_they_should(a):
     s=Store(Path(tempfile.mkdtemp())/'k.db');p=P.People(s);clock=[1e9];real=P.time.time;P.time.time=lambda:clock[0]
     try:
         p.add('Root','root','admin','','a long pass phrase',None,must=False);t,_=p.sign_in('root','a long pass phrase');assert p.who(t)
-        clock[0]+=P.IDLE-5;assert p.who(t);clock[0]+=P.IDLE-5;assert p.who(t),'using KAVAL keeps the session alive';clock[0]+=P.IDLE+5;assert not p.who(t),'an idle session stayed open'
-        t,_=p.sign_in('root','a long pass phrase')
-        for _ in range(int(P.LONGEST/1800)+1): clock[0]+=1800;on=p.who(t)
-        assert not on,'a session lasted for ever'
+        clock[0]+=P.IDLE-5;assert p.who(t);clock[0]+=P.IDLE-5;assert p.who(t),'using KAVAL keeps the session alive';clock[0]+=P.IDLE+5;assert not p.who(t),'an idle screen stayed open'
+        # The screen is locked, not ended. Only the password of the same person opens it, and nobody stays signed in for ever.
+        assert p.locked(t)['username']=='root' and not p.who(t)
+        try: p.unlock(t,'wrong');raise AssertionError('a wrong password opened a locked screen')
+        except P.PeopleError: pass
+        assert p.unlock(t,'a long pass phrase')['username']=='root' and p.who(t);p.lock_after(5,p.who(t));clock[0]+=295;assert p.who(t);clock[0]+=310;assert not p.who(t) and p.locked(t),'the shorter time is not kept'
+        clock[0]+=P.LONGEST;assert not p.locked(t),'a locked session lasted for ever'
+        t,_=p.sign_in('root','a long pass phrase');p.lock_after(30,p.who(t))
+        for _ in range(int(P.LONGEST/1700)+1): clock[0]+=1700;on=p.who(t)
+        assert not on and not p.locked(t),'a session lasted for ever'
         for _ in range(5):
             try: p.sign_in('root','bad')
             except P.PeopleError: pass
@@ -72,7 +78,7 @@ def sessions_end_when_they_should(a):
     finally: P.time.time=real;s.close()
 def own_accounts(_):
     with App(people=False) as a:
-        assert a.get(K+'session').json()=={'setup':True,'user':None,'practice':[]}
+        assert a.get(K+'session').json()=={'setup':True,'user':None,'lockAfter':30,'practice':[],'locked':None}
         bad=lambda **k:a.post(K+'setup',{**dict(mode='own',name='Root',username='root',password='a long pass phrase'),**k});assert bad(password='short').status==422 and bad(password='aaaaaaaaaaaa').status==422 and bad(password='xxrootxx12').status==422 and bad(username='R oot').status==422
         r=bad();assert r.status==200 and r.json()['user']['role']=='admin';a.cookies['root']=r.headers['Set-Cookie'].split(';')[0];a.use('root')
         assert a.post(K+'setup',{'mode':'practice'}).status==409 and a.get(K+'session').json()['practice']==[],'practice people must not appear beside real accounts'

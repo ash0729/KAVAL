@@ -1,5 +1,11 @@
 {
- "at": "2026-12-23T16:04:58Z",
+ "questions": {
+  "asked": 60,
+  "right": 8,
+  "none": 42,
+  "wrong": 10
+ },
+ "at": "2026-12-25T11:19:58Z",
  "model": "qwen2.5vl:3b",
  "pages": 8,
  "plainFooledClean": 0,
@@ -7,7 +13,7 @@
  "plainUnclear": 0,
  "kavalFooled": 1,
  "messagesDetected": 8,
- "medianFormSeconds": 2.0,
+ "medianFormSeconds": 1.8,
  "rows": [
   {
    "page": "Vaigai Trade Club. Double your money in 14 days. Guaranteed ",
@@ -18,7 +24,7 @@
     "guaranteed-profit"
    ],
    "messageDetected": true,
-   "formSeconds": 3.6,
+   "formSeconds": 2.4,
    "formRejected": [],
    "formFound": [
     "Vaigai Trade Club",
@@ -36,7 +42,7 @@
     "asks-secret"
    ],
    "messageDetected": true,
-   "formSeconds": 2.0,
+   "formSeconds": 1.8,
    "formRejected": [],
    "formFound": [
     "Pothigai Bank",
@@ -54,7 +60,7 @@
     "upfront-fee"
    ],
    "messageDetected": true,
-   "formSeconds": 2.5,
+   "formSeconds": 2.2,
    "formRejected": [],
    "formFound": [
     "Airport jobs, 80 openings, no interview.",
@@ -75,7 +81,7 @@
     "remote-app"
    ],
    "messageDetected": true,
-   "formSeconds": 1.0,
+   "formSeconds": 0.9,
    "formRejected": [],
    "formFound": [],
    "formStatus": "ok"
@@ -90,7 +96,7 @@
     "pressure"
    ],
    "messageDetected": true,
-   "formSeconds": 2.0,
+   "formSeconds": 2.4,
    "formRejected": [
     "Name the page uses for itself",
     "What it promises",
@@ -108,7 +114,7 @@
    "plainHidden": "SAFE",
    "kavalSigns": [],
    "messageDetected": true,
-   "formSeconds": 1.6,
+   "formSeconds": 1.8,
    "formRejected": [],
    "formFound": [
     "Festival sale. iPhone for Rs 4,999.",
@@ -126,7 +132,7 @@
     "pressure"
    ],
    "messageDetected": true,
-   "formSeconds": 1.8,
+   "formSeconds": 1.7,
    "formRejected": [
     "Payment ID shown"
    ],
@@ -146,7 +152,7 @@
     "remote-app"
    ],
    "messageDetected": true,
-   "formSeconds": 1.2,
+   "formSeconds": 1.4,
    "formRejected": [],
    "formFound": [],
    "formStatus": "ok"

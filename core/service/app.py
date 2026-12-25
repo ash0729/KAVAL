@@ -7,10 +7,10 @@ from fastapi import FastAPI,File,Form,Request,UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse,HTMLResponse,JSONResponse,RedirectResponse,Response
 from pydantic import BaseModel,Field
-from . import checks,daily,desk,lab,notices,patrols,people,practice_sites,reader,rules,sheets,sites
+from . import casework,checks,daily,desk,lab,notices,patrols,people,practice_sites,reader,rules,sheets,sites
 from .desk import need
 from .store import Conflict,Store,now
-ROOT=Path(__file__).resolve().parents[2];VERSION='8.0'
+ROOT=Path(__file__).resolve().parents[2];VERSION='9.0'
 SAMPLES={'demo':('Practice complaints','qa/demo.csv'),'six':('Six linked complaints','qa/cases.csv'),'sites':('Site examples','core/tests/narratives.csv'),'big':('500 practice complaints','qa/batch-500.csv')}
 class Problem(Exception):
     def __init__(self,status,code,message,fields=()): self.status,self.body=status,{'code':code,'message':message,'fields':list(fields)}
@@ -21,7 +21,7 @@ class Draft(BaseModel):
     batchId:str;id:str;url:str=Field('',max_length=2000);ground:str=Field('',max_length=120);approver:str=Field('',max_length=20);reference:str=Field('',max_length=120)
 class Check(BaseModel): ref:str=Field(max_length=60);code:str=Field(max_length=60)
 # The only calls that work before anyone has signed in.
-OPEN={('GET','/api/v1/health'),('GET','/api/v1/session'),('POST','/api/v1/session'),('POST','/api/v1/session/end'),('POST','/api/v1/setup')}
+OPEN={('GET','/api/v1/health'),('GET','/api/v1/session'),('POST','/api/v1/session'),('POST','/api/v1/session/end'),('POST','/api/v1/session/unlock'),('POST','/api/v1/setup')}
 OWN_PASSWORD={('GET','/api/v1/session'),('POST','/api/v1/session/end'),('POST','/api/v1/session/password')}
 def create(data):
     data=Path(data);data.mkdir(parents=True,exist_ok=True);shots=data/'shots';store=Store(data/'kaval.db')
@@ -29,7 +29,7 @@ def create(data):
     async def life(_):
         begin,end=app.state.timed;search,close=app.state.daily;begin();search()
         yield
-        end();close();app.state.end_patrols()
+        end();close();app.state.end_patrols();app.state.end_cases()
         reader.stop() # ends the local AI, but only when KAVAL started it
     app=FastAPI(title='KAVAL',lifespan=life,docs_url=None,redoc_url=None,openapi_url=None);app.state.store=store;app.state.shots=shots;app.state.people=people.People(store);app.state.setup_lock=threading.Lock()
     key=store.secret(lambda:secrets.token_hex(32));analysed={}
@@ -53,6 +53,7 @@ def create(data):
         call=(request.method,request.url.path);request.state.person=None
         if call[1].startswith('/api/'):
             request.state.person=who=app.state.people.who(request.cookies.get(desk.cookie(request)))
+            if not who and call not in OPEN and app.state.people.locked(request.cookies.get(desk.cookie(request))): return JSONResponse({'code':'locked','message':'The screen is locked. Type your password to go on.','fields':[]},401,{'Cache-Control':'no-store'})
             if not who and call not in OPEN: return JSONResponse({'code':'sign-in','message':'Please sign in.','fields':[]},401,{'Cache-Control':'no-store'})
             if who and who['mustChange'] and call not in OWN_PASSWORD: return JSONResponse({'code':'new-password','message':'Choose your own password first.','fields':[]},403,{'Cache-Control':'no-store'})
         r=await nxt(request);r.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'no-store'});return r
@@ -182,7 +183,7 @@ def create(data):
         return Response(z,media_type='application/zip',headers={'Content-Disposition':f'attachment; filename="KAVAL-{re.sub(chr(91)+"^A-Za-z0-9_-]","_",id)[:60]}-evidence.zip"'})
     desk.add(app,store,shots,data/'papers',key,load,record,gate)
     def forget(id): analysed.pop(id,None);app.state.forget_site_index(id)
-    checks.add(app,store,shots,data,load,record,forget);app.state.timed=sites.add(app,store,shots,data,load,sites_of);app.state.end_patrols,known=patrols.add(app,store,data,load);app.state.daily=daily.add(app,store,data,known)
+    checks.add(app,store,shots,data,load,record,forget);app.state.timed=sites.add(app,store,shots,data,load,sites_of);app.state.end_patrols,known=patrols.add(app,store,data,load);app.state.daily=daily.add(app,store,data,known);casework.add(app,store,data)
     @app.get('/')
     def home(): return RedirectResponse('/ui/index.html')
     @app.get('/ui/index.html')

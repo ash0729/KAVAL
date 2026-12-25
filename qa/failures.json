@@ -9,5 +9,8 @@
  {"title":"The patrol lists some honest people","text":"In 1 million invented lines it also listed about 30 honest people for each kind of scam, such as share market teachers and centres that fill in bank forms. An officer must look before anything happens."},
  {"title":"It misses most new notes to AI","text":"It found 5 of 16 hidden notes in wording it had never seen. The AI still cannot clear a site, because it never decides, and an officer can read the hidden text."},
  {"title":"One scam shop page raised no warning","text":"A page selling a phone for ₹4,999 used none of the words the rules know."},
+ {"title":"It does not understand every question about a case","text":"Of 60 new questions it did not understand 8, such as “closing balance of the account”. It then says so and shows the closest searches as buttons. It never fills the gap with a guess."},
+ {"title":"The local AI is a poor listener","text":"We gave it 60 questions that KAVAL’s own rules had not read right. It picked the right search for 8 and a wrong one for 10. So it may only suggest one more button. It never answers."},
+ {"title":"Scanned papers and old Excel files stay closed","text":"KAVAL reads CSV, new Excel files and PDFs with real text. It cannot read a photo of a page or an old .xls file. It lists such a file with the reason and leaves it out."},
  {"title":"A small test, written by the builders","text":"36 complaints, 80 addresses and 10 practice sites are enough to find mistakes, not enough to promise results."}
 ]

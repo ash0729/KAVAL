@@ -5,8 +5,10 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]));sys.stdout.reconfigure(encoding='utf8')
 from playwright.sync_api import sync_playwright
 from qa.client import App,go_to
+from qa.test_cases import calls,new_folder
 from qa.test_service import GOOD,xlsx
 def text(pg,s): return pg.inner_text(s)
+def focus(pg): return pg.evaluate('document.activeElement.name||document.activeElement.id')
 def view(pg,n): go_to(pg,n); pg.wait_for_selector(f'#view-{n}:not([hidden])')
 def give(pg,name,data): pg.set_input_files('#file',{'name':name,'mimeType':'application/octet-stream','buffer':data})
 def switch(pg,who): pg.click('#me'); pg.click(f'#meMenu [data-as={who}]'); pg.wait_for_function("n=>me?.username===n&&document.querySelector('#door').hidden",arg=who); pg.wait_for_timeout(300)
@@ -19,7 +21,7 @@ def menu_fits(pg):
         for w,dots in [(w,d) for d in (0,3) for w in (900,1024,1180,1280,1366,1440,1920)]:
             # With the yellow dots too, which appear while a page is open.
             pg.set_viewport_size({'width':w,'height':768}); pg.wait_for_timeout(60); pg.evaluate("n=>['patrol','lab','i4c','notices'].forEach(s=>dot(s,n))",dots)
-            for n in ('home','patrol','complaints','lab','i4c','notices','history'):
+            for n in ('home','patrol','complaints','cases','lab','i4c','notices','history'):
                 pg.evaluate("n=>go(n)",n); pg.wait_for_timeout(40); hit=pg.evaluate(MENU); assert not any(hit),('the menu is cut off or overlaps',tongue,w,dots,n,hit)
     pg.set_viewport_size({'width':1366,'height':768}); pg.click('#tongue'); switch(pg,'officer')
 def roles_see_only_their_own_buttons(pg,app):
@@ -64,7 +66,7 @@ def the_bank_answer_in_the_app(pg,app):
     with pg.expect_download() as d: pg.click('#view-requests [data-get=zip]')
     z=zipfile.ZipFile(d.value.path()); assert z.testzip() is None and '1-request.docx' in z.namelist(); view(pg,'history'); shown('.timeline:has-text("Approved bank request")')
     # Settling the ID with two accounts moves its ticket into the account the officer trusts.
-    view(pg,'money'); assert pg.locator('.bay.split').count()==1; pg.click('.bay.service'); shown('[data-clash]'); pg.click('[data-clash="kurinji.hr@okicici"]'); shown('.clashname:has-text("One ID, two accounts")'); pg.locator('#clashForm label:has(input[type=radio])').first.click(); pg.fill('#clashForm [name=reason]','The bank wrote again and named this one.'); pg.click('#clashForm .primary'); shown('#noteText:has-text("Settled")'); view(pg,'money'); shown('.bay[data-account] [data-chip="kurinji.hr@okicici"]'); assert pg.locator('.bay.split').count()==0
+    view(pg,'money'); shown('.bay.split'); assert pg.locator('.bay.split').count()==1; pg.click('.bay.service'); shown('[data-clash]'); pg.click('[data-clash="kurinji.hr@okicici"]'); shown('.clashname:has-text("One ID, two accounts")'); pg.locator('#clashForm label:has(input[type=radio])').first.click(); pg.fill('#clashForm [name=reason]','The bank wrote again and named this one.'); pg.click('#clashForm .primary'); shown('#noteText:has-text("Settled")'); view(pg,'money'); shown('.bay[data-account] [data-chip="kurinji.hr@okicici"]'); assert pg.locator('.bay.split').count()==0
     switch(pg,'auditor'); view(pg,'money'); shown('.yard:has-text("14 of 22")'); assert pg.locator('#moneyPick,#wholeAsk,#view-money [data-ask]').count()==0
 def old_messages_do_not_follow_you(pg,app):
     view(pg,'sources'); pg.click('[data-play-file=bank]'); pg.wait_for_selector('#noteText:has-text("facts read")'); view(pg,'places'); assert text(pg,'#noteText')==''; pg.click('#openSets'); pg.click('#reset'); pg.wait_for_selector('#stats:has-text("6 complaints")')
@@ -93,7 +95,8 @@ def confirm_kind(pg):
     pg.click('[data-kind]'); pg.wait_for_selector('#pfForm'); pg.locator('#pfForm [value=accepted]').check(force=True); pg.click('#pfForm .primary'); pg.wait_for_selector('#jKind .answer:has-text("I agree")'); view(pg,'notices')
 def whole_story(pg,app):
     pg.click('.herotext .go'); pg.wait_for_selector('.graph'); pg.click('.node >> nth=0'); pg.wait_for_selector('.story'); pg.click('[data-visit]'); pg.wait_for_selector('#verdict',timeout=45000)
-    assert 'Do not trust this site' in text(pg,'#verdict') and 'hiding something' in text(pg,'.stagebox') and 'Checked' in text(pg,'#labResult') and 'Recorded' not in text(pg,'#labResult'); assert pg.evaluate("()=>[...document.querySelectorAll('.eyes img')].every(i=>i.naturalWidth>300)")
+    assert 'Do not trust this site' in text(pg,'#verdict') and 'hiding something' in text(pg,'.stagebox') and 'Checked' in text(pg,'#labResult') and 'Recorded' not in text(pg,'#labResult'),(text(pg,'#verdict')[:300],text(pg,'.stagebox')[:300],text(pg,'#labResult')[:300])
+    pg.wait_for_function("()=>{const x=[...document.querySelectorAll('.eyes img')];return x.length>1&&x.every(i=>i.naturalWidth>300)}")
     view(pg,'complaints'); pg.click('#review'); pg.click('#notice'); pg.wait_for_selector('[data-check=rank][data-status=block]'); assert pg.is_disabled('#makeDraft')
     pg.click('#example'); pg.wait_for_selector('[data-check=rank][data-status=pass]'); assert pg.is_disabled('#makeDraft'); confirm_kind(pg); pg.wait_for_selector('#makeDraft:not([disabled])'); pg.click('#makeDraft'); pg.wait_for_selector('#view-notices .desk:has-text("You cannot approve your own paper")'); switch(pg,'dig'); pg.click('#view-notices [data-answer=approve]'); pg.wait_for_selector('#view-notices .ticket'); code=text(pg,'.code')
     with pg.expect_download() as d: pg.click('[data-get=docx]')
@@ -106,7 +109,7 @@ def a_real_site_by_a_person(pg,app):
     pg.fill('.askboard input','two-faces.in:8080'); pg.keyboard.press('Enter'); pg.wait_for_selector('#labYes'); t=text(pg,'#labYes'); assert "this computer's internet address" in t and 'never types' in t and web()==[],t
     pg.click('#labOnly'); pg.wait_for_selector('#verdict'); assert web()==[] and pg.locator('.eyes img').count()==0 and 'not opened' in text(pg,'#labResult').lower().replace('was not opened','not opened'),text(pg,'#labResult')
     pg.fill('#labUrl','http://two-faces.in:8080/'); pg.keyboard.press('Enter'); pg.click('#labGo'); pg.wait_for_selector('.live'); pg.wait_for_selector('#verdict',timeout=45000); t=text(pg,'#labResult'); assert 'Do not trust this site' in t and 'OTP' in t and 'hiding something' in t and len(web())>=2,t[:600]
-    assert pg.evaluate("()=>[...document.querySelectorAll('.eyes img')].map(i=>i.naturalWidth>300)")==[True,True]
+    pg.wait_for_function("()=>{const x=[...document.querySelectorAll('.eyes img')];return x.length===2&&x.every(i=>i.naturalWidth>300)}")
     pg.fill('#labUrl','http://inside-office.in:8080/'); pg.keyboard.press('Enter'); pg.click('#labGo'); pg.wait_for_selector('#msg:has-text("private network")',timeout=20000); assert pg.locator('#verdict').count()==0,'an old answer stayed on the screen'
     switch(pg,'dig'); view(pg,'rules'); pg.wait_for_selector('.signrow'); pg.locator('.signrow').first.locator('label').first.click(); pg.click('#ruleSave'); pg.wait_for_selector('#noteText:has-text("Saved. New checks")'); pg.reload(); pg.wait_for_selector('#view-rules .signrow,#view-home .hero'); view(pg,'rules'); pg.wait_for_selector('.signrow'); assert pg.locator('.signrow').first.locator('input').first.is_checked()
     pg.click('#openSets'); pg.click('[data-load=demo]') if pg.locator('[data-load=demo]').count() else pg.click('#sets button:has-text("Practice complaints")'); view(pg,'complaints'); pg.wait_for_selector('.row')
@@ -150,13 +153,50 @@ def a_patrol_is_saved(pg,app):
     view(pg,'patrol'); pg.click('.choice:has([value="1000000"])'); pg.click('#beatForm button'); pg.wait_for_selector('#beatStop'); pg.wait_for_timeout(700); pg.reload(); pg.wait_for_selector('#beatStop'); pg.wait_for_selector('.targetlist',timeout=90000); assert '1,000,000' in text(pg,'.gantry')
     f=app.data/'long list.csv'; f.write_text('id,post\n'+''.join(f'{i},"SEBI approved broker. Deposit to a.b{i%7}@ybl. {i}"\n' for i in range(120000)),encoding='utf8'); assert f.stat().st_size>6_000_000; pg.set_input_files('#beatFile',str(f)); pg.click('#beatForm button.again'); pg.wait_for_selector('.beattext h2:has-text("7 targets")',timeout=60000); assert 'the column post' in text(pg,'.beatfoot') and 'deleted its copy' in text(pg,'.beatfoot')
     switch(pg,'auditor'); view(pg,'patrol'); pg.wait_for_selector('.pastbeats'); assert pg.locator('#beatForm').count()==0 and 'not start one' in text(pg,'.beatboard'); pg.click('.pastbeats button'); pg.wait_for_selector('.targetlist'); assert pg.locator('[data-beat-say],[data-beat-no]').count()==0
+def police_case(pg,app):
+    folder=new_folder(**{'CDR one__csv':calls()+'9000061001,Voice OUT,9000061900,31/02/2026,10:00:00,5,T-1,1\n','letter__txt':'Dear Sir,\n','old__xls':bytes.fromhex('d0cf11e0a1b11ae1')})
+    pg.click('#rail [data-set=cases] .head'); pg.wait_for_selector('[data-act=new]'); pg.click('[data-act=new]'); pg.wait_for_selector('#walk [data-walk]'); pg.fill('#newCase [name=number]','77/2026'); pg.fill('#newCase [name=station]','Practice Station'); pg.fill('#newCase [name=district]','Salem'); pg.fill('#newCase [name=folder]','C:\\'); pg.click('#newCase .primary'); pg.wait_for_selector('#caseMsg:has-text("whole drive")'); assert focus(pg)=='folder'
+    pg.fill('#newCase [name=folder]',str(folder)); pg.click('#newCase .primary'); pg.wait_for_selector('.filetable'); assert pg.is_hidden('#caseBox') and pg.locator('.filetable tbody tr').count()==3 and pg.locator('[name=pick]').count()==2 and 'Cannot be read' in text(pg,'.filetable')
+    pg.click('[data-act=read]'); pg.wait_for_selector('.casenums'); pg.click('#tab-files'); assert '1 file read, 1 not read' in text(pg,'#noteText') and 'Not read' in text(pg,'.filetable'); pg.click('[data-refused]'); pg.wait_for_selector('#caseBox[open]'); assert '31/02/2026' in text(pg,'#caseBox'); pg.keyboard.press('Escape')
+    # The practice case: a letter says what is missing, and every paper can be saved.
+    pg.click('[data-act=back]'); pg.click('[data-act=practice]'); pg.wait_for_selector('#caseStrip'); pg.fill('#caseQ','write a letter to airtel for 90000 71900'); pg.press('#caseQ','Enter'); pg.click('.said.new [data-fill]'); assert pg.input_value('#casePaper [name=things]')=='9000071900' and 'Airtel' in pg.input_value('#casePaper [name=to]')
+    pg.click('#casePaper .primary'); pg.wait_for_selector('#casePaper [name=law][aria-invalid]'); assert 'legal power' in text(pg,'#paperMsg'); pg.fill('#casePaper [name=law]','Practice power 1'); pg.select_option('#casePaper [name=lang]','ta'); pg.click('#casePaper .primary'); pg.wait_for_selector('.paperlist li')
+    for end,start in (('docx',b'PK'),('pdf',b'%PDF'),('txt',b'\xef\xbb\xbf')):
+        with pg.expect_download() as d: pg.click(f'[data-save$=".{end}"]')
+        assert Path(d.value.path()).read_bytes().startswith(start) and d.value.suggested_filename.endswith(end)
+    pg.click('#tab-ask'); pg.fill('#caseQ','Who are the top 10 contacts?'); pg.click('#caseQuestion .go'); pg.wait_for_selector('.said.new .facts-table'); pg.click('.said.new [data-line]'); pg.wait_for_selector('#caseBox .here'); assert 'SHA-256' in text(pg,'#caseBox'); pg.keyboard.press('Escape'); pg.click('#tab-papers'); pg.check('#casePaper [value=report]',force=True); pg.check('#casePaper [name=answers]'); pg.click('#casePaper .primary'); pg.wait_for_selector('.paperlist li >> nth=1'); assert 'Investigation report' in text(pg,'.paperlist')
+    pg.reload(); pg.wait_for_selector('.bay'); pg.click('.bay:has-text("118/2026")'); pg.wait_for_selector('.said >> nth=1')
+    # Another person, another list. The administrator has no such page, and the history tells it in words.
+    switch(pg,'admin'); assert pg.is_hidden('#rail [data-set=cases]'); view(pg,'cases') if not pg.evaluate("location.hash==='#cases'") else None; pg.wait_for_selector('#view-cases:has-text("for officers and supervisors")'); assert '118/2026' not in text(pg,'#view-cases')
+    switch(pg,'dig'); pg.evaluate("go('cases')"); pg.wait_for_selector('.bay >> nth=2'); assert 'Officer A' in text(pg,'.bays'); view(pg,'history'); pg.wait_for_selector('.timeline li'); t=text(pg,'.timeline'); assert 'Asked case 118/2026' in t and 'Made the paper' in t and 'undefined' not in t and 'airtel' not in t.lower(),t[:600]
+def the_next_person_sees_nothing_of_the_last(pg,app):
+    # The new page is held back for two seconds. In that time nothing of the officer's case or account may be readable.
+    view(pg,'cases'); pg.click('[data-act=practice]'); pg.wait_for_selector('#caseStrip'); assert '118/2026' in text(pg,'#view-cases')
+    slow=lambda r:(time.sleep(2),r.continue_()); pg.route('**/api/v1/batches*',slow); pg.click('#me'); pg.click('#meMenu [data-as=admin]'); pg.wait_for_function("()=>me?.username==='admin'&&document.querySelector('#door').hidden")
+    assert '118/2026' not in pg.evaluate("document.querySelector('#view-cases').textContent"); pg.wait_for_selector('#view-cases:has-text("for officers and supervisors")'); assert '118/2026' not in pg.content(); pg.unroute('**/api/v1/batches*',slow)
+    # A question sent in the gap between two people is answered "please sign in", and late. The door must not come back over the new person.
+    switch(pg,'officer'); hold=lambda r:(time.sleep(1.5),r.continue_()) if r.request.method=='GET' else r.continue_(); pg.route('**/api/v1/session',hold)
+    pg.evaluate("()=>{const out=Api.signOut;Api.signOut=async()=>{const x=await out();fetch('/api/v1/batches');Api.batches().catch(()=>{});await new Promise(r=>setTimeout(r,400));return x}}"); switch(pg,'dig'); pg.wait_for_timeout(2500)
+    assert pg.evaluate("[me?.username,document.querySelector('#door').hidden,document.querySelector('#top').inert]")==['dig',True,False] and text(pg,'#msg')==''; pg.unroute('**/api/v1/session',hold); pg.reload(); pg.wait_for_selector('#me:not([hidden])')
+    # A slow answer about a case of the officer never lands on the page of somebody else.
+    switch(pg,'officer'); view(pg,'cases'); pg.wait_for_selector('.bay'); wait=lambda r:(time.sleep(2.5),r.continue_()); pg.route('**/api/v1/dossiers/*',wait); pg.click('.bay >> nth=0'); switch(pg,'admin'); pg.wait_for_timeout(3500)
+    assert pg.evaluate('caseNow')is None and '118/2026' not in pg.content() and text(pg,'#msg')==''; pg.unroute('**/api/v1/dossiers/*',wait)
+    # A full account number that an officer uncovered is covered again for the next person.
+    switch(pg,'officer'); view(pg,'sources'); pg.click('[data-play-file=accounts]'); pg.wait_for_selector('#noteText:has-text("read")'); view(pg,'money'); pg.click('.bay:has-text("··7306")'); pg.click('#wholeAsk'); pg.fill('#wholeWhy','For the letter to the bank'); pg.click('#wholeForm button'); pg.wait_for_selector('.whole.shown'); n=text(pg,'.whole.shown b'); assert n.isdigit() and len(n)>8
+    switch(pg,'dig'); pg.wait_for_selector('#view-money .bay'); assert n not in pg.content() and pg.locator('.whole.shown').count()==0
+def the_screen_locks(pg,app):
+    pg.click('#rail [data-set=cases] .head'); pg.click('[data-act=practice]'); pg.wait_for_selector('#caseStrip'); pg.click('#tab-files'); pg.click('#me'); assert 'after 30 minutes' in text(pg,'#meMenu'); pg.click('[data-me=lock]'); pg.wait_for_selector('#door [data-open]'); assert 'the screen is locked' in text(pg,'#door') and app.request('GET','/api/v1/dossiers',headers={'Cookie':'; '.join(f"{c['name']}={c['value']}" for c in pg.context.cookies())}).status==401
+    pg.click('#door [data-open]'); pg.wait_for_selector('#door',state='hidden'); assert pg.is_visible('.filetable'),'the page was lost behind the lock'
+    # Nobody touches the page for half an hour.
+    pg.evaluate('usedAt=Date.now()-31*6e4'); pg.wait_for_selector('#door [data-open]',timeout=9000); pg.click('[data-door=other]'); pg.wait_for_selector('.cards'); pg.click('[data-as=dig]'); pg.wait_for_selector('#door',state='hidden'); assert pg.locator('.filetable').count()==0,'a case stayed open for the next person'
+    switch(pg,'admin'); pg.click('#me'); pg.click('[data-me=people]'); pg.wait_for_selector('#lockTime'); pg.select_option('#lockTime','10'); pg.wait_for_selector('#people:has-text("Saved")'); assert app.use('admin').get('/api/v1/people').json()['lock']==10
 def tour_in_the_app(pg,app):
     pg.click('#startTour')
-    for i in range(13): pg.wait_for_selector(f'#tour:has-text("{i+1} of 13")'); pg.wait_for_selector('.spot',timeout=20000); pg.click('#tourNext')
+    for i in range(14): pg.wait_for_selector(f'#tour:has-text("{i+1} of 14")'); pg.wait_for_selector('.spot',timeout=20000); pg.click('#tourNext')
     assert pg.is_hidden('#tour')
     # Someone in a hurry presses Next without waiting for the website check to finish.
     pg.click('#startTour')
-    for i in range(12): pg.click('#tourNext')
+    for i in range(13): pg.click('#tourNext')
     pg.wait_for_selector('.scores.spot'); pg.wait_for_function("()=>document.querySelectorAll('.spot').length===1"); assert text(pg,'#title')=='Proof'; pg.click('#tourStop'); assert pg.is_hidden('#tour') and pg.locator('.spot').count()==0
 def a_new_address_wins(pg,app):
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('.live'); pg.fill('#labUrl','onlinesbi.sbi'); pg.keyboard.press('Enter'); pg.wait_for_selector('#labYes:has-text("onlinesbi.sbi")'); pg.click('#labOnly'); pg.wait_for_selector('#verdict'); first=text(pg,'#verdict')
@@ -206,15 +246,18 @@ def full_guide_opens(pg,app):
     with pg.context.expect_page() as new: pg.click('.fullguide')
     g=new.value;bad=[];g.on('console',lambda m:bad.append(m.text) if m.type=='error' else None);g.reload();g.wait_for_load_state()
     broken=g.evaluate("()=>[...document.images].filter(i=>!i.naturalWidth).map(i=>i.src)")
-    assert 'simple guide' in g.title() and g.locator('img').count()==22 and not broken and not bad,(g.title(),broken,bad)
+    assert 'simple guide' in g.title() and g.locator('img').count()==(Path(__file__).resolve().parents[1]/'guide/KAVAL-Guide.html').read_text(encoding='utf8').count('<img')>=27 and not broken and not bad,(g.title(),broken,bad)
     assert g.evaluate("()=>[...document.querySelectorAll('a[href^=\"#\"]')].every(a=>document.querySelector(a.getAttribute('href')))") and g.evaluate("()=>document.documentElement.scrollWidth<=innerWidth"); g.close()
 def local_ai(pg,app):
     from PIL import Image,ImageDraw,ImageFont
     im=Image.new('RGB',(620,300),'#e7f7dd');d=ImageDraw.Draw(im);f=ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf',27);d.multiline_text((26,40),'Your profit is ready.\nTo withdraw, pay the release fee\nto neithal.pay1@ybl\nCall 90000 01101 now.',fill='#111',font=f,spacing=14);b=io.BytesIO();im.save(b,'PNG')
     view(pg,'check'); pg.set_input_files('#tryFile',{'name':'chat.png','mimeType':'image/png','buffer':b.getvalue()}); pg.wait_for_selector('#tryNote:has-text("Check the words")',timeout=115000); t=pg.input_value('#tryBox'); print('      AI read:',t.replace('\n',' / ')); assert 'neithal.pay1@ybl' in t and '90000 01101' in t and 'Pay more to get money out' in text(pg,'#tryAnswer')
     view(pg,'lab'); pg.click('[data-site="neithal-lnvest.example"]'); pg.wait_for_selector('#readPage',timeout=20000); pg.click('#readPage'); pg.wait_for_selector('#aiForm table',timeout=60000); print('      AI form:',' | '.join(text(pg,'#aiForm').split('\n')[1:]))
+    # A question KAVAL's own rules do not understand: the AI may add one button. It never adds an answer.
+    view(pg,'cases'); pg.click('[data-act=practice]'); pg.wait_for_selector('#caseStrip'); pg.fill('#caseQ','show me the people he talks to every day'); pg.press('#caseQ','Enter'); pg.wait_for_selector('.said.new .tries',timeout=60000); print('      AI button:',text(pg,'.said.new .tries button:last-child')); assert 'guess by the AI' in text(pg,'.said.new') and pg.locator('.said.new table').count()==0
+    pg.click('.said.new .tries button:last-child'); pg.wait_for_selector('.said.new .facts-table'); assert 'guess by the AI' not in text(pg,'.said.new')
 RUN={the_daily_search_on_the_page:('qa/fakeweb.py',),a_real_site_by_a_person:('qa/fakeweb.py',)}
-ALL=[a_patrol_is_saved,the_daily_search_on_the_page,whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,the_bank_answer_in_the_app,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,every_website_in_one_table,a_watched_site_warns_on_every_page,the_office_sets_its_own_red_flags,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person]
+ALL=[police_case,the_screen_locks,a_patrol_is_saved,the_daily_search_on_the_page,whole_story,a_real_site_by_a_person,stopping_the_app_is_explained,decisions_stay_after_reload,excel_with_other_headings,wrong_files_change_nothing,sets_can_be_switched,the_bank_answer_in_the_app,tour_in_the_app,a_new_address_wins,full_guide_opens,roles_see_only_their_own_buttons,real_accounts_from_the_first_start,every_website_in_one_table,a_watched_site_warns_on_every_page,the_office_sets_its_own_red_flags,replies_can_be_added_and_removed,old_messages_do_not_follow_you,an_administrator_adds_a_person,the_next_person_sees_nothing_of_the_last]
 if '--ai' in sys.argv: ALL=[local_ai]
 if __name__=='__main__':
     part,parts=map(int,sys.argv[sys.argv.index('--part')+1].split('/')) if '--part' in sys.argv else (1,1);names=[x for x in sys.argv[1:] if x.isidentifier()];failed=0;todo=[t for t in ALL if t.__name__ in names] if names else ALL[part-1::parts]

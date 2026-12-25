@@ -1,5 +1,5 @@
 # KAVAL
-A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam complaints together, shows which ones belong to the same scam, checks the websites they name, and explains why. Officers make every decision. The practice data is invented.
+A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam complaints together, shows which ones belong to the same scam, checks the websites they name, and explains why. It also reads the call records and bank statements of one police case and answers questions about them. Officers make every decision. The practice data is invented.
 
 **New here? Read [the very simple guide](guide/KAVAL-Guide.pdf).** Presenting it? Use [the slides](guide/KAVAL-Slides.pptx).
 
@@ -36,6 +36,20 @@ In the practice data five complaints from five districts share nothing. The inve
 
 A link counts only when a bank wrote it down. Names that look alike join nothing. When two replies disagree, KAVAL waits for an officer. A shared account shows where the money went, not who took it. Full account numbers stay covered: an officer must write a reason to see one, and the history keeps it. KAVAL has no link to any bank or to NPCI.
 
+## Ask a police case
+**Cases** works on one crime number and one folder. It needs no complaint, no patrol and no internet.
+
+1. **Open a case.** Type the crime number and choose the folder. KAVAL lists the files and waits. It never changes one.
+2. **Read the files.** Call records, internet records, subscriber forms and bank statements, as CSV, Excel or a PDF with real text. KAVAL writes down the SHA-256 of a file before it reads it. Lines that cannot be used are counted and shown with the reason.
+3. **Ask.** In English, Tamil or a mix: "Which calls were within 5 minutes of a payment?", "இரவில் யாருடன் பேசினார்?" Every line of the answer names its file and row, and one press opens that row. "only 3" goes on from the last question.
+4. **Write.** Letters to a phone company or bank, a summary and a report, in Word, PDF and plain text. Your own Word file works too. Nothing is sent, and an old version is never replaced.
+
+Fixed rules find and count everything. When they do not understand a question, KAVAL says so and shows the closest questions as buttons. The local AI may add one more button, never an answer. In a test with 60 questions it had never seen, KAVAL understood 52, said "I did not understand" to 8 and read none wrongly. We wrote those questions ourselves, so real ones will go worse.
+
+An officer sees their own cases, a supervisor sees all, an administrator sees none. The screen locks after 30 minutes without work.
+
+[The tracker](docs/TRACKER.md) shows each point of the official requirements and whether KAVAL meets it. [About the AI](docs/MODEL.md) describes the model, its licence question and its limits.
+
 ## Check a real website
 Type an address under **Check**. KAVAL reads the address first, without going online. If you press **Yes, open it twice**, it opens the page in a closed test browser as a computer and as a phone, compares the two, asks the public register how old the name is, and reads the name on the picture with the local AI. Fixed rules then give the answer. It never types, signs in, pays, downloads or passes a captcha. The site and the register can see this computer's internet address.
 
@@ -46,29 +60,29 @@ At the first start, choose **practice people** or make your own accounts. Practi
 ## Who can do what
 | Role | Can | Cannot |
 |---|---|---|
-| Officer | Read, decide, check sites, look up clues, add bank answers, see a full account number with a reason, prepare papers | Approve papers or settle a serious disagreement |
+| Officer | Read, decide, check sites, look up clues, add bank answers, see a full account number with a reason, prepare papers, open their own cases | Approve papers or settle a serious disagreement |
 | Supervisor | Everything an officer can, approve papers, and change the rules | Approve a paper they prepared |
 | Auditor | Read everything and check the history | Change anything |
-| Administrator | Add people, switch connections, change the rules | Decide or approve |
+| Administrator | Add people, switch connections, change the rules, read the history, set when the screen locks | Decide, approve or open a case |
 
 ## How it is built
 | Folder | What is in it |
 |---|---|
-| `core/*.js` | The rules: clues, look-alike sites, the website answer, patrols, groups, places, reply files, disagreements, notice and package checks. One copy, used by the page and by the app. |
+| `core/*.js` | The rules: clues, look-alike sites, the website answer, patrols, groups, places, reply files, disagreements, notice and package checks, and the questions to a case. One copy, used by the page and by the app. |
 | `core/service/` | The local app: accounts, connections, I4C look-ups, papers and approvals, history, website checks, AI reader. |
 | `ui/` | The screens. Plain HTML, CSS and JavaScript with no outside libraries. |
 | `qa/` | Practice data, unseen test complaints, measurements and tests. |
 | `guide/` | The simple guide, the slides and their pictures. |
-| `docs/PLAN.md` | The original build plan. |
+| `docs/` | The tracker of the official requirements, the description of the AI and the original build plan. |
 
 The Python app runs the same JavaScript rules through the Node program that Playwright already installs. This differs from the plan, which was to rewrite the rules in Python. One copy cannot drift from the other.
 
 ## Checks
-`.venv\Scripts\python.exe scripts\check.py` runs everything. Add `--ai` to include the local AI. It runs as many groups at once as the computer has memory for, and fewer on battery, so it takes between four and ten minutes. No test opens a real website: `qa\fakeweb.py` gives KAVAL a pretend internet instead.
+`.venv\Scripts\python.exe scripts\check.py` runs everything. Add `--ai` to include the local AI. It runs as many groups at once as the computer has memory for, and fewer on battery, so it takes between five minutes and half an hour. No test opens a real website: `qa\fakeweb.py` gives KAVAL a pretend internet instead.
 
 `qa\story.py` clicks through the whole demo as two people. The app runs behind a wall that blocks every connection leaving the computer, and the test first proves that the wall works.
 
-`qa\measure.py` measures accuracy again and updates the Proof page. After changing anything in `ui/` or `core/*.js`, run `scripts\bundle.py` to rebuild `KAVAL-Demo.html`. Never edit that file by hand. After changing `core/service/connectors.py`, run `scripts\connections.py` first.
+`qa\measure.py` measures accuracy again and updates the Proof page. After changing anything in `ui/` or `core/*.js`, run `scripts\bundle.py` to rebuild `KAVAL-Demo.html`. Never edit that file by hand. After changing `core/service/connectors.py`, run `scripts\connections.py` first. `scripts\tracker.py` writes the tracker.
 
 ## Limits kept on purpose
 - **A patrol reads only the list it is given.** It is not connected to any social network or message app. The one exception is the search of new websites, which reads names from one public record after a person said yes. Websites with another company's certificate may be missing there, and the record also holds old websites that renewed theirs.
@@ -78,6 +92,8 @@ The Python app runs the same JavaScript rules through the Node program that Play
 - A real website is opened only after a person says yes, every time. Private and internal addresses are always refused.
 - No answer means a site is safe. A site can recognise a test browser and behave well, and new tricks appear every day.
 - **KAVAL is not connected to any bank, to NPCI or to a payment service.** It reads only the files an officer adds. The signs of a borrowed account use KAVAL's own starting limits. They need a bank's advice before real use.
+- **The case part reads files and nothing else.** It says what the records hold, never who is guilty. Sections of law appear only when somebody asks, as advice for the Legal Cell. Scanned pages and old .xls files are refused with the reason.
+- The case files are kept in one data file that is not encrypted. Turn on BitLocker in Windows before using anything real.
 - Nothing is ever sent. Drafts are marked "not issued" and their legal wording is a placeholder.
 - The officer ranks, the package reasons and the list of UPI endings need checking by someone who knows the current rules.
 - The Tamil wording needs a check by a fluent reader.

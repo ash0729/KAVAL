@@ -4,11 +4,16 @@
 // The app mode never falls back to recorded or sample data when something fails.
 const Api=(()=>{
 const app=/^https?:$/.test(location.protocol)
+// Every sign-in and sign-out starts a new turn. An answer to a question from an earlier turn is dropped: it belongs to the person before.
+let turn=0
+const late=mine=>{if(mine!==turn)throw Object.assign(Error('Somebody else signed in.'),{status:401})}
 async function call(path,options={}){
- let r
+ let r;const mine=turn
  try{r=await fetch('/api/v1/'+path,options)}catch{throw Error('KAVAL has stopped. Start it again with Start-KAVAL, then reload this page.')}
  const body=r.headers.get('content-type')?.includes('json')?await r.json():null
+ late(mine)
  if(r.status===401&&body?.code==='sign-in')globalThis.onSignedOut?.()
+ if(r.status===401&&body?.code==='locked')globalThis.onLocked?.()
  if(!r.ok)throw Object.assign(Error(body?.message||'KAVAL could not do that.'),{status:r.status,fields:body?.fields||[]})
  return body
 }
@@ -60,14 +65,16 @@ async function herePatrol(s,ask,on,ctl){
 const STOPPED='You stopped this patrol. Nothing was saved.'
 // Files are fetched first, so a refusal is shown as words and never saved as a broken file.
 async function download(url){
- let r
+ let r;const mine=turn
  try{r=await fetch(url)}catch{throw Error('KAVAL has stopped. Start it again with Start-KAVAL, then reload this page.')}
- if(!r.ok){const b=await r.json().catch(()=>null);if(r.status===401)globalThis.onSignedOut?.();throw Error(b?.message||'The file could not be made.')}
- const name=/filename="([^"]+)"/.exec(r.headers.get('content-disposition')||'')?.[1]||'KAVAL-file',a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)
+ const b=r.ok?await r.blob():await r.json().catch(()=>null);late(mine)
+ if(!r.ok){if(r.status===401)(b?.code==='locked'?globalThis.onLocked:globalThis.onSignedOut)?.();throw Object.assign(Error(b?.message||'The file could not be made.'),{status:r.status})}
+ const name=/filename="([^"]+)"/.exec(r.headers.get('content-disposition')||'')?.[1]||'KAVAL-file',a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)
 }
 return {
- app,local,download,
- session:()=>call('session'),setup:d=>post('setup',d),signIn:(username,password)=>post('session',{username,password}),signOut:()=>post('session/end'),password:(old,password)=>post('session/password',{old,password}),
+ app,local,download,call,post,form,
+ lock:()=>post('session/lock'),unlock:password=>post('session/unlock',{password}),lockTime:minutes=>post('lock-time',{minutes}),
+ session:()=>call('session'),setup:d=>{turn++;return post('setup',d)},signIn:(username,password)=>{turn++;return post('session',{username,password})},signOut:()=>{turn++;return post('session/end')},password:(old,password)=>post('session/password',{old,password}),
  people:()=>call('people'),addPerson:d=>post('people',d),changePerson:(id,d)=>post('people/'+encodeURIComponent(id),d),approvers:()=>call('approvers'),
  sources:()=>app?call('sources'):Promise.resolve({connections:CONNECTIONS.map(c=>c.takesFile?{...c,state:'working',stateText:'Working',text:plural(everyRecord().filter(r=>r.source===c.id).length,'practice fact')+' built into this page.',files:[]}:c),recent:[]}),
  giveSource:(id,file)=>call('sources/'+id+'/file',{method:'POST',body:form(file)}),practiceSource:id=>post('sources/'+id+'/practice'),removeSource:id=>post('sources/files/'+id+'/remove'),switchSource:(id,on)=>post('sources/'+id+'/switch',{on}),facts:id=>app?call('sources/'+id+'/facts'):Promise.resolve(Kaval.maskMoney(everyRecord().filter(r=>r.source===id))),

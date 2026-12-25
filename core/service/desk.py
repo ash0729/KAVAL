@@ -9,6 +9,8 @@ from . import connectors,money,notices,people,rules,sheets
 from .store import Conflict,now
 class SetUp(BaseModel): mode:Literal['practice','own'];name:str=Field('',max_length=200);username:str=Field('',max_length=60);password:str=Field('',max_length=400)
 class SignIn(BaseModel): username:str=Field(max_length=200);password:str=Field(max_length=400)
+class Unlock(BaseModel): password:str=Field(max_length=400)
+class LockTime(BaseModel): minutes:int
 class NewPassword(BaseModel): old:str=Field(max_length=400);password:str=Field(max_length=400)
 class Person(BaseModel): name:str=Field(max_length=200);username:str=Field(max_length=60);role:str=Field(max_length=20);rank:str=Field('',max_length=60);password:str=Field(max_length=400)
 class Change(BaseModel): active:bool|None=None;role:str|None=Field(None,max_length=20);rank:str|None=Field(None,max_length=60);reset:bool=False
@@ -33,10 +35,16 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
     who=app.state.people;kept={}
     def signed_in(request,token,p):
         r=JSONResponse(state(p));r.set_cookie(cookie(request),token,httponly=True,samesite='strict',path='/');return r
-    def state(p): return {'setup':who.empty(),'user':p,'practice':[{**x,'roleName':people.ROLES[x['role']][0],'about':people.ROLES[x['role']][1],'password':people.PRACTICE['password']} for x in people.PRACTICE['people']] if who.practising() else []}
+    def state(p): return {'setup':who.empty(),'user':p,'lockAfter':who.idle()//60,'practice':[{**x,'roleName':people.ROLES[x['role']][0],'about':people.ROLES[x['role']][1],'password':people.PRACTICE['password']} for x in people.PRACTICE['people']] if who.practising() else []}
     # ---- Sign-in ----
     @app.get('/api/v1/session')
-    def session(request:Request): return state(request.state.person)
+    def session(request:Request):
+        l=None if request.state.person else who.locked(request.cookies.get(cookie(request)))
+        return {**state(request.state.person),'locked':{k:l[k] for k in ('username','name','roleName','practice')} if l else None}
+    @app.post('/api/v1/session/lock')
+    def lock(request:Request): p=request.state.person;who.lock_screen(request.cookies.get(cookie(request),''),p);return {'locked':True}
+    @app.post('/api/v1/session/unlock')
+    def unlock(d:Unlock,request:Request): return state(who.unlock(request.cookies.get(cookie(request)),d.password))
     @app.post('/api/v1/setup')
     def setup(d:SetUp,request:Request):
         with app.state.setup_lock:
@@ -48,12 +56,15 @@ def add(app,store,shots,papers_dir,key,load,record,gate):
     def sign_in(d:SignIn,request:Request): token,p=who.sign_in(d.username,d.password);return signed_in(request,token,p)
     @app.post('/api/v1/session/end')
     def sign_out(request:Request):
-        if request.state.person: who.sign_out(request.cookies.get(cookie(request),''),request.state.person)
+        t=request.cookies.get(cookie(request),'');p=request.state.person or who.locked(t)
+        if p: who.sign_out(t,p)
         r=JSONResponse(state(None));r.delete_cookie(cookie(request),path='/');return r
     @app.post('/api/v1/session/password')
     def password(d:NewPassword,request:Request): who.change_password(request.state.person,d.old,d.password,request.cookies.get(cookie(request),''));return state(who.get(request.state.person['id']))
     @app.get('/api/v1/people')
-    def everyone(u=need('people')): return {'people':who.all(),'roles':[{'id':k,'name':v[0],'about':v[1],'can':sorted(v[2])} for k,v in people.ROLES.items()],'ranks':people.RANKS}
+    def everyone(u=need('people')): return {'people':who.all(),'roles':[{'id':k,'name':v[0],'about':v[1],'can':sorted(v[2])} for k,v in people.ROLES.items()],'ranks':people.RANKS,'lock':who.idle()//60,'locks':people.LOCKS}
+    @app.post('/api/v1/lock-time')
+    def lock_time(d:LockTime,u=need('people')): who.lock_after(d.minutes,u);return {'minutes':d.minutes}
     @app.post('/api/v1/people')
     def new_person(d:Person,u=need('people')): return JSONResponse(who.add(d.name,d.username,d.role,d.rank,d.password,u),201)
     @app.post('/api/v1/people/{id}')

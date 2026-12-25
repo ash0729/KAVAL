@@ -77,11 +77,13 @@ function showMore(still=false){
 }
 // A short row of links that stays in sight, because this page is long.
 function jumpBar(){const j=$('siteJump');if(j)j.innerHTML=JUMPS.filter(([id])=>$(id)).map(([id,t])=>`<button data-jump="${id}">${t}</button>`).join('')}
+// What an officer has picked and typed stays when the page loads again. It starts fresh when the suggestion, the check or the saved answer is a different one.
+const draftOf=p=>{const at=[p.host,p.id,p.review?.version||0,p.type.id,p.verdict.id].join('|');return pfDraft?.at===at?pfDraft:{...freshDraft(p),at}}
 const freshDraft=p=>({answer:'',type:'',payment:p.payment.checked,remarks:'',flags:Object.fromEntries(p.flags.filter(f=>f.said).map(f=>[f.id,f.said]))})
 async function loadMore(host,still){
  const turn=++pfTurn;if(pfNow?.host!==host)pfNow=null
  if(labCapture?.only&&siteList&&!siteList.sites.some(s=>s.host===host)){$('siteMore').innerHTML='';return}
- try{const p=await Api.site(state,host);if(turn!==pfTurn)return;pfNow=p;pfDraft=freshDraft(p);if(labCapture&&!labCapture.only&&p.verdict.id!==judgedOf(labCapture).verdict&&$('verdict')?.dataset.verdict!==p.verdict.id)showResult(true);showMore(still)}
+ try{const p=await Api.site(state,host);if(turn!==pfTurn)return;pfNow=p;pfDraft=draftOf(p);if(labCapture&&!labCapture.only&&p.verdict.id!==judgedOf(labCapture).verdict&&$('verdict')?.dataset.verdict!==p.verdict.id)showResult(true);showMore(still)}
  catch(err){if(turn===pfTurn&&$('siteMore'))$('siteMore').innerHTML=`<section class="panel"><p>The full picture could not be made. ${e(err.message)}</p></section>`}
 }
 // Opens a site from any other page: the last check if there is one, else the address is ready to be checked.
@@ -90,7 +92,7 @@ async function openSite(host){
  const c=(await Api.capturesOf(host).catch(()=>[]))[0];labUrl=c?c.url:'https://'+host+'/';labCapture=c||null;if(c)pfNow=null;drawLab()
  if(!c){labCapture={only:true,url:labUrl,host,judged:Kaval.judgeSite({url:labUrl})};drawLab()}
 }
-{const box=$('view-lab'),put=p=>{pfNow=p;pfDraft=freshDraft(p);showMore(true);for(const v of ['sites','notices','history','conflicts'])delete drawn[v];siteCount()}
+{const box=$('view-lab'),put=p=>{pfNow=p;pfDraft=draftOf(p);showMore(true);for(const v of ['sites','notices','history','conflicts'])delete drawn[v];siteCount()}
 box.addEventListener('click',async ev=>{
  const b=ev.target.closest('button'),s=ev.target.closest('[data-site-open]');if(s)return openSite(s.dataset.siteOpen);if(!b)return
  if(b.dataset.jump)$(b.dataset.jump).scrollIntoView({behavior:calm()?'auto':'smooth',block:'start'})
@@ -108,9 +110,9 @@ box.addEventListener('submit',async ev=>{
  const f=ev.target;if(f.id!=='pfForm'&&f.id!=='pfWatch')return
  ev.preventDefault();ev.stopImmediatePropagation();$('msg').textContent='';const b=f.querySelector('button.primary,button:not([type])');b.disabled=true
  try{
-  if(f.id==='pfForm'){const p=await Api.reviewSite(state,pfNow.host,{answer:pfDraft.answer,type:pfDraft.type,payment:pfDraft.payment,remarks:pfDraft.remarks,flags:pfDraft.flags,expectedVersion:pfNow.review?.version||0});put(p);note(Api.app?'Your answer is saved.':'Your answer is kept until you close this page.')}
+  if(f.id==='pfForm'){const p=await Api.reviewSite(state,pfNow.host,{answer:pfDraft.answer,type:pfDraft.type,payment:pfDraft.payment,remarks:pfDraft.remarks,flags:pfDraft.flags,expectedVersion:pfNow.review?.version||0});pfDraft=null;put(p);note(Api.app?'Your answer is saved.':'Your answer is kept until you close this page.')}
   else{const p=await Api.watchSite(pfNow.host,{url:pfNow.url,every:+f.every.value,days:+f.days.value,yes:!!f.yes?.checked});put(p);note('KAVAL looks at '+p.host+' '+everyText(p.watch.every)+' while it is open.')}
  }catch(err){fail(err);b.disabled=false;if(err.status===409)loadMore(pfNow.host,true)}
 },true)}
 // While a site is watched and on the screen, the page follows along quietly.
-setInterval(()=>{if(Api.app&&view==='lab'&&!document.hidden&&pfNow?.watch?.state==='on'&&$('siteMore')?.firstChild&&!$('siteMore').contains(document.activeElement)&&!pfDraft?.answer){const h=pfNow.host,n=pfNow.watch.looks;Api.site(state,h).then(p=>{if(pfNow?.host!==h)return;const moved=p.watch?.looks!==n||p.watch?.state!=='on';pfNow=p;if(moved){pfDraft=freshDraft(p);showMore(true);siteCount()}}).catch(()=>{})}},8000)
+setInterval(()=>{if(Api.app&&view==='lab'&&!document.hidden&&pfNow?.watch?.state==='on'&&$('siteMore')?.firstChild&&!$('siteMore').contains(document.activeElement)&&!pfDraft?.answer){const h=pfNow.host,n=pfNow.watch.looks;Api.site(state,h).then(p=>{if(pfNow?.host!==h)return;const moved=p.watch?.looks!==n||p.watch?.state!=='on';pfNow=p;if(moved){pfDraft=draftOf(p);showMore(true);siteCount()}}).catch(()=>{})}},8000)

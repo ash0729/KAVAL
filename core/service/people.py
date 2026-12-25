@@ -4,12 +4,13 @@ from pathlib import Path
 PRACTICE=json.loads((Path(__file__).resolve().parents[1]/'practice-people.json').read_text(encoding='utf8'))
 # What each role may do. Nobody can approve their own paper, whatever the role.
 ROLES={
- 'officer':('Officer','Reads complaints, decides, checks sites and prepares papers.',{'read','decide','lab','i4c','source','settle','notice','package','money','download'}),
- 'supervisor':('Supervisor','Does what an officer does, and approves papers made by others.',{'read','decide','lab','i4c','source','settle','settle-serious','notice','package','money','download','approve','history','tune'}),
+ 'officer':('Officer','Reads complaints, decides, checks sites and prepares papers.',{'read','decide','lab','i4c','source','settle','notice','package','money','download','case'}),
+ 'supervisor':('Supervisor','Does what an officer does, and approves papers made by others.',{'read','decide','lab','i4c','source','settle','settle-serious','notice','package','money','download','case','approve','history','tune'}),
  'auditor':('Auditor','Reads everything and checks the history. Changes nothing.',{'read','download','history'}),
- 'admin':('Administrator','Adds people and switches connections. Cannot decide or approve.',{'read','history','people','switch','tune'})}
+ 'admin':('Administrator','Adds people and switches connections. Cannot open a case, decide or approve.',{'read','history','people','switch','tune'})}
 RANKS=['Sub-Inspector','Inspector','Deputy Superintendent','Superintendent','Deputy Inspector General','Inspector General','Additional Director General','Director General']
-IDLE,LONGEST,TRIES,WAIT=60*60,12*60*60,5,60
+IDLE,LONGEST,TRIES,WAIT=30*60,12*60*60,5,60  # after half an hour without work the screen locks, and after 12 hours everyone signs in again
+LOCKS=(5,10,15,30,60)
 class PeopleError(ValueError):
     def __init__(self,message,fields=()): super().__init__(message);self.fields=list(fields)
 def hashed(password,salt): return hashlib.scrypt(unicodedata.normalize('NFKC',password).encode(),salt=bytes.fromhex(salt),n=2**14,r=8,p=5,dklen=32).hex()
@@ -47,7 +48,7 @@ class People:
     def set_up_practice(self):
         first=None;ready=self._lock(PRACTICE['password'])  # one public password, so working it out once is enough
         for p in PRACTICE['people']: x=self.add(p['name'],p['username'],p['role'],p['rank'],PRACTICE['password'],first,practice=True,must=False,ready=ready);first=first or x
-    def sign_in(self,username,password):
+    def _right(self,username,password):
         """The same answer for a wrong name and a wrong password, and a wait after five wrong tries."""
         name=username.strip().lower()[:60];t=time.time()
         with self.lock:
@@ -63,18 +64,43 @@ class People:
             self.store.log('sign-in refused',{'person':p['id'] if p else '','locked':stop},{'id':p['id'],'name':p['name']} if p else {'id':'','name':'Unknown name'})
             raise PeopleError('That name and password do not match.' if not stop else f'Too many wrong tries. Wait {WAIT} seconds and try again.')
         with self.lock: self.wrong.pop(name,None)
+        return p
+    def sign_in(self,username,password):
+        p=self._right(username,password);t=time.time()
         token=secrets.token_urlsafe(32)
         with self.store.change() as db:
-            db.execute('DELETE FROM sessions WHERE seen<? OR created<?',(t-IDLE,t-LONGEST));db.execute('INSERT INTO sessions VALUES(?,?,?,?)',(_token(token),p['id'],t,t));self.store._event('sign-in',{'person':p['id']},p)
+            db.execute('DELETE FROM sessions WHERE created<?',(t-LONGEST,));db.execute('INSERT INTO sessions(token,person,created,seen) VALUES(?,?,?,?)',(_token(token),p['id'],t,t));self.store._event('sign-in',{'person':p['id']},p)
         return token,self.public(p)
     def who(self,token):
         if not token: return None
-        t=time.time();s=self._row('SELECT * FROM sessions WHERE token=?',_token(token))
-        if not s or t-s['seen']>IDLE or t-s['created']>LONGEST: return None
-        p=self.get(s['person'])
-        if not p or not p['active']: return None
+        t=time.time();s,p=self._session(token)
+        if not p or self._shut(s,p): return None
         if t-s['seen']>30:
             with self.store.change() as db: db.execute('UPDATE sessions SET seen=? WHERE token=?',(t,s['token']))
+        return p
+    def _session(self,token):
+        s=self._row('SELECT * FROM sessions WHERE token=?',_token(token)) if token else None
+        if not s or time.time()-s['created']>LONGEST: return None,None
+        p=self.get(s['person']);return (s,p) if p and p['active'] else (None,None)
+    def idle(self): return int(self.store.setting('lock-minutes') or IDLE//60)*60
+    def lock_after(self,minutes,by):
+        if minutes not in LOCKS: raise PeopleError('Choose one of the times from the list.',['minutes'])
+        self.store.setting('lock-minutes',str(minutes),by,{'minutes':minutes},'lock time changed')
+    def _shut(self,s,p):
+        """Nobody worked here for a while: the screen locks, and only the same person's password opens it."""
+        if not s['locked'] and time.time()-s['seen']>self.idle(): self.lock_screen(s['token'],p,True,'nobody worked here')
+        return bool(self._row('SELECT locked FROM sessions WHERE token=?',s['token'])['locked'])
+    def lock_screen(self,token,p,known=False,why='by hand'):
+        with self.store.change() as db:
+            if db.execute('UPDATE sessions SET locked=1 WHERE token=? AND locked=0',(token if known else _token(token),)).rowcount: self.store._event('screen locked',{'person':p['id'],'why':why},p)
+    def locked(self,token):
+        """Whose locked screen this is, or nobody."""
+        s,p=self._session(token);return p if p and self._shut(s,p) else None
+    def unlock(self,token,password):
+        p=self.locked(token)
+        if not p: raise PeopleError('This screen is not locked. Sign in.')
+        self._right(p['username'],password)
+        with self.store.change() as db: db.execute('UPDATE sessions SET locked=0,seen=? WHERE token=?',(time.time(),_token(token)));self.store._event('screen unlocked',{'person':p['id']},p)
         return p
     def sign_out(self,token,p):
         with self.store.change() as db: db.execute('DELETE FROM sessions WHERE token=?',(_token(token),));self.store._event('sign-out',{'person':p['id']},p)

@@ -1,8 +1,8 @@
 """SQLite storage. Every change adds one event, and each event is chained to the one before by SHA-256."""
-import hashlib,json,re,sqlite3,threading,uuid
+import hashlib,json,platform,re,sqlite3,threading,uuid
 from contextlib import contextmanager
 from datetime import datetime,timezone
-SCHEMA=5
+SCHEMA=6
 TABLES="""
 CREATE TABLE batches(id TEXT PRIMARY KEY,name TEXT NOT NULL,sheet TEXT NOT NULL,digest TEXT NOT NULL UNIQUE,created TEXT NOT NULL,warnings TEXT NOT NULL);
 CREATE TABLE records(batch TEXT NOT NULL REFERENCES batches(id),id TEXT NOT NULL,position INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(batch,id));
@@ -45,8 +45,19 @@ PATROLS="""
 CREATE TABLE patrols(id TEXT PRIMARY KEY,at TEXT NOT NULL,category TEXT NOT NULL,name TEXT NOT NULL,person TEXT NOT NULL,counts TEXT NOT NULL,data TEXT NOT NULL);
 CREATE TABLE finds(id TEXT PRIMARY KEY,version INTEGER NOT NULL,state TEXT NOT NULL,data TEXT NOT NULL);
 """
+# Version 6: police cases with a folder of records, what was asked about them, and the papers made from them. A screen can be locked.
+CASES="""
+CREATE TABLE cases(id TEXT PRIMARY KEY,number TEXT NOT NULL UNIQUE,folder TEXT NOT NULL UNIQUE,person TEXT NOT NULL,created TEXT NOT NULL,touched TEXT NOT NULL,version INTEGER NOT NULL,data TEXT NOT NULL);
+CREATE TABLE case_files(id TEXT PRIMARY KEY,case_id TEXT NOT NULL REFERENCES cases(id),name TEXT NOT NULL,state TEXT NOT NULL,data TEXT NOT NULL,UNIQUE(case_id,name));
+CREATE TABLE case_lines(file TEXT NOT NULL REFERENCES case_files(id),row INTEGER NOT NULL,cells TEXT NOT NULL,record TEXT,why TEXT,PRIMARY KEY(file,row)) WITHOUT ROWID;
+CREATE TABLE case_chat(n INTEGER PRIMARY KEY AUTOINCREMENT,case_id TEXT NOT NULL REFERENCES cases(id),at TEXT NOT NULL,person TEXT NOT NULL,question TEXT NOT NULL,data TEXT NOT NULL);
+CREATE TABLE case_papers(id TEXT PRIMARY KEY,case_id TEXT NOT NULL REFERENCES cases(id),kind TEXT NOT NULL,version INTEGER NOT NULL,at TEXT NOT NULL,data TEXT NOT NULL);
+CREATE TABLE templates(id TEXT PRIMARY KEY,name TEXT NOT NULL,at TEXT NOT NULL,data TEXT NOT NULL);
+ALTER TABLE sessions ADD COLUMN locked INTEGER NOT NULL DEFAULT 0;
+"""
 class Conflict(Exception):
     def __init__(self,current): self.current=current
+HERE=platform.node()[:60]
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
 def _hash(previous,at,kind,data): return hashlib.sha256('\n'.join([previous,at,kind,data]).encode()).hexdigest()
 class Store:
@@ -54,11 +65,11 @@ class Store:
         self.db=sqlite3.connect(path,check_same_thread=False,isolation_level=None);self.db.row_factory=sqlite3.Row;self.lock=threading.RLock()
         self.db.execute('PRAGMA foreign_keys=ON');self.db.execute('PRAGMA journal_mode=WAL')
         v=self.db.execute('PRAGMA user_version').fetchone()[0]
-        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+MARKS+SITES+PATROLS+f'PRAGMA user_version={SCHEMA};COMMIT;')
-        elif v in (1,2,3,4):
+        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+MARKS+SITES+PATROLS+CASES+f'PRAGMA user_version={SCHEMA};COMMIT;')
+        elif v in range(1,SCHEMA):
             # Keep a full copy of the older file first, so nothing can be lost.
             copy=sqlite3.connect(f'{path}.before-v{v+1}');self.db.backup(copy);copy.close()
-            try: self.db.executescript('BEGIN;'+(UPGRADE if v==1 else '')+(MARKS if v<3 else '')+(SITES if v<4 else '')+PATROLS+f'PRAGMA user_version={SCHEMA};COMMIT;')
+            try: self.db.executescript('BEGIN;'+(UPGRADE if v==1 else '')+(MARKS if v<3 else '')+(SITES if v<4 else '')+(PATROLS if v<5 else '')+CASES+f'PRAGMA user_version={SCHEMA};COMMIT;')
             except sqlite3.Error:
                 if self.db.in_transaction: self.db.execute('ROLLBACK')
                 raise
@@ -72,7 +83,7 @@ class Store:
             except BaseException: self.db.execute('ROLLBACK'); raise
     def _event(self,kind,data,by=None,at=None):
         """by is the signed-in person. Their name becomes part of the chained record."""
-        if by: data={**data,'by':by['name'],'byId':by['id']}
+        if by: data={**data,'by':by['name'],'byId':by['id'],'computer':HERE}
         at=at or now();text=json.dumps(data,ensure_ascii=False,sort_keys=True)
         last=self.db.execute('SELECT hash FROM events ORDER BY n DESC LIMIT 1').fetchone();previous=last['hash'] if last else '0'*64
         self.db.execute('INSERT INTO events(at,kind,data,previous,hash) VALUES(?,?,?,?,?)',(at,kind,text,previous,_hash(previous,at,kind,text)));return at
@@ -298,9 +309,9 @@ class Store:
             if r['version']!=expected or r['state']!='waiting': raise Conflict({'version':r['version']})
             self._event(f'{r["kind"]} {state}',{'ref':ref,'batch':r['batch'],'id':r['subject'],'state':state,'reason':note,**({'code':code,'fingerprint':data['fingerprint'],'file':sha} if code else {})},by)
             db.execute('UPDATE papers SET state=?,version=version+1,code=?,file_sha=?,data=? WHERE ref=?',(state,code,sha,json.dumps(data,ensure_ascii=False),ref));return self.paper(ref)
-    def setting(self,key,value=None,by=None,about=None):
+    def setting(self,key,value=None,by=None,about=None,kind='connection switched'):
         if value is not None:
-            with self.change() as db: db.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,value));self._event('connection switched',about or {},by)
+            with self.change() as db: db.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,value));self._event(kind,about or {},by)
         with self.lock: r=self.db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
         return r[0] if r else None
     def secret(self,make):

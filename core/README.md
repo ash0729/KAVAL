@@ -91,3 +91,15 @@ Tests: `core/tests/patrol.cjs` and `qa/test_patrol.py`.
 - `service/daily.py` keeps the plan, the timer and the search. It spreads the files evenly over the last 24 hours, reads 16 at a time, and slows down when the record asks for it.
 
 Tests: `core/tests/names.cjs` and `qa/test_daily.py`. They use the pretend record in `qa/fakeweb.py` and never the real one.
+
+## Police cases (cases.js, ask.js, casepile.js, case-run.cjs, service/case*.py)
+- `Kaval.readRecords(rows, only)` takes numbered lines `[[row, cells], …]`, works out the kind (`cdr`, `ipdr`, `caf`, `bank`) from the headings and returns `{kind, records, rejected, warnings}`. Each record keeps its row. A refused line keeps its reason.
+- `Kaval.caseIndex(files)` puts the records of one case in order. Every other function takes this index.
+- `Kaval.askCase(question, index, {last, known, others})` returns `{tool, args, say:{en,ta}, cols, rows, n}`. Each row has `src`, a list of `[file, row]`. `unread:true` means the question was not understood, and `tries` holds questions to press.
+- `Kaval.readQuestion(question, index, last)` only understands. It is what the question lists in `qa/` test.
+- `Kaval.caseFindings`, `Kaval.caseSteps` and `Kaval.caseStrip` give what stands out, what to do next and the picture of calls and payments.
+- To add a search: write it in `TOOLS`, its words in `ASKED`, one line in `TOOL_HELP`, its button in `MEAN` and its hint words in `HINT`. Then run the lists again.
+- `service/records.py` opens CSV, Excel and PDF files. `service/pdftext.py` reads the text of a PDF without an outside library. The row of a PDF line is page × 1000 + line.
+- `service/casepapers.py` writes Word, PDF and text, and fills an officer's Word file at places written as `{{case number}}`.
+
+Tests: `core/tests/cases.cjs` and `qa/test_cases.py`. 100,000 calls are read there in about 9 seconds.

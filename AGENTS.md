@@ -91,3 +91,19 @@ If an interface change is needed, send proposed JSON, default behavior and faili
 - Money never changes the priority, the group or the type of a complaint.
 - The single page keeps the practice bank answers out until somebody presses the button, so the moment can be shown on stage.
 - `/api/v1/health` reports 8.0. The data file stays at version 5.
+
+## Changes since version 8 (version 9)
+- Police cases are a part of their own: `core/cases.js` reads records, `core/ask.js` answers questions, `core/casepile.js` holds the invented practice cases, `core/case-run.cjs` keeps them in memory for the app, and `core/service/` has `records.py`, `pdftext.py`, `casestore.py`, `casework.py` and `casepapers.py`. The page is `ui/cases.js`. The routes start with `/api/v1/dossiers`, because `/cases` belongs to complaints.
+- The case part must work without the patrol and without a network. It must not import `net.py`. A test reads its code.
+- A file in a case folder is only ever opened for reading. Its SHA-256 is taken before anything else. A folder of KAVAL, a whole drive and a folder on another computer are refused.
+- Every line of an answer carries its file and row. An answer without a source is a fault. Show the source beside or under the line, never where a small screen cuts it off.
+- Fixed rules answer. When they do not understand, they say so and offer buttons. A general answer to a narrow question is a wrong answer: see `vague` in `core/ask.js`. The AI may add one button and never an answer, because it was right on 8 of 60 hard questions.
+- No answer says who is guilty. Patterns are signs to check. Sections of law come only when asked, marked as advice for the Legal Cell. KAVAL never fills in the legal power of a letter.
+- The words of a question stay with the case. The history holds the case, what the question was about, the version of the rules and the fingerprint of the AI if it helped. Nothing from a case goes into a log file.
+- The right `case` belongs to officers and supervisors. An officer sees their own cases. An administrator never gets it.
+- When another person signs in, every page is emptied before the new one is drawn (`enter` in `ui/signin.js`). Anything a page remembers about a case or an account number must be forgotten there too. Each sign-in and sign-out starts a new turn in `ui/api.js`, and a late answer from an earlier turn is dropped.
+- The styles of the Cases page start with `:where(#view-cases,#caseBox)`. A class name there may also be used on another page, so never leave that out.
+- The screen locks after the time the administrator chose (30 minutes at first). Only the session, unlock, sign-out and password routes answer while it is locked.
+- `qa/questions.py` holds three lists used while writing the rules. `LATER` in `qa/unseen/questions.py` was run once and is the one on the Proof page. Do not change a rule after reading `LATER`.
+- `docs/TRACKER.md` compares KAVAL with the official requirements. `scripts/tracker.py` writes it. Change a state there only when the code and its test say so.
+- `/api/v1/health` reports 9.0 and the data file is version 6. Older files are copied first and then upgraded.
