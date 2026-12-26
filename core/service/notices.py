@@ -69,7 +69,10 @@ def zipped(files,about):
     with zipfile.ZipFile(f,'w',zipfile.ZIP_DEFLATED) as z:
         for n,b in files.items(): z.writestr(n,b)
     return f.getvalue()
-def _captures(captures,shots):
+def plain_name(s):
+    """A file name that every browser reads the same way."""
+    return re.sub(r'[^A-Za-z0-9 .()_-]','_',s) or 'file'
+def captures(captures,shots):
     files={}
     for c in captures:
         files[f'{c["id"]}/check.json']=dump(c)
@@ -77,15 +80,18 @@ def _captures(captures,shots):
             p=Path(shots)/(v.get('sha256','none')+'.png')
             if p.exists(): files[f'{c["id"]}/{who}.png']=p.read_bytes()
             if v.get('text'): files[f'{c["id"]}/{who}.txt']=v['text'].encode()
+            for i,q in enumerate(v.get('qr') or [],1):
+                f=Path(shots)/(q.get('sha256','none')+'.png')
+                if q.get('sha256') and f.exists(): files[f'{c["id"]}/{who}-qr-code-{i}.png']=f.read_bytes()
             q=Path(shots)/(v.get('pageSha256','none')+'.html.gz')
             if v.get('pageSha256') and q.exists(): files[f'{c["id"]}/{who}-page-source.html.gz']=q.read_bytes()
     return files
-def case_pack(record,captures,history,intel,shots):
-    return zipped({'complaint.json':dump(record),'other-sources.json':dump(intel),'history.json':dump(history),**_captures(captures,shots)},'KAVAL evidence pack for one complaint. Invented practice data.')
+def case_pack(record,caps,history,intel,shots,added={}):
+    return zipped({'complaint.json':dump(record),'other-sources.json':dump(intel),'history.json':dump(history),**added,**captures(caps,shots)},'KAVAL evidence pack for one complaint. Invented practice data.')
 def notice_pack(n,code,parts,history_end,shots):
     """The approved notice with everything it rests on."""
     about={'what':'Evidence for one draft notice. Invented practice data. Not issued.','ref':n['ref'],'code':code,'fingerprint':n['fingerprint'],'preparedBy':n['reviewer'],'approvedBy':n['approver'],'rank':n['rank'],'approvedAt':n['approvedAt'],'historyFingerprint':history_end}
-    return zipped({'about.json':dump(about),'notice.docx':docx(n,code,shots),'notice.pdf':pdf(n,code,shots),'checks.json':dump(parts['checks']),'website.json':dump(parts.get('website')),'complaint.json':dump(parts['complaint']),'other-sources.json':dump(parts['intel']),'history.json':dump(parts['history']),**_captures(parts['captures'],shots)},f'KAVAL evidence for draft notice {n["ref"]}. Invented practice data. Nothing here has been sent or issued.')
+    return zipped({'about.json':dump(about),'notice.docx':docx(n,code,shots),'notice.pdf':pdf(n,code,shots),'checks.json':dump(parts['checks']),'website.json':dump(parts.get('website')),'complaint.json':dump(parts['complaint']),'other-sources.json':dump(parts['intel']),'history.json':dump(parts['history']),**parts.get('added',{}),**captures(parts['captures'],shots)},f'KAVAL evidence for draft notice {n["ref"]}. Invented practice data. Nothing here has been sent or issued.')
 KIND={'payment':'Payment ID','phone':'Phone','site':'Site'}
 def _i4c(c):
     x=c['i4c']
@@ -189,37 +195,29 @@ def results_csv(t):
     w.writerow(t['head'])
     for r in t['rows']: w.writerow([safe(clean(v)) for v in r])
     return b'\xef\xbb\xbf'+f.getvalue().encode()
-def results_book(b,t):
+def _book(sheets):
+    """sheets: (name, head, rows, widths, first cell that may move). Words stay words, so a cell that starts with = never runs."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment,Font,PatternFill
     from openpyxl.utils import get_column_letter
-    w=Workbook();w.remove(w.active)
-    for name,head,rows,wide in (('Complaints',t['head'],t['rows'],t['wide']),('Linked groups',t['groupHead'],t['groups'],[14,20,12,40,34,12,12,60]),('Kept apart',['Complaints','Why KAVAL did not join them'],t['apart'],[34,90]),('About',['What','Value'],[['Set of complaints',b['name']],['Fingerprint of the file',b['digest']],['Made',when(__import__('datetime').datetime.now(timezone.utc).isoformat())],['Read this first','Everything here is a lead for an officer to check. It is not proof. Unknown never means safe.']],[26,80])):
-        s=w.create_sheet(name)
-        for i,r in enumerate([head,*rows],1):
-            for j,v in enumerate(r,1):
-                cell=s.cell(i,j);number=isinstance(v,int) and i>1;cell.value=v if number else clean(v)[:32000]
-                if not number: cell.data_type='s'  # words stay words, so a cell starting with = never runs
-                cell.alignment=Alignment(wrap_text=True,vertical='top')
-                if i==1: cell.font=Font(bold=True,color='FFFFFF');cell.fill=PatternFill('solid',fgColor='0B4A34')
-        for j,x in enumerate(wide,1): s.column_dimensions[get_column_letter(j)].width=x
-        s.freeze_panes='B2';s.auto_filter.ref=s.dimensions
-    f=io.BytesIO();w.save(f);return f.getvalue()
-def sites_book(t):
-    """One row for each website, with every detail the Wing asks for."""
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment,Font,PatternFill
-    from openpyxl.utils import get_column_letter
-    w=Workbook();w.remove(w.active)
-    for name,head,rows,wide in (('Websites',t['head'],t['rows'],t['wide']),('About',['What','Value'],[['Made',when(datetime.now(timezone.utc).isoformat())],['Red-flag percent','The share of checks that raised a warning. Stronger checks count more. It is not a measure of guilt.'],['Read this first','Everything here is a lead for an officer to check. It is not proof. Unknown never means safe.'],['The suggested kind','A suggestion by fixed rules. The officer column holds the answer of a person.']],[26,90])):
+    w=Workbook();w.remove(w.active);wrap,bold,green=Alignment(wrap_text=True,vertical='top'),Font(bold=True,color='FFFFFF'),PatternFill('solid',fgColor='0B4A34')
+    for name,head,rows,wide,first in sheets:
         s=w.create_sheet(name)
         for i,r in enumerate([head,*rows],1):
             for j,v in enumerate(r,1):
                 cell=s.cell(i,j);number=isinstance(v,(int,float)) and not isinstance(v,bool) and i>1;cell.value=v if number else clean(v)[:32000]
                 if not number: cell.data_type='s'
-                cell.alignment=Alignment(wrap_text=True,vertical='top')
-                if i==1: cell.font=Font(bold=True,color='FFFFFF');cell.fill=PatternFill('solid',fgColor='0B4A34')
+                cell.alignment=wrap
+                if i==1: cell.font=bold;cell.fill=green
         for j,x in enumerate(wide,1): s.column_dimensions[get_column_letter(j)].width=x
-        s.freeze_panes='E2' if name=='Websites' else 'A2'
+        s.freeze_panes=first
         if rows: s.auto_filter.ref=s.dimensions
     f=io.BytesIO();w.save(f);return f.getvalue()
+def _about(*rows): return ('About',['What','Value'],[['Made',when(datetime.now(timezone.utc).isoformat())],*rows,['Read this first','Everything here is a lead for an officer to check. It is not proof. Unknown never means safe.']],[26,90],'A2')
+def results_book(b,t):
+    return _book([('Complaints',t['head'],t['rows'],t['wide'],'B2'),('Linked groups',t['groupHead'],t['groups'],[14,20,12,40,34,12,12,60],'B2'),('Kept apart',['Complaints','Why KAVAL did not join them'],t['apart'],[34,90],'A2'),_about(['Set of complaints',b['name']],['Fingerprint of the file',b['digest']])])
+def sites_book(t):
+    """One row for each website, with every detail the Wing asks for."""
+    return _book([('Websites',t['head'],t['rows'],t['wide'],'E2'),_about(['Red-flag percent','The share of checks that raised a warning. Stronger checks count more. It is not a measure of guilt.'],['The suggested kind','A suggestion by fixed rules. The officer column holds the answer of a person.'])])
+def changes_book(t):
+    return _book([('Changes',t['head'],t['rows'],t['wide'],'C2'),_about(['What is listed','Each difference between two checks of the same website. A website that was checked only once is not here.'])])

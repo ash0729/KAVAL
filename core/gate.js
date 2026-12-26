@@ -24,7 +24,7 @@ const PLATFORMS=['t.me','telegram.me','wa.me','whatsapp.com','instagram.com','fa
 const FRESH_HOURS=24
 function parseTarget(url){
  const m=/^(https?):\/\/([^\/?#\s@]+)(\/[^\s]*)?$/i.exec(String(url||'').trim())
- return m?{host:m[2].toLowerCase().replace(/^www\./,'').replace(/:\d+$/,''),path:m[3]||''}:null
+ return m?{host:m[2].toLowerCase().replace(/^www\./,'').replace(/:\d+$/,''),name:K.siteName(url),page:K.sharedPage(url),path:m[3]||''}:null
 }
 // draft: what the officer typed. facts: what KAVAL itself recorded (decision, capture, complaints).
 function checkNotice(draft,facts){
@@ -32,10 +32,10 @@ function checkNotice(draft,facts){
  const c=facts.capture,age=c?(now-Date.parse(c.at))/36e5:null
  item('decision','An officer has flagged the complaint',facts.decision==='Flagged'?'pass':'block',facts.decision==='Flagged'?'Flagged by '+(facts.decidedBy||'an officer')+'.':'Open the complaint, check the evidence and press Flag for review.')
  item('url','The exact web address is given',!t?'block':t.path?'pass':'block',!t?'Type the full address, starting with https://':t.path?'Points to one page: '+t.host+t.path:'This names a whole site. Give the exact page, such as https://'+t.host+'/login')
- const genuine=t&&(facts.watchlist||[]).find(w=>w.list==='genuine'&&(t.host===w.host||t.host.endsWith('.'+w.host)))
- const platform=t&&PLATFORMS.find(p=>t.host===p||t.host.endsWith('.'+p))
- item('innocent','No innocent site would be blocked',!t?'unknown':genuine||platform&&t.path.length<2?'block':'pass',!t?'Needs the web address first.':genuine?t.host+' is the genuine site of '+genuine.name+'.':platform&&t.path.length<2?platform+' is a shared platform used by many people.':platform?'A single page on a shared platform.':'Not a listed genuine site or shared platform.')
- item('complaint','The address appears in the complaint',!t?'unknown':(facts.sites||[]).includes(t.host)?'pass':'block',!t?'Needs the web address first.':(facts.sites||[]).includes(t.host)?'Named in '+facts.complaintId+'.':t.host+' is not in '+(facts.complaintId||'the complaint')+'. Check for a typing mistake.')
+ const genuine=t&&!t.page&&(facts.watchlist||[]).find(w=>w.list==='genuine'&&(t.host===w.host||t.host.endsWith('.'+w.host)))
+ const platform=t&&(t.page?t.page.service:K.sharedHosts().includes(K.bareHost(t.host))?t.host:PLATFORMS.find(p=>t.host===p||t.host.endsWith('.'+p))),wide=platform&&!t.page&&(t.path.length<2||K.sharedHosts().includes(K.bareHost(t.host)))
+ item('innocent','No innocent site would be blocked',!t?'unknown':genuine||wide?'block':'pass',!t?'Needs the web address first.':genuine?t.host+' is the genuine site of '+genuine.name+'.':wide?platform+' is a shared platform used by many people.':t.page?`Only one ${t.page.word}. The rest of ${t.page.service} stays as it is.`:platform?'A single page on a shared platform.':'Not a listed genuine site or shared platform.')
+ item('complaint','The address appears in the complaint',!t?'unknown':(facts.sites||[]).includes(t.name)?'pass':'block',!t?'Needs the web address first.':(facts.sites||[]).includes(t.name)?'Named in '+facts.complaintId+'.':t.name+' is not in '+(facts.complaintId||'the complaint')+'. Check for a typing mistake.')
  item('fresh','The site was checked in the last '+FRESH_HOURS+' hours',!c?'block':age>FRESH_HOURS||age<0?'block':'pass',!c?'Check the website again first. Press Check a website.':age>FRESH_HOURS?'The last check is '+Math.round(age)+' hours old. Run it again.':age<0?'The check has a time in the future. Run it again.':'Checked and saved with a fingerprint.')
  item('live','The site was still working when checked',!c?'unknown':c.live?'pass':'block',!c?'Unknown until the site is checked.':c.live?'It answered when checked.':'It did not answer. There may be nothing to take down.')
  // Added when KAVAL knows the whole picture of the site. A suggestion by the rules is never enough for a notice.
@@ -45,8 +45,8 @@ function checkNotice(draft,facts){
  }
  // Added when other sources are known. Callers that pass nothing get the ten checks they always had. The app and the page pass both, which makes twelve.
  if(Array.isArray(facts.disagreements)){
-  const open=t?facts.disagreements.filter(d=>d.state!=='settled'&&d.level==='stop'&&d.subject.kind==='site'&&d.subject.value===t.host):[]
-  item('sources','No source disagrees about this site',!t?'unknown':open.length?'block':'pass',!t?'Needs the web address first.':open.length?open[0].title+' '+open[0].reason+' Settle it on the Disagreements page.':'Nothing open about '+t.host+'.')
+  const open=t?facts.disagreements.filter(d=>d.state!=='settled'&&d.level==='stop'&&d.subject.kind==='site'&&d.subject.value===t.name):[]
+  item('sources','No source disagrees about this site',!t?'unknown':open.length?'block':'pass',!t?'Needs the web address first.':open.length?open[0].title+' '+open[0].reason+' Settle it on the Disagreements page.':'Nothing open about '+t.name+'.')
  }
  item('ground','A reason is chosen',GROUNDS.includes(draft.ground)?'pass':'block',GROUNDS.includes(draft.ground)?draft.ground:'Choose one from the list.')
  item('rank','The approving officer is senior enough',SENIOR.includes(draft.rank)?'pass':'block',SENIOR.includes(draft.rank)?draft.rank+'.':draft.rank?draft.rank+' is below Deputy Inspector General.':'Must be Deputy Inspector General or above.')

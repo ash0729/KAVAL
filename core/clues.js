@@ -44,13 +44,24 @@ function spokenClues(story,known=[]){
  for(const m of story.matchAll(new RegExp(`(?<![\\p{L}\\p{N}.])((?:[a-z0-9][a-z0-9-]{0,40}\\s*(?:\\(\\s*dot\\s*\\)|\\[\\s*(?:dot|\\.)\\s*\\]|\\s+dot\\s+)\\s*){1,3})(${TLD})(?![\\p{L}\\p{N}])`,'giu')))add('domain',(m[1].replace(/\s*(?:\(\s*dot\s*\)|\[\s*(?:dot|\.)\s*\]|\s+dot\s+)\s*/gi,'.')+m[2]).toLowerCase(),m.index,m.index+m[0].length,'The dots are written as words.')
  return out.sort((a,b)=>a.start-b.start)
 }
+// Other things that can be followed: transaction numbers, bank branch codes, internet addresses, app files and remote-help IDs.
+function otherIds(story){
+ const out=[],add=(kind,value,start,end,status,reason)=>out.push({kind,value,start,end,status,reason}),part=(m,v)=>{const at=m.index+m[0].lastIndexOf(v);return [at,at+v.length]}
+ for(const m of story.matchAll(/(?<![\p{L}\p{N}])(?:utr|rrn|upi ref(?:erence)?|transaction|txn|imps ref(?:erence)?|neft ref(?:erence)?|ref(?:erence)?|பரிவர்த்தனை)\.?\s*(?:id|no|number|num|எண்)?\.?\s*(?:is|was|[:#=-])?\s*((?:\d{12}|[A-Z]{4}[A-Z0-9]?\d{11,17}))(?![\p{L}\p{N}])/giu))add('utr',m[1].toUpperCase(),...part(m,m[1]),'observed','Transaction number. The bank can follow the money with it.')
+ for(const m of story.matchAll(/(?<![A-Za-z0-9])[A-Z]{4}0[A-Z0-9]{6}(?![A-Za-z0-9])/g))if(/\d{3}/.test(m[0]))add('ifsc',m[0],m.index,m.index+m[0].length,'observed','Bank branch code. It names the branch, not the person.')
+ for(const m of story.matchAll(/(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d]|\.\d)/g)){const n=m[1].split('.').map(Number);if(n.every(x=>x<256)&&(n.filter(x=>x>99).length>1||/\b(?:ip|server|login|logged)\b[^.!?]{0,40}$/i.test(story.slice(Math.max(0,m.index-60),m.index))))add('ip',m[1],m.index,m.index+m[1].length,'observed','Internet address of a computer. Many people can share one.')}
+ for(const m of story.matchAll(/(?<![\p{L}\p{N}_.\/-])[\p{L}\p{N}_][\p{L}\p{N}_.()-]{0,80}\.(?:apk|apks|xapk)(?![\p{L}\p{N}])/giu))add('app',m[0],m.index,m.index+m[0].length,'observed','App file named in the complaint. Real apps come from the app store.')
+ for(const m of story.matchAll(/\b(?:any ?desk|team ?viewer|quick ?support|rust ?desk|ultra ?viewer|alpemix|screen ?shar\w*)\b[^.!?\n]{0,40}?(?<![\d+])(\d{3}[ -]?\d{3}[ -]?\d{3,4})(?![\d]|[ -]\d)/gi))add('remote',m[1].replace(/\D/g,''),...part(m,m[1]),'unknown','Remote help number. It may belong to the complainant’s own phone or computer.')
+ return out
+}
 // What the rules make of a few words somebody pointed at or typed. Null when they make nothing of it.
 function readClue(kind,text){
  const want=kindOf[kind];if(!want)return null
  const t=String(text||'').trim().slice(0,300),row=t=>({story:t,contact:'',role:'unknown'}),usable=f=>want.includes(f.kind)&&f.value[0]!=='@'||kind==='telegram'&&f.kind==='telegram'
  const f=[...K.extractFindings(row(kind==='payment'||kind==='upi'?'pay to '+t:kind==='telegram'?'telegram '+t:t)),...spokenClues(t)].find(usable)
  if(!f)return null
- if(f.kind==='url'){const h=/^https?:\/\/([^\/?#:]+)/.exec(f.value);return h?{kind:'domain',value:h[1].replace(/^www\./,'')}:null}
+ if(f.kind==='url')return {kind:'domain',value:K.siteName(f.value)}
+ if(f.kind==='domain'){const page=K.sharedPage(t);if(page)return {kind:'domain',value:page.key}}
  return {kind:f.kind==='whatsapp'?'phone':f.kind,value:f.value}
 }
 const keyOf=f=>f.kind+':'+f.start+':'+f.end
@@ -61,6 +72,8 @@ function withMarks(findings,marks,row){
  const more=(K.moneyIds?.(row.story)||[]).filter(m=>!findings.some(f=>f.start<m.end&&m.start<f.end&&!(f.kind==='phone'&&f.status!=='observed'||f.kind==='whatsapp'&&f.status!=='observed'))).map(m=>{
   const own=/(?:^|[^\p{L}])(?:my|our|en|ennoda|enoda|என்|என்னுடைய|எனது)(?![\p{L}\p{M}])[^.!?\n]{0,40}$/iu.test(row.story.slice(Math.max(0,m.start-70),m.start)),what=m.kind==='account'?'Bank account number':'Coin wallet address ('+m.coin+')'
   return {kind:m.kind,value:m.value,sourceField:'story',start:m.start,end:m.end,status:own?'excluded':'observed',reason:own?"Written as the complainant's own account.":what+' written in the complaint.'}})
+ const busy=(a,b)=>findings.some(f=>f.start<b&&a<f.end&&!(f.kind==='phone'&&f.status!=='observed'||f.kind==='whatsapp'&&f.status!=='observed'))||more.some(m=>m.start<b&&a<m.end)
+ for(const x of otherIds(row.story))if(!busy(x.start,x.end))more.push({kind:x.kind,value:x.value,sourceField:'story',start:x.start,end:x.end,status:x.status,reason:x.reason})
  let all=[...findings.filter(f=>!more.some(m=>f.start<m.end&&m.start<f.end)),...spoken.filter(f=>!more.some(m=>f.start<m.end&&m.start<f.end)),...more]
  if(marks&&Object.keys(marks).length){
   all=all.map(f=>{
@@ -75,14 +88,15 @@ function withMarks(findings,marks,row){
  return all.sort((a,b)=>a.start-b.start||a.end-b.end||(a.kind<b.kind?-1:1))
 }
 // One line for every complaint, with everything KAVAL and the officers worked out.
-function resultRows(results,campaigns,decisions,sites={}){
+function resultRows(results,campaigns,decisions,sites={},more={}){
  const of=(r,...kinds)=>[...new Set((r.findings||[]).filter(f=>kinds.includes(f.kind)&&f.status!=='excluded'&&f.status!=='unknown').map(f=>f.value))],by=new Map(campaigns.flatMap(c=>c.complaints.map(id=>[id,c]))),d=id=>decisions instanceof Map?decisions.get(id):decisions[id]
- const head=['Complaint','District','Date','Language','Look at it','Kind of scam','Paid to','Contact','Whose contact','Payment IDs in the text','Phones in the text','Sites in the text','Last site check','Warning signs','Linked group','Complaints in group','Clues an officer marked','Decision','Decided by','Decided at (UTC)','Reason','Telegram','Instagram','Facebook','Email addresses','Bank accounts','Coin wallets']
+ const head=['Complaint','District','Date','Language','Look at it','Kind of scam','Paid to','Contact','Whose contact','Payment IDs in the text','Phones in the text','Sites in the text','Last site check','Warning signs','Linked group','Complaints in group','Clues an officer marked','Decision','Decided by','Decided at (UTC)','Reason','Telegram','Instagram','Facebook','Email addresses','Bank accounts','Coin wallets','Other profiles','Payment links','Transaction numbers','Bank branch codes','App files','Internet addresses','Clues known from before','In an earlier file']
  const role={reported:'Reported contact',support:'Support contact',victim:'The complainant',unknown:'Not stated'},look={High:'1 First',Review:'2 Next',Routine:'3 Later'}
- const rows=results.map(r=>{const c=by.get(r.id),x=d(r.id),on=x&&x.state!=='Reopened'?x:null,s=of(r,'domain').map(h=>h.replace(/^www\./,'')),m=(r.findings||[]).filter(f=>f.mark)
-  return [r.id,r.district,r.date||'',r.language,look[r.priority]||r.priority,r.type?.label||'',r.payee,r.contact,role[r.role]||r.role,of(r,'upi').join(', '),of(r,'phone','whatsapp').join(', '),s.join(', '),s.map(h=>sites[h]?h+': '+sites[h].title:h+': not checked').join('; '),(r.signs||[]).map(x=>x.label).join(', '),c?c.id:'',c?c.complaints.length:0,m.map(f=>f.value+' '+f.mark.state).join(', '),on?on.state:'Not reviewed',on?.by||'',on?.at||'',on?.reason||'',of(r,'telegram').join(', '),of(r,'instagram').join(', '),of(r,'facebook').join(', '),of(r,'email').join(', '),of(r,'account').join(', '),of(r,'crypto').join(', ')]})
- const seen=new Set(),apart=campaigns.flatMap(c=>c.notJoined||[]).filter(n=>{const k=n.ids.join()+n.reason;return !seen.has(k)&&seen.add(k)}).map(n=>[n.ids.join(', '),n.reason])
- return {head,rows,wide:[14,18,12,11,11,18,28,18,16,30,24,32,40,40,14,12,30,14,22,24,34,22,22,30,30,30,40],groupHead:['Group','Kind of scam','Complaints','Districts','Clearest shared clue','First day','Last day','Every shared clue'],groups:campaigns.map(c=>[c.id,c.label,c.complaints.length,c.districts.join(', '),c.lead,c.first,c.last,[...c.keys.map(k=>k.label+' '+k.value+' ('+k.ids.length+')'),...c.weakLinks.map(p=>p.a+' and '+p.b+': '+p.basis.map(b=>b.value).join(' and '))].join('; ')]),apart}
+ const rows=results.map(r=>{const c=by.get(r.id),x=d(r.id),on=x&&x.state!=='Reopened'?x:null,s=r.sites||K.sitesNamed(r).sites,m=(r.findings||[]).filter(f=>f.mark)
+  return [r.id,r.district,r.date||'',r.language,look[r.priority]||r.priority,r.type?.label||'',r.payee,r.contact,role[r.role]||r.role,of(r,'upi').join(', '),of(r,'phone','whatsapp').join(', '),s.join(', '),s.map(h=>sites[h]?h+': '+sites[h].title:h+': not checked').join('; '),(r.signs||[]).map(x=>x.label).join(', '),c?c.id:'',c?c.complaints.length:0,m.map(f=>f.value+' '+f.mark.state).join(', '),on?on.state:'Not reviewed',on?.by||'',on?.at||'',on?.reason||'',of(r,'telegram').join(', '),of(r,'instagram').join(', '),of(r,'facebook').join(', '),of(r,'email').join(', '),of(r,'account').join(', '),of(r,'crypto').join(', '),of(r,'profile').join(', '),of(r,'paylink').join(', '),of(r,'utr').join(', '),of(r,'ifsc').join(', '),of(r,'app').join(', '),of(r,'ip').join(', '),more.known?.[r.id]||'',more.earlier?.[r.id]||'']})
+ const seen=new Set(),apart=campaigns.flatMap(c=>c.notJoined||[]).filter(n=>{const k=n.ids.join()+n.reason;return !seen.has(k)&&seen.add(k)}).map(n=>[n.ids.length>40?n.ids.slice(0,40).join(', ')+' and '+(n.ids.length-40)+' more':n.ids.join(', '),n.reason]),kept=campaigns.reduce((n,c)=>n+(c.notJoinedCount||0),0)
+ if(kept>apart.length)apart.push([(kept-apart.length).toLocaleString('en-IN')+' more','They were not enough to join either. The list is cut here to keep this file small.'])
+ return {head,rows,wide:[14,18,12,11,11,18,28,18,16,30,24,32,40,40,14,12,30,14,22,24,34,22,22,30,30,30,40,30,30,22,18,24,18,60,40],groupHead:['Group','Kind of scam','Complaints','Districts','Clearest shared clue','First day','Last day','Every shared clue'],groups:campaigns.map(c=>[c.id,c.label,c.complaints.length,c.districts.join(', '),c.lead,c.first,c.last,[...c.keys.map(k=>k.label+' '+k.value+' ('+k.ids.length+')'),...c.weakLinks.map(p=>p.a+' and '+p.b+': '+p.basis.map(b=>b.value).join(' and '))].join('; ')]),apart}
 }
-Object.assign(K,{resultRows,spokenClues,readClue,withMarks,findingKey:keyOf})
+Object.assign(K,{otherIds,resultRows,spokenClues,readClue,withMarks,findingKey:keyOf})
 })(globalThis)

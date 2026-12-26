@@ -12,6 +12,7 @@ from .store import Conflict
 MOST_ROWS,MOST_BYTES,PART=1_000_000,400_000_000,4_000_000
 LONGEST,QUIET=600,90 # seconds: for one reading, and for an upload that stopped arriving
 class Begin(BaseModel): category:str=Field(max_length=20);rows:int=Field(0,ge=0,le=MOST_ROWS);name:str=Field('',max_length=200);size:int=Field(0,ge=0)
+class Link(BaseModel): id:str=Field(max_length=120);batchId:str=Field(max_length=80);on:bool=True
 class Say(BaseModel): state:Literal['kept','rejected','open'];reason:str=Field('',max_length=500);expectedVersion:int=Field(0,ge=0)
 def add(app,store,data,load):
     from .app import Problem
@@ -29,6 +30,25 @@ def add(app,store,data,load):
         for b in store.batches():
             for r in load(b['id'])['rows']: rows[(r['id'],r['story'])]={k:r.get(k) for k in('id','type','payee','contact','role','findings','watchlist','story')}
         return list(rows.values())
+    kept={}
+    def finding(x,t): return {'lead':t['lead'],'category':x['category'],'label':x['label'],'signs':[s['label'] for s in t['signs']],'sites':t['sites'][:50],'clues':[c['kind']+'|'+c['value'] for c in t['clues'] if not c.get('common')]}
+    def earlier(patrol,id):
+        x=store.patrol(patrol);t=next((t for t in x['targets'] if t['id']==id),None) if x else None
+        return finding(x,t) if t else None
+    store.number_old_finds(earlier)
+    def finds():
+        """Every numbered finding, with the complaints that name one of its clues now."""
+        out=store.numbered()
+        if not out: return out
+        k=store.version()
+        if kept.get('key')!=k:
+            where={}
+            for b in store.batches():
+                for r in load(b['id'])['rows']: where.setdefault(r['id'],b['id'])
+            kept.update(key=k,where=where,clues={a:x['ids'] for a,x in rules.call('knownClues',known())})
+        for x in out: x['suggest']=[{'id':i,'batch':kept['where'][i]} for i in dict.fromkeys(i for c in x['clues'] for i in kept['clues'].get(c,[]))][:20]
+        return out
+    app.state.patrol_finds=finds
     def work(j,u):
         try:
             ask={'category':j['category'],'rows':j['rows'],'file':str(j['file'] or ''),'name':j['name'],'results':known(),'weights':app.state.weights()[0]}
@@ -64,16 +84,16 @@ def add(app,store,data,load):
     def shown(id):
         x=store.patrol(id)
         if not x: raise Problem(404,'not-found','That patrol was not found.')
-        said=store.finds([t['id'] for t in x['targets']])
+        said=store.finds([t['id'] for t in x['targets']]);numbers={f['find']:f['number'] for f in store.numbered()}
         for t in x['targets']:
             s=said.get(t['id'])
-            if s: t['said']={k:s[k] for k in('state','reason','by','at','version')};t['said']['new']=[g['label'] for g in t['signs'] if g['id'] not in s['basis']] if s['state']=='rejected' else []
+            if s: t['said']={k:s[k] for k in('state','reason','by','at','version')};t['said']['number']=numbers.get(t['id'],'');t['said']['new']=[g['label'] for g in t['signs'] if g['id'] not in s['basis']] if s['state']=='rejected' else []
         return x
     @app.get('/api/v1/patrols')
     def patrols(u=need('read')): return {'patrols':store.patrols(),'most':MOST_ROWS,'running':[view(j) for j in busy() if j['by']==u['id']]}
     @app.post('/api/v1/patrols/jobs')
     def begin(d:Begin,u=need('lab')):
-        if d.category not in {k['id'] for k in rules.patrol_kinds()}: raise Problem(422,'invalid','Choose trading or banking.',['category'])
+        if d.category not in {k['id'] for k in rules.patrol_kinds()}: raise Problem(422,'invalid','Choose a category from the list.',['category'])
         if bool(d.rows)==bool(d.size): raise Problem(422,'invalid','Choose the practice pile or a file of your own.',['rows'])
         if d.size>MOST_BYTES: raise Problem(422,'too-large','This file is larger than 400 MB. Split it and patrol each part.',['size'])
         with lock:
@@ -108,6 +128,13 @@ def add(app,store,data,load):
                 if j['process']: j['process'].kill()
                 else: drop(j)
         return view(j)
+    @app.get('/api/v1/patrols/finds')
+    def see_finds(u=need('read')): return finds()
+    @app.post('/api/v1/patrols/finds/{number}/link')
+    def link(number:str,d:Link,u=need('decide')):
+        if not any(f['number']==number for f in store.numbered()): raise Problem(404,'not-found','That finding was not found.')
+        if d.on and (not any(b['id']==d.batchId for b in store.batches()) or not any(r['id']==d.id for r in load(d.batchId)['rows'])): raise Problem(404,'not-found','That complaint was not found.')
+        store.link_find(number,d.batchId,d.id,d.on,u);return finds()
     @app.get('/api/v1/patrols/{id}')
     def one(id:str,u=need('read')): return shown(id)
     @app.post('/api/v1/patrols/{id}/targets/{target}')
@@ -115,7 +142,7 @@ def add(app,store,data,load):
         x=store.patrol(id);t=next((t for t in x['targets'] if t['id']==target),None) if x else None;reason=d.reason.strip()
         if not t: raise Problem(404,'not-found','That target was not found.')
         if d.state=='rejected' and len(reason)<3: raise Problem(422,'missing','Say in a few words why it is not a scam.',['reason'])
-        try: store.say_find(target,{'state':d.state,'reason':reason,'basis':[s['id'] for s in t['signs']],'lead':t['lead'],'category':x['category'],'patrol':id},d.expectedVersion,u)
+        try: store.say_find(target,{'state':d.state,'reason':reason,'basis':[s['id'] for s in t['signs']],'lead':t['lead'],'category':x['category'],'patrol':id,'finding':finding(x,t)},d.expectedVersion,u)
         except Conflict: raise Problem(409,'changed','Someone else answered for this target. The list has been refreshed. Read it and answer again.')
         return next(t for t in shown(id)['targets'] if t['id']==target)
     def end():

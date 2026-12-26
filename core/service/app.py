@@ -7,10 +7,11 @@ from fastapi import FastAPI,File,Form,Request,UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse,HTMLResponse,JSONResponse,RedirectResponse,Response
 from pydantic import BaseModel,Field
-from . import casework,checks,daily,desk,lab,notices,patrols,people,practice_sites,reader,rules,sheets,sites
+from starlette.concurrency import run_in_threadpool
+from . import casework,checks,daily,desk,lab,memory,notices,patrols,people,practice_sites,proofs,reader,rules,sheets,sites
 from .desk import need
 from .store import Conflict,Store,now
-ROOT=Path(__file__).resolve().parents[2];VERSION='9.0'
+ROOT=Path(__file__).resolve().parents[2];VERSION='10.0'
 SAMPLES={'demo':('Practice complaints','qa/demo.csv'),'six':('Six linked complaints','qa/cases.csv'),'sites':('Site examples','core/tests/narratives.csv'),'big':('500 practice complaints','qa/batch-500.csv')}
 class Problem(Exception):
     def __init__(self,status,code,message,fields=()): self.status,self.body=status,{'code':code,'message':message,'fields':list(fields)}
@@ -37,13 +38,14 @@ def create(data):
     async def guard(request:Request,nxt):
         if request.method=='POST' and 'transfer-encoding' in request.headers: return JSONResponse({'code':'no-length','message':'The size of the upload is missing.','fields':[]},411)
         size=request.headers.get('content-length') or '0'
-        if request.method=='POST' and (not size.isdigit() or int(size)>sheets.MAX_BYTES+100_000):
+        most=sheets.BIG_BYTES if request.url.path in ('/api/v1/preview','/api/v1/batches') else sheets.MAX_BYTES # only the daily complaints may be this large
+        if request.method=='POST' and (not size.isdigit() or int(size)>most+100_000):
             # Read and drop the rest, so the browser gets this answer and not a broken connection.
             seen=0
             async for part in request.stream():
                 seen+=len(part)
                 if seen>80_000_000: break
-            return JSONResponse({'code':'too-large','message':'This file is larger than 5 MB.','fields':[]},413)
+            return JSONResponse({'code':'too-large','message':f'This file is larger than {most>>20} MB.','fields':[]},413)
         # Read everything before saying no. Windows cuts the line if an answer comes while a file is still arriving.
         if request.method=='POST': await request.body()
         # Only this computer, and only pages served by this app, may talk to it.
@@ -68,23 +70,25 @@ def create(data):
     def load(id):
         b=store.batch(id)
         if not b: raise Problem(404,'not-found','That set of complaints was not found.')
+        cuts=app.state.cuts(id);print_=json.dumps(cuts,sort_keys=True) # a link that an officer took out changes the groups
+        if id in analysed and analysed[id][0]!=print_: del analysed[id]
         if id not in analysed:
-            if len(analysed)>8: analysed.clear()
-            analysed[id]=rules.call('review',b['rows'],{'demoWatchlist':True,'marks':store.marks(id)})
-        return {**{k:v for k,v in b.items() if k!='rows'},**{k:v for k,v in analysed[id].items() if k!='results'},'rows':analysed[id]['results']}
+            while len(analysed)>8 or analysed and sum(len(x['results']) for _,x in analysed.values())+len(b['rows'])>12_000: del analysed[next(iter(analysed))] # large files take a lot of memory
+            analysed[id]=(print_,rules.call('review',b['rows'],{'demoWatchlist':True,'marks':store.marks(id),'cuts':cuts}))
+        return {**{k:v for k,v in b.items() if k!='rows'},'earlier':store.earlier(id),'cuts':cuts,**{k:v for k,v in analysed[id][1].items() if k!='results'},'rows':analysed[id][1]['results']}
     def record(batch,id):
         r=next((r for r in batch['rows'] if r['id']==id),None)
         if not r: raise Problem(404,'not-found','That complaint was not found.')
         return r
-    def sites_of(r): return sorted({f['value'].removeprefix('www.') for f in r['findings'] if f['kind']=='domain' and f.get('mark',{}).get('state')!='rejected' and not (f.get('spoken') and not f.get('mark'))})
+    def sites_of(r): return [*r['sites'],*r['pages']] # pages: profiles and channels on services such as Instagram
     def add(name,sheet,table,mapping,data,u):
-        try: rows,warnings=sheets.to_rows(table,mapping)
+        try: rows,warnings,left=sheets.to_rows(table,mapping)
         except sheets.SheetError as x: raise Problem(422,'cannot-import',str(x))
         digest=hashlib.sha256(data+b'\0'+json.dumps([sheet,mapping],sort_keys=True).encode()).hexdigest()
-        id,new=store.add_batch(name,sheet,digest,rows,warnings,u);return JSONResponse({**load(id),'repeat':not new},201 if new else 200)
+        id,new=store.add_batch(name,sheet,digest,rows,warnings,u,left);return JSONResponse({**load(id),'repeat':not new},201 if new else 200)
     async def opened(file):
-        data=await file.read(sheets.MAX_BYTES+1);name=re.sub(r'[^\w .()\-]','_',Path((file.filename or 'file').replace('\\','/')).name)[:100]
-        try: return name,data,sheets.read(name,data)
+        data=await file.read(sheets.BIG_BYTES+1);name=re.sub(r'[^\w .()\-]','_',Path((file.filename or 'file').replace('\\','/')).name)[:100]
+        try: return name,data,await run_in_threadpool(sheets.read,name,data) # a large file must not stop the other windows
         except sheets.SheetError as x: raise Problem(422,'cannot-read',str(x))
     @app.get('/api/v1/health')
     def health(): return {'version':VERSION,'mode':'local app','localModelAvailable':reader.available(),'model':reader.MODEL}
@@ -100,7 +104,12 @@ def create(data):
         if sheet not in book: raise Problem(422,'cannot-import','That sheet is not in the workbook.',['sheet'])
         try: m=json.loads(mapping) if mapping else sheets.guess(book[sheet][0]);assert isinstance(m,dict)
         except (ValueError,AssertionError): raise Problem(422,'invalid','The column choices could not be read.',['mapping'])
-        return add(name,sheet,book[sheet],m,data,u)
+        return await run_in_threadpool(add,name,sheet,book[sheet],m,data,u)
+    @app.get('/api/v1/batches/{id}/left.csv')
+    def left_out(id:str,u=need('download')):
+        b=store.batch(id)
+        if not b or not b['leftOut']: raise Problem(404,'not-found','No line of this file was left out.')
+        return Response(sheets.left_csv(b['leftOut']),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="KAVAL-lines-left-out-{id}.csv"'})
     @app.post('/api/v1/samples/{name}')
     def sample(name:str,u=need('read')):
         if name not in SAMPLES: raise Problem(404,'not-found','No such practice set.')
@@ -109,7 +118,7 @@ def create(data):
     def batch(id:str,u=need('read')): return load(id)
     @app.get('/api/v1/cases/{id}/evidence')
     def evidence(id:str,batchId:str,u=need('read')):
-        r=record(load(batchId),id);return {'findings':r['findings'],'links':[{**l,'otherBatchId':batchId} for l in r['links']],'events':store.events(batchId,id),'captures':[c for h in sites_of(r) for c in store.captures(h)[:3]]}
+        r=record(load(batchId),id);return {'findings':r['findings'],'links':[{**l,'otherBatchId':batchId} for l in r['links']],'events':store.events(batchId,id),'captures':[c for h in sites_of(r) for c in store.captures(h)[:3]],'proofs':app.state.proofs('case',batchId+'|'+id)}
     @app.post('/api/v1/decisions')
     def decide(d:Decision,u=need('decide')):
         try: return store.decide(d.batchId,d.id,d.state,d.reason.strip(),d.expectedVersion,u)
@@ -118,7 +127,7 @@ def create(data):
     @app.get('/api/v1/lab/sites')
     def practice(u=need('read')): return [{'host':h,'note':s['note']} for h,s in practice_sites.SITES.items()]
     @app.get('/api/v1/lab/captures')
-    def captures(host:str='',u=need('read')): return store.captures(host.lower()[:253]) if host else store.captures()
+    def captures(host:str='',u=need('read')): return store.captures(host[:400]) if host else store.captures()
     @app.post('/api/v1/lab/visits')
     def visit(v:Visit,u=need('lab')):
         try: c=lab.visit(v.url,shots,online=v.yes,weights=app.state.weights()[0],turn=app.state.turn(v.url),**app.state.hooks())
@@ -133,7 +142,6 @@ def create(data):
     async def picture(file:UploadFile=File(),u=need('read')):
         import io
         from PIL import Image
-        from starlette.concurrency import run_in_threadpool
         data=await file.read(sheets.MAX_BYTES+1)
         if len(data)>sheets.MAX_BYTES: raise Problem(413,'too-large','This picture is larger than 5 MB.')
         try:
@@ -178,12 +186,13 @@ def create(data):
     @app.get('/api/v1/cases/{id}/pack.zip')
     def pack(id:str,batchId:str,u=need('download')):
         b=load(batchId);r=record(b,id);e=evidence(id,batchId,u);x=app.state.intel(batchId)
-        z=notices.case_pack({**r,'decision':b['decisions'].get(id)},e['captures'],e['events'],{'clues':[c for c in x['clues'] if id in c['ids']],'disagreements':[d for d in x['disagreements'] if id in d['complaints']]},shots)
+        z=notices.case_pack({**r,'decision':b['decisions'].get(id)},e['captures'],e['events'],{'clues':[c for c in x['clues'] if id in c['ids']],'disagreements':[d for d in x['disagreements'] if id in d['complaints']]},shots,app.state.proof_files(('case',batchId+'|'+id)))
         store.log('download',{'what':'evidence pack','batch':batchId,'id':id,'state':'evidence pack saved','digest':hashlib.sha256(z).hexdigest()},u)
         return Response(z,media_type='application/zip',headers={'Content-Disposition':f'attachment; filename="KAVAL-{re.sub(chr(91)+"^A-Za-z0-9_-]","_",id)[:60]}-evidence.zip"'})
     desk.add(app,store,shots,data/'papers',key,load,record,gate)
-    def forget(id): analysed.pop(id,None);app.state.forget_site_index(id)
-    checks.add(app,store,shots,data,load,record,forget);app.state.timed=sites.add(app,store,shots,data,load,sites_of);app.state.end_patrols,known=patrols.add(app,store,data,load);app.state.daily=daily.add(app,store,data,known);casework.add(app,store,data)
+    def forget(id): analysed.pop(id,None)
+    memory.add(app,store,load);proofs.add(app,store,shots,data/'evidence',load,record)
+    checks.add(app,store,shots,data,load,record,forget);app.state.timed=sites.add(app,store,shots,data);app.state.end_patrols,known=patrols.add(app,store,data,load);app.state.daily=daily.add(app,store,data,known);casework.add(app,store,data)
     @app.get('/')
     def home(): return RedirectResponse('/ui/index.html')
     @app.get('/ui/index.html')

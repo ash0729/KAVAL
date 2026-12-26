@@ -151,7 +151,7 @@ async function lookAt(url,yes){
  if(turn!==labTurn)return readPast()
  labBusy='';if(!labCapture){labJob=null;showResult()}
 }
-function onlyAddress(url){++labTurn;labBusy='';labAsk='';labCapture={only:true,url,host:Kaval.inspectAddress(url).host,judged:Kaval.judgeSite({url})};drawLab()}
+function onlyAddress(url){++labTurn;labBusy='';labAsk='';labCapture={only:true,url,host:Kaval.inspectAddress(url).name,judged:Kaval.judgeSite({url})};drawLab()}
 {const box=$('view-lab')
 box.onsubmit=ev=>{ev.preventDefault();const u=$('labUrl').value.trim();checkSite(u||'https://neithal-lnvest.example/')}
 box.oninput=ev=>{if(ev.target.id==='labUrl'){labUrl=ev.target.value;readNow()}}

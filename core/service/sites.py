@@ -4,7 +4,6 @@ A timed look happens only for a site an officer agreed to watch, only until the 
 import hashlib,json,re,threading,time
 from datetime import datetime,timedelta,timezone
 from typing import Literal
-from urllib.parse import urlsplit
 from fastapi.responses import JSONResponse,Response
 from pydantic import BaseModel,Field
 from . import connectors,lab,notices,rules
@@ -14,11 +13,11 @@ class Review(BaseModel):
     answer:Literal['accepted','changed','rejected','examine','benign'];type:str=Field('',max_length=80);payment:Literal['Pending','Confirmed','Rejected']='Pending';remarks:str=Field('',max_length=1000);flags:dict[str,Literal['confirmed','rejected']]=Field({},max_length=90);expectedVersion:int=Field(0,ge=0)
 class Watch(BaseModel): url:str=Field(max_length=2000);yes:bool=False;every:int=Field(ge=1,le=10080);days:int=Field(ge=1,le=30)
 class Risk(BaseModel): text:str=Field('',max_length=60000);settings:dict|None=None
-MOST,HOUR=20,60
+MOST,HOUR,MANY=20,60,3000
 SAID={'accepted':'agreed with the suggestion','changed':'chose another kind','rejected':'said the suggestion is wrong','examine':'asked for a further look','benign':'marked it as genuine'}
-def add(app,store,shots,data,load,sites_of):
+def add(app,store,shots,data):
     from .app import Problem
-    file=data/'risk.yaml';lock=threading.Lock();kept={};index={};made={};stop=threading.Event();busy=set()
+    file=data/'risk.yaml';lock=threading.Lock();kept={};made={};stop=threading.Event();busy=set()
     # ---- Red-flag settings: a plain text file, like the weights ----
     def settings():
         """Reads the file again only after it changed. A change made outside KAVAL is written in the history."""
@@ -30,13 +29,17 @@ def add(app,store,shots,data,load,sites_of):
                 if old!=x: store.remember('risk',json.dumps(x,ensure_ascii=False),'red flags changed',{'changes':changes(old,x),'where':'in the file, outside KAVAL'})
                 kept.update(digest=d,now=x,wrong=wrong)
             return kept['now'],kept['wrong'],kept['digest']
+    def settings_are():
+        """Which red-flag settings are in use: a number that goes up with every change, the day, and a fingerprint."""
+        s=settings()[0];n,at=store.times('red flags changed');return {'version':n+1,'at':at,'print':hashlib.sha256(json.dumps(s,sort_keys=True).encode()).hexdigest()[:12]}
+    app.state.risk_text=lambda:rules.call('riskText',settings()[0])
     def changes(a,b):
         out=[f'{k}: {a["weights"].get(k)} to {v}' for k,v in b['weights'].items() if a['weights'].get(k)!=v]+[f'level {k}: {a["levels"].get(k)} to {v}' for k,v in b['levels'].items() if a['levels'].get(k)!=v]
         for k,t in (('flags','flag'),('types','website type'),('gateways','payment company'),('barred','company not approved')):
             x,y={i['name']:i for i in a[k]},{i['name']:i for i in b[k]};out+=[f'{t} added: {n}' for n in y if n not in x]+[f'{t} removed: {n}' for n in x if n not in y]+[f'{t} changed: {n}' for n in y if n in x and x[n]!=y[n]]
         return out[:60]
     def shown():
-        s,wrong,_=settings();return {'settings':s,'wrong':wrong,'file':str(file),'text':file.read_text(encoding='utf8',errors='replace'),**rules.call('riskChoices',s)}
+        s,wrong,_=settings();return {'settings':s,'is':settings_are(),'wrong':wrong,'file':str(file),'text':file.read_text(encoding='utf8',errors='replace'),**rules.call('riskChoices',s)}
     @app.get('/api/v1/risk')
     def see_risk(u=need('read')): return shown()
     @app.post('/api/v1/risk')
@@ -52,19 +55,17 @@ def add(app,store,shots,data,load,sites_of):
         return shown()
     # ---- What the complaints say about each site and payment ID ----
     def told():
-        for b in store.batches():
-            if b['id'] not in index: index[b['id']]=[{'batch':b['id'],'id':r['id'],'type':r['type']['id'],'typeLabel':r['type']['label'],'story':hashlib.sha256(r['story'].encode()).hexdigest()[:16],'sites':sites_of(r),'ids':[f['value'] for f in r['findings'] if f['kind'] in('upi','account','crypto') and f['status']!='excluded']} for r in load(b['id'])['rows']]
-        rows=list({(r['id'],r['story']):r for b in index.values() for r in b}.values());by,ids={},{}
+        rows=list({(r['id'],r['story']):{**r,'batch':b} for b,f in app.state.files_read().items() for r in f['rows']}.values());by,ids,pages={},{},{p for r in rows for p in r['pages']}
         for r in rows:
             for h in r['sites']: by.setdefault(h,[]).append({k:r[k] for k in ('id','batch','type','typeLabel')})
             for v in set(r['ids']): ids[v]=ids.get(v,0)+1
-        return by,ids
-    app.state.forget_site_index=lambda id:index.pop(id,None)
+        return by,ids,pages
     def internal():
         """Notices approved here, and complaints an officer flagged, for each site."""
         out={}
         for p in store.papers():
-            h=(urlsplit(p['data'].get('url','')).hostname or '').removeprefix('www.') if p['kind']=='notice' and p['state'] in('approved','old') else ''
+            try: h=lab.parse(p['data'].get('url',''))[1] if p['kind']=='notice' and p['state'] in('approved','old') else ''
+            except lab.LabError: h=''
             if h: out.setdefault(h,[]).append({'kind':'notice','what':'Notice','ref':p['ref'],'at':p['data'].get('approvedAt') or p['at']})
         return out
     def add_missing_facts():
@@ -76,12 +77,19 @@ def add(app,store,shots,data,load,sites_of):
         s,_,digest=settings();k=(store.version(),digest,json.dumps(app.state.weights()[0]))
         with lock:
             if made.get('key')==k: return made['table']
-        add_missing_facts();by,ids=told();inside,answers,watches,facts=internal(),store.reviews(),store.watches(),store.facts();caps={}
+        add_missing_facts();by,ids,pages=told();inside,answers,watches,facts=internal(),store.reviews(),store.watches(),store.facts();caps={}
         for c in store.latest_captures(): caps.setdefault(c['host'],c)
+        added={}
+        for x in store.proofs(): x['scope']=='site' and added.setdefault(x['subject'],[]).append({k:x[k] for k in('id','name','reference','withdrawn') if k in x})
+        seen={}
+        for x in store.numbered():
+            if x['state']=='kept':
+                for h in dict.fromkeys([*([x['lead']['value']] if x['lead']['kind']=='site' else []),*x['sites']]): seen.setdefault(h,[]).append({k:x[k] for k in('number','at','by','label')})
         rows=[]
-        for h in [*caps,*sorted(set(by)-set(caps))][:1000]:
-            f=facts.get(h,[]);rows.append({'host':h,'capture':caps.get(h),'facts':f[-1] if f else None,'past':f[:-1],'complaints':by.get(h,[]),'internal':inside.get(h,[]),'review':answers.get(h),'watch':watches.get(h)})
-        t=rules.call('siteTable',{'sites':rows,'records':store.source_records(connectors.switched_off(store)),'watchlist':rules.listed(),'i4c':store.checks(),'settings':s,'weights':app.state.weights()[0],'mentions':ids})
+        known=[*caps,*sorted(set(by)-set(caps)-pages,key=lambda h:(-len(by[h]),h))] # the most named first, in case the list must be cut
+        for h in known[:MANY]:
+            f=facts.get(h,[]);rows.append({'host':h,'capture':caps.get(h),'facts':f[-1] if f else None,'past':f[:-1],'complaints':by.get(h,[]),'internal':inside.get(h,[]),'review':answers.get(h),'watch':watches.get(h),'proofs':added.get(h,[]),'finds':seen.get(h,[])})
+        t=rules.call('siteTable',{'sites':rows,'records':store.source_records(connectors.switched_off(store)),'watchlist':rules.listed(),'i4c':store.checks(),'settings':s,'weights':app.state.weights()[0],'mentions':ids,'apart':store.cuts('sites'),'settingsIs':settings_are()});t['more']=max(0,len(known)-MANY)
         with lock: made.update(key=k,table=t)
         return t
     app.state.site_table=table
@@ -104,18 +112,30 @@ def add(app,store,shots,data,load,sites_of):
     def watch_view(w): return w and {**{k:v for k,v in w.items() if k not in('byId','base','next')},'in':max(0,round(w['next']-time.time())) if w['state']=='on' else None}
     @app.get('/api/v1/sites')
     def all_sites(u=need('read')):
-        t=table();w=store.watches();return {'sites':[{**{k:p[k] for k in SHORT},'watch':watch_view(w.get(p['host'])),'status':p['status'],'black':p['blacklist']['label'],'type':{k:p['type'][k] for k in('id','label','sure')},'mode':p['payment']['mode'],'hosting':p['about'].get('hosting') or '','days':(p['age'] or {}).get('days'),'visit':p['outcome'].get('phone',{}).get('label',''),'marks':{f['id']:('l' if f.get('light') else 'y') if f['state']=='yes' and f['said']!='rejected' else 'n' if f['state'] in('no','yes') else 'u' if f['state']=='unknown' else 'a' for f in p['flags']}} for p in t['sites']],'links':t['links'],'clusters':t['clusters'],'alerts':store.alerts()}
+        t=table();w=store.watches();return {'sites':[{**{k:p[k] for k in SHORT},'watch':watch_view(w.get(p['host'])),'status':p['status'],'black':p['blacklist']['label'],'type':{k:p['type'][k] for k in('id','label','sure')},'mode':p['payment']['mode'],'hosting':p['about'].get('hosting') or '','days':(p['age'] or {}).get('days'),'visit':p['outcome'].get('phone',{}).get('label',''),'marks':{f['id']:('l' if f.get('light') else 'y') if f['state']=='yes' and f['said']!='rejected' else 'n' if f['state'] in('no','yes') else 'u' if f['state']=='unknown' else 'a' for f in p['flags']}} for p in t['sites']],'links':t['links'],'clusters':t['clusters'],'more':t['more'],'alerts':store.alerts()}
     @app.get('/api/v1/sites.{kind}')
     def export(kind:Literal['xlsx','csv'],host:str='',u=need('download')):
         t=table()['sites'];rows=[p for p in t if p['host'] in host.split(',')] if host else t;x=rules.call('siteRows',rows);body=notices.sites_book(x) if kind=='xlsx' else notices.results_csv(x)
         store.log('download',{'what':'websites','sites':len(rows),'digest':hashlib.sha256(body).hexdigest()},u);return Response(body,media_type='text/csv' if kind=='csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="KAVAL-websites-{now()[:10]}.{kind}"'})
-    @app.get('/api/v1/sites/{host}')
-    def site(host:str,u=need('read')):
+    # ---- Every change that was seen, by hand or on a timer ----
+    def all_changes(hosts=()):
+        add_missing_facts();warned={}
+        for a in store.alerts(100000): warned.setdefault(a['host'],[]).append(a)
+        return rules.call('changeRows',[{'host':h,'facts':f,'alerts':warned.get(h,[])} for h,f in store.facts().items() if len(f)>1 and (not hosts or h in hosts)])
+    app.state.site_changes=all_changes
+    @app.get('/api/v1/changes.{kind}')
+    def export_changes(kind:Literal['xlsx','csv'],host:str='',u=need('download')):
+        x=all_changes(host.split(',') if host else ());body=notices.changes_book(x) if kind=='xlsx' else notices.results_csv(x)
+        store.log('download',{'what':'website changes','changes':len(x['rows']),'digest':hashlib.sha256(body).hexdigest()},u);return Response(body,media_type='text/csv' if kind=='csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="KAVAL-website-changes-{now()[:10]}.{kind}"'})
+    @app.get('/api/v1/sites/{host:path}')
+    def site(host:str,u=need('read')): return view(host)
+    def view(host):
         p=one(host);f=store.facts().get(host,[]);past=[]
         if len(f)>1: past=[{'at':b['at'],'id':b['id'],'timed':bool(b.get('timed')),'changes':c} for b,c in zip(f[1:],rules.call('changesOf',f))]
-        return {**p,'watch':watch_view(store.watches().get(host)),'looks':[{'at':x['at'],'id':x['id'],'outcome':x['outcome'],'verdict':x['verdict'],'shot':x['shot']} for x in f],'history':past[::-1],'alerts':[a for a in store.alerts() if a['host']==host],'choices':rules.call('riskChoices',settings()[0])['types']}
+        return {**p,'watch':watch_view(store.watches().get(host)),'looks':[{'at':x['at'],'id':x['id'],'outcome':x['outcome'],'verdict':x['verdict'],'shot':x['shot']} for x in f],'history':past[::-1],'proofs':app.state.proofs('site',host),'alerts':[a for a in store.alerts() if a['host']==host],'choices':rules.call('riskChoices',settings()[0])['types']}
+    app.state.site_view=view
     # ---- The officer's answer. The suggestion stays visible beside it. ----
-    @app.post('/api/v1/sites/{host}/review')
+    @app.post('/api/v1/sites/{host:path}/review')
     def review(host:str,d:Review,u=need('decide')):
         p=one(host);types={t['id'] for t in rules.call('riskChoices',settings()[0])['types']};remarks=d.remarks.strip();kind=p['type']['id'] if d.answer=='accepted' else 'genuine' if d.answer=='benign' else d.type if d.answer in('changed','examine') else ''
         if not p['opened']: raise Problem(422,'not-opened','Check this website first. Then decide.',['answer'])
@@ -125,12 +145,12 @@ def add(app,store,shots,data,load,sites_of):
         if d.answer!='accepted' and len(remarks)<3: raise Problem(422,'missing','Write a short remark that says why.',['remarks'])
         raised={f['id'] for f in p['flags'] if f['state']=='yes'}
         if set(d.flags)-raised: raise Problem(422,'invalid','Only a warning that KAVAL raised can be confirmed or rejected.',['flags'])
-        seen={'percent':p['percent'],'level':p['levelText'],'count':p['count'],'checks':p['checks'],'suggested':p['type']['label']}
-        try: store.review(host,{'answer':d.answer,'type':kind,'payment':d.payment,'remarks':remarks,'flags':d.flags,'capture':p['id'],'shot':p['shot'],'saw':seen},d.expectedVersion,{'answer':SAID[d.answer],'type':kind,'suggested':p['type']['id'],'flags':d.flags,'payment':d.payment,'remarks':remarks,'capture':p['id'],'percent':p['percent']},u)
+        seen={'percent':p['percent'],'level':p['levelText'],'count':p['count'],'checks':p['checks'],'suggested':p['type']['label'],'settings':p['settings']}
+        try: store.review(host,{'answer':d.answer,'type':kind,'payment':d.payment,'remarks':remarks,'flags':d.flags,'capture':p['id'],'shot':p['shot'],'saw':seen},d.expectedVersion,{'answer':SAID[d.answer],'type':kind,'suggested':p['type']['id'],'flags':d.flags,'payment':d.payment,'remarks':remarks,'capture':p['id'],'percent':p['percent'],'settings':p['settings']['version'],**({'was':SAID[p['review']['answer']]+(', '+p['review']['type'] if p['review'].get('type') else '')} if p['review'] else {})},u)
         except Conflict: raise Problem(409,'changed','Someone else answered for this site. The page has been refreshed. Read it and answer again.')
         return site(host,u)
     # ---- Watching a site ----
-    @app.post('/api/v1/sites/{host}/watch')
+    @app.post('/api/v1/sites/{host:path}/watch')
     def begin(host:str,d:Watch,u=need('lab')):
         try: url,name,practice=lab.parse(d.url)
         except lab.LabError as x: raise Problem(422,'not-allowed',str(x),['url'])
@@ -141,7 +161,7 @@ def add(app,store,shots,data,load,sites_of):
         if not practice and d.every<HOUR: raise Problem(422,'invalid','A real website is opened at most once an hour.',['every'])
         if sum(w['state']=='on' for h,w in store.watches().items() if h!=host)>=MOST: raise Problem(422,'too-many',f'KAVAL watches at most {MOST} sites at a time. Stop one first.')
         until=(datetime.now(timezone.utc)+timedelta(days=d.days)).isoformat(timespec='seconds').replace('+00:00','Z');store.watch(host,{'url':url,'practice':practice,'yes':practice or d.yes,'every':d.every,'until':until,'black':p['blacklist']['label'],'near':[l['host'] for l in p['links']]},time.time()+d.every*60,u);return site(host,u)
-    @app.post('/api/v1/sites/{host}/unwatch')
+    @app.post('/api/v1/sites/{host:path}/unwatch')
     def end(host:str,u=need('lab')):
         try: store.unwatch(host,'Stopped by '+u['name'],u)
         except KeyError: raise Problem(404,'not-found','Nobody is watching this site.')

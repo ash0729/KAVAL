@@ -1,10 +1,43 @@
-"""The official list of requirements, point by point, against what KAVAL does today. Writes docs/TRACKER.md and docs/KAVAL-Tracker.xlsx.
+"""Two official lists, point by point, against what KAVAL does today: the hackathon brief for cyber patrolling, and the list for police cases. Writes docs/TRACKER.md and docs/KAVAL-Tracker.xlsx.
 Run: python scripts/tracker.py. Change a state here only after the code and its test say so."""
 import re
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 D,P,N='Done','Partly','Not yet'
-ABOUT='State on 25 December 2026, version 9. "Done" means it is built and a test in this project checks it. Every test uses invented records. No officer has tried it on a real case yet.'
+ABOUT='State on 26 December 2026, version 10. "Done" means it is built and a test in this project checks it. Every test uses invented records. No officer has tried it on a real case yet.'
+BRIEF=[
+('Reading what comes in',[
+('(a)','Daily complaint files (XLSX, CSV) with “Crime Additional Information” and the suspect details','M',D,'Up to 5,000 rows a file. Repeated rows are left out, and a bad line is left out with its reason while the rest go in.','KAVAL is not connected to the portal. An officer brings the file.'),
+('(b)','Find websites, social profiles, Telegram and WhatsApp names, e-mail, phones, payment IDs and links, and other identifiers, with patterns, language rules and local AI','M',D,'All of them, in Tamil, English and Tamil in English letters. The local AI only fills a form or points at words.','In 36 new stories it found 35 of 40 clues. The Proof page lists the misses.'),
+('(c)','Compare with what the office knows. New, previously reported, blacklisted, under monitoring, previously actioned, genuine','M',D,'Every clue remembers the complaints, notices, patrols and lists it was in before. All six states are shown with the reason.',''),
+]),('Looking at a website',[
+('(d)','A controlled visit: picture, first and last address, time, answer code, redirects, SHA-256, text, forms, login and payment pages, contacts. Ten ways to fail, each with its name','M',D,'Opens a page as a computer and as a phone, only after a yes. A test runs all ten failures from the browser to the table.','Pages behind a login or a robot check are named and left alone.'),
+('(e)','Registrar, dates, state, abuse and legal contact, DNS, name and mail servers, address, hosting, network, CDN, certificate, permitted history','M',P,'All fields the public registers answer, with what is missing said openly.','History comes only from KAVAL’s own checks. No outside DNS history is connected.'),
+('(f)','Blacklists with source, date, reason and reliability, earlier complaints and takedowns, related sites. Five states','M',P,'Any list the office may use can be loaded as a file. All five states work. “Not found” is never called safe.','The real lists of SEBI, RBI and others are not in it yet.'),
+]),('Money',[
+('(g)','How a site takes money. Sixteen payment warnings','M',D,'14 ways of paying. Each of the 16 warnings has one page that must raise it and one that must not.','“Payment company not approved” waits for a person unless the Wing wrote it on its own list.'),
+('(h)','A payment risk score with all its parts','M',D,'Apart from the score of the site, with every reason and pending, confirmed or rejected.',''),
+]),('Judging',[
+('(i)','Red flags in four groups','M',D,'45 checks: name and server, page, payment, links. Each ends as yes, no, unknown or “does not apply”, with its reason.',''),
+('(j)','Number of flags, checks that applied, points, percentage, level and reasons. The Wing can change them','M',D,'The settings have a version, a date and a short print, and every answer says which one it used.','The percentage counts checks. It is not a measure of guilt.'),
+('(k)','21 kinds of website','M',D,'KAVAL suggests 20 of them with the reason. “Other” is left to the officer.',''),
+('(l)','Accept, reject, change, choose, examine further, genuine, remarks, evidence, single flags','M',D,'The history keeps the answer before and after. Evidence files get a SHA-256 and are withdrawn, never deleted.',''),
+]),('Joining and keeping',[
+('(m)','Related names, shared servers, earlier addresses, groups, certificates, owners, payment details, redirects. False links can be checked','M',D,'Weak clues never join two sites alone. An officer can take out a wrong link and put it back, with a reason.','Earlier addresses come from KAVAL’s own checks.'),
+('(n)','Evidence for each site: addresses, picture, time, title, text, payment details, QR picture, HTML, source','M',D,'One ZIP for each site, with a list of SHA-256 codes.',''),
+('(o)','Drafts under Section 79(3)(b), in DOCX and PDF','M',D,'Twelve checks and a second person before a draft exists. Nothing is sent.','The legal words are a placeholder. The Legal Cell must write them.'),
+('(p)','Watch eleven things and warn. Save as CSV and XLSX','M',D,'Each of the eleven changes has its own test. Changes have a table of their own.','It watches only while KAVAL is open.'),
+('C','One record for each website','M',D,'One line for each site in Excel and CSV.',''),
+('D','Local, explained, and decided by people','M',D,'Works offline. Two things go online, both after a yes.',''),
+]),('Beyond the brief: patrol before a complaint',[
+('P1','Six kinds of scam: trading, banking, loans, jobs, shopping, bills and refunds','O',D,'1 million invented lines take 5 to 8 seconds. No site is opened.','New posts, written after the rules: 15 of 30 found for the first two, 19 of 48 for the other four. No honest post was listed.'),
+('P2','Findings with a number of their own, linked later to a real complaint','O',D,'PF-0001 and so on. When a complaint names the same clue, KAVAL offers the link and an officer makes it.',''),
+('P3','A daily search for new sites','O',P,'Reads the names in one public record of certificates, after a yes.','It sees names only, and only certificates of Let’s Encrypt.'),
+('P4','Posts from social networks and message apps','O',P,'Reads a list the officer brings.','No network is connected. Each has its own terms and costs.'),
+('P5','Open the best findings automatically, within limits','O',N,'An officer opens each one with a yes.','Needs a decision by the Wing.'),
+('P6','A larger local AI that can use tools','O',N,'Fixed rules do this work.','Needs a download of about 5 GB.'),
+('P7','Notices for a patrol finding without a complaint','O',N,'KAVAL refuses.','A legal question. The Legal Cell must answer it first.'),
+])]
 LIST=[
 ('1. Signing in',[
 ('1.1','Sign in with a name and a password before any case data','M',D,'Nothing is shown before the sign-in. Practice people sign in with one press, only in a practice copy.',''),
@@ -106,11 +139,15 @@ NEXT=[
 ('Scanned pages (6)','Optional in the official list.','A download'),
 ('Encrypted data file (16)','Until then, BitLocker does it for the whole disk.','A small download'),
 ]
-rows=[r for _,l in LIST for r in l];count=lambda s,k=None:sum(r[3]==s and (k is None or r[2]==k) for r in rows)
-SUM=f'{len(rows)} points: {count(D)} done, {count(P)} partly, {count(N)} not yet. Of the {sum(r[2]=="M" for r in rows)} that are mandatory, {count(D,"M")} are done and {count(P,"M")} are partly done.'
+def summary(l):
+    rows=[r for _,x in l for r in x];count=lambda s,k=None:sum(r[3]==s and (k is None or r[2]==k) for r in rows)
+    return f'{len(rows)} points: {count(D)} done, {count(P)} partly, {count(N)} not yet. Of the {sum(r[2]=="M" for r in rows)} that are asked for, {count(D,"M")} are done and {count(P,"M")} are partly done.'
+SUM,SUMB=summary(LIST),summary(BRIEF)
 def md():
-    o=['# KAVAL and the official list','',ABOUT,'','**'+SUM+'**','','This follows “AI Investigation Chat & CoWork System, Functional Requirements”. The words here are shorter than the official ones. `scripts/tracker.py` writes this page and `KAVAL-Tracker.xlsx`.','']
-    for h,l in LIST: o+=['## '+h,'','| No. | What is asked | State | What KAVAL does | What is missing |','|---|---|---|---|---|']+[f'| {i} | {a}{" (optional)" if k=="O" else ""} | {"**"+s+"**" if s!=D else s} | {w} | {m} |' for i,a,k,s,w,m in l]+['']
+    o=['# KAVAL and the two official lists','',ABOUT,'','The words here are shorter than the official ones. `scripts/tracker.py` writes this page and `KAVAL-Tracker.xlsx`.','','# The hackathon brief, (a) to (p)','','**'+SUMB+'**','']
+    for h,l in [*BRIEF,(None,None),*LIST]:
+        if not h: o+=['# The list for police cases','','**'+SUM+'**','','This follows “AI Investigation Chat & CoWork System, Functional Requirements”.',''];continue
+        o+=['## '+h,'','| No. | What is asked | State | What KAVAL does | What is missing |','|---|---|---|---|---|']+[f'| {i} | {a}{" (optional)" if k=="O" else ""} | {"**"+s+"**" if s!=D else s} | {w} | {m} |' for i,a,k,s,w,m in l]+['']
     o+=['## What to build next, in this order','','| | Step | Why | What it needs |','|---|---|---|---|']+[f'| {i} | {a} | {b} | {c} |' for i,(a,b,c) in enumerate(NEXT,1)]+['']
     (ROOT/'docs/TRACKER.md').write_text('\n'.join(o),encoding='utf8',newline='\n')
 def xlsx():
@@ -130,8 +167,9 @@ def xlsx():
                 if at and c==at: k.fill=PatternFill('solid',fgColor=paint[v][0]);k.font=Font(name='Segoe UI',size=10.5,bold=True,color=paint[v][1])
             s.row_dimensions[r].height=15.5*max(1,*(1+int(len(str(v or ''))*1.06)//x for v,x in zip(b,wide)))+6
         s.freeze_panes=s.cell(top+1,1);s.auto_filter.ref=f'A{top}:{chr(64+len(heads))}{top+len(body)}';s.page_setup.orientation='landscape';s.page_setup.paperSize=9;s.page_setup.fitToWidth=1;s.page_setup.fitToHeight=0;s.sheet_properties.pageSetUpPr.fitToPage=True;s.print_title_rows=f'{top}:{top}';return top
-    a=w.active;a.title='Official list';body=[(h.split('. ',1)[1],i,q,'Mandatory' if k=='M' else 'Optional',s,d or None,m or None) for h,l in LIST for i,q,k,s,d,m in l]
-    top=sheet(a,'KAVAL and the official list',[SUM,ABOUT],['Part','No.','What is asked','Need','State','What KAVAL does','What is missing'],[24,11,46,12,11,50,46],body,5);v=DataValidation(type='list',formula1=f'"{D},{P},{N}"');a.add_data_validation(v);v.add(f'E{top+1}:E{top+len(body)}')
+    for n,(name,title,l,total) in enumerate((('Hackathon brief','KAVAL and the hackathon brief',BRIEF,SUMB),('Police cases','KAVAL and the list for police cases',LIST,SUM))):
+        a=w.create_sheet(name) if n else w.active;a.title=name;body=[(h.split('. ',1)[-1],i,q,'Mandatory' if k=='M' else 'Optional',s,d or None,m or None) for h,x in l for i,q,k,s,d,m in x]
+        top=sheet(a,title,[total,ABOUT],['Part','No.','What is asked','Need','State','What KAVAL does','What is missing'],[24,11,46,12,11,50,46],body,5);v=DataValidation(type='list',formula1=f'"{D},{P},{N}"');a.add_data_validation(v);v.add(f'E{top+1}:E{top+len(body)}')
     b=w.create_sheet('Next steps');sheet(b,'What to build next',['In this order. The first four need no download.'],['','Step','Why','What it needs'],[6,56,62,40],[(i,*x) for i,x in enumerate(NEXT,1)])
     w.save(ROOT/'docs/KAVAL-Tracker.xlsx')
-if __name__=='__main__': md();xlsx();print(SUM)
+if __name__=='__main__': md();xlsx();print(SUMB);print(SUM)

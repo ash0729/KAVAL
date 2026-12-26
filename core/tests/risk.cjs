@@ -63,6 +63,26 @@ test('sites are tied together by strong facts only',()=>{
  const honest=['marudham-bank.example','theni-coffee.example','cyber-safety.example'];assert(!t.links.some(l=>honest.includes(l.a)||honest.includes(l.b)),'an honest site was tied to another')
  const a=shop('One'),b=shop('Two');b.host='salem-steel.example';b.url='https://salem-steel.example/';for(const c of [a,b]){for(const v of Object.values(c.views)){v.phones=[];v.payments=[];v.finalUrl=c.url}c.about={...c.about,ns:['ns1.big-host.example','ns2.big-host.example'],ips:[c===a?'192.0.2.1':'192.0.2.2'],cert:null}}assert(!table([a,b]).links.some(l=>l.strong),'two customers of one hosting company are not one scam')
 })
+test('the same owner or an earlier server is a hint, never enough alone',()=>{
+ const two=(x,y,past=[])=>{const a=shop('One'),b=shop('Two');b.host='salem-steel.example';b.url='https://salem-steel.example/';for(const [c,more] of [[a,x],[b,y]]){for(const v of Object.values(c.views)){v.phones=[];v.payments=[];v.finalUrl=c.url}c.about={...c.about,ns:[],registrar:'',registrant:'',cert:null,...more}}a.with={past};return table([a,b])}
+ const own=two({registrant:'Mullai Web Works',ips:['192.0.2.1']},{registrant:'MULLAI WEB-WORKS',ips:['192.0.2.2']});assert.equal(own.links.length,1);assert.deepEqual(own.links[0].why.map(w=>w.kind),['owner']);assert.equal(own.links[0].strong,false);assert.equal(own.clusters.length,0)
+ const old=two({ips:['192.0.2.1']},{ips:['192.0.2.2']},[{host:'kovai-looms.example',id:'V-1',at:'2026-12-01T00:00:00Z',live:true,ips:['192.0.2.2'],ns:[],mx:[],asn:'',cdn:'',payments:[],accounts:[],wallets:[],gateways:[],phones:[]}]);assert.deepEqual(old.links[0].why.map(w=>[w.kind,w.value]),[['oldip','192.0.2.2']]);assert.equal(old.links[0].strong,false)
+ const front=two({ips:['192.0.2.1']},{ips:['192.0.2.2']},[{host:'kovai-looms.example',id:'V-1',at:'2026-12-01T00:00:00Z',live:true,ips:['192.0.2.2'],ns:[],mx:[],asn:'',cdn:'Cloudflare',payments:[],accounts:[],wallets:[],gateways:[],phones:[]}]);assert.equal(front.links.length,0,'a shared front hides the real server')
+})
+test('an officer can say that two sites do not belong together',()=>{
+ const t=table(RECORDED.captures.map(copy)),l=t.links.find(l=>l.strong),cut=table(RECORDED.captures.map(copy),{apart:[{a:l.b,b:l.a,reason:'One printer made both pages',by:'Officer A',at:'2026-12-26T00:00:00Z'}]})
+ assert(!cut.links.some(x=>[x.a,x.b].sort().join()===[l.a,l.b].sort().join()));assert.equal(cut.apart.length,1);const p=cut.sites.find(s=>s.host===l.a);assert.equal(p.cut[0].host,l.b);assert.match(p.cut[0].reason,/printer/);assert(!p.links.some(x=>x.host===l.b))
+ const r=K.siteRows([p]);assert.match(r.rows[0][r.head.indexOf('Links an officer took out')],/printer.*Officer A/)
+})
+test('every way of paying in the brief is read from a page',()=>{
+ const WAY={upi:['Pay to kovai.looms@okaxis',{payments:['kovai.looms@okaxis']}],'upi-qr':['Scan to pay',{qr:[{says:'upi://pay?pa=kovai.looms@okaxis&pn=Kovai Looms'}]}],bank:['Account number 123456789012, IFSC SBIN0001234'],imps:['Send by NEFT to our bank'],netbank:['Choose how to pay\nUPI\nNet Banking'],card:['We accept credit card payments'],gateway:['Pay now',{formsTo:['checkout.razorpay.com']}],wallet:['Pay with PhonePe'],crypto:['Deposit USDT to start'],gift:['Pay with Google Play cards'],link:['Pay here',{pays:[{url:'https://pay.salem-steel.example/x',host:'pay.salem-steel.example',text:'Pay'}]}],qr:['Scan this',{qr:[{says:''}]}],foreign:['Send money through Western Union']}
+ for(const [id,[text,more]] of Object.entries(WAY)){const m=K.moneyOf(shop(text,more||{}));assert(m.modes.some(x=>x.id===id),id+' was not read: '+m.modes.map(x=>x.id));assert.equal(m.modes.find(x=>x.id===id).label,K.riskChoices().modes[id])}
+ for(const t of ['Never share your net banking password with anyone','Our branch opens at ten','This saree is by hand'])assert(!K.moneyOf(shop(t)).modes.some(x=>x.id==='netbank'),t)
+})
+test('changes are listed for a table, newest first',()=>{
+ const f=RECORDED.earlier.concat(RECORDED.captures).filter(c=>c.host==='vaigai-gold.example').map(c=>K.keyFacts(c)),t=K.changeRows([{host:'vaigai-gold.example',facts:f,alerts:[]}]);assert.equal(t.head.length,t.wide.length);assert(t.rows.length>2);assert(t.rows.every(r=>r.length===t.head.length&&r[1]==='vaigai-gold.example'))
+ const w=K.changeRows([{host:'x',facts:f,alerts:[{capture:f.at(-1).id,before:'V-0',seen:'Officer A',changes:[{label:'Blacklist status',from:'No',to:'Yes',big:true}]}]}]);assert.deepEqual(w.rows.at(0).slice(2,6),['Blacklist status','No','Yes','Yes']);assert.equal(w.rows[0].at(-1),'Officer A')
+})
 test('changes between two looks are named, and small ones are small',()=>{
  const a=K.keyFacts(RECORDED.earlier[0]),b=K.keyFacts(RECORDED.captures.find(c=>c.host==='vaigai-gold.example')),x=K.siteChanges(a,b),ids=x.map(c=>c.id);assert(ids.includes('payment')&&ids.includes('hosting'),ids);assert(x.find(c=>c.id==='payment').big);assert.deepEqual(K.siteChanges(b,b),[])
  const c={...b,ips:['192.0.2.99']};assert(K.siteChanges(b,c).every(z=>!z.big),'a new address at the same company is not an alarm')

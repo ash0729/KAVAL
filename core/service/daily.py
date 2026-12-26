@@ -12,8 +12,8 @@ from .store import now
 IST=timezone(timedelta(hours=5,minutes=30));DAY=86_400_000;TILE=256 # the record keeps 256 certificates in one small file
 AMOUNTS={'some':1_000_000,'more':5_000_000,'all':0};LINES=16;TRIES,AGAIN=3,1800 # 40 lines at once were too many for the record
 NAME=re.compile(r'(?:\*\.)?(?=.{4,253}$)[a-z0-9_-]+(?:\.[a-z0-9_-]+)+')
-class Plan(BaseModel): on:bool;yes:bool=False;hour:int=Field(9,ge=0,le=23);amount:Literal['some','more','all']='some';kinds:list[str]=Field(['banking','trading'],min_length=1,max_length=4)
-class Once(BaseModel): yes:bool=False;amount:Literal['some','more','all']='some';kinds:list[str]=Field(['banking','trading'],min_length=1,max_length=4)
+class Plan(BaseModel): on:bool;yes:bool=False;hour:int=Field(9,ge=0,le=23);amount:Literal['some','more','all']='some';kinds:list[str]=Field(['banking','trading'],min_length=1,max_length=6)
+class Once(BaseModel): yes:bool=False;amount:Literal['some','more','all']='some';kinds:list[str]=Field(['banking','trading'],min_length=1,max_length=6)
 def path(n):
     """The record writes a number as a folder path: 1234067 is x001/x234/067."""
     p=[f'{n%1000:03}'];n//=1000
@@ -149,7 +149,7 @@ def add(app,store,data,known):
     def off(): return 'record' in connectors.switched_off(store)
     def check_kinds(k):
         if off(): raise Problem(409,'switched-off','An administrator switched this connection off.')
-        if set(k)-{x['id'] for x in rules.patrol_kinds()}: raise Problem(422,'invalid','Choose trading or banking.',['kinds'])
+        if set(k)-{x['id'] for x in rules.patrol_kinds()}: raise Problem(422,'invalid','Choose a category from the list.',['kinds'])
         return [x['id'] for x in rules.patrol_kinds() if x['id'] in k]
     def save(j,found,u):
         r=j['reading'];old=store.record_targets();said=store.finds([t['id'] for x in found for t in x['targets']]);fresh=[(x['category'],t) for x in found for t in x['targets'] if t['id'] not in old and (said.get(t['id']) or {}).get('state','open')=='open']

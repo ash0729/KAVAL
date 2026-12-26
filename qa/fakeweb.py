@@ -7,7 +7,13 @@ from core.service import net
 from core.service.app import create
 HOME=f'127.{1+os.getpid()%200}.{1+os.getpid()//200%200}.7';PORT=8080;got=[];quiet={'host':''}
 SHOP='<title>Ramu Stores</title><h1>Ramu Stores, Salem</h1><p>Rice, dal, oil and soap. We are open from nine to nine on every day except Sunday. Come and see us near the old bus stand.</p>'
-def page(host,phone):
+# One name for each way a visit can fail: the answer, the title and the words of the page.
+CLOSED={'robot-check.in':(200,'Just a moment','Checking your browser before you go on.'),'members-area.in':(401,'Members','Please log in to continue.'),'quiet-profile.in':(200,'Profile','This account is private.'),'shut-account.in':(200,'Account','This account has been suspended.'),'keep-out.in':(403,'Forbidden','You have no access.'),'not-here.in':(451,'Not here','This page is not available in your country.'),'slow-answer.in':(504,'Gateway','No answer came in time.'),'for-sale.in':(200,'For sale','This domain is for sale.')}
+def page(host,phone,path='/'):
+    if host in CLOSED: s,t,w=CLOSED[host];return s,{},f'<title>{t}</title><h1>{t}</h1><p>{w}</p>'
+    # Two people's pages on one big service, and a page that needs a sign-in. The real services are never asked: the wall in walled.py stands in between.
+    if host=='linktr.ee': return (200,{},{'/sbi-kyc-update':'<title>SBI KYC</title><h1>Update your KYC today</h1><p>Pay the fee to kyc.help@ybl and write your card number here.</p><form><label>Debit card number<input name=card></label><label>OTP<input name=otp></label></form>','/erode-chess-club':'<title>Erode chess club</title><h1>We play every Sunday</h1><p>Come to the town hall at ten in the morning. Children and beginners are welcome, and boards are there for everybody.</p>'}.get(path,'no such page'))
+    if host=='sharechat.com': return (302,{'Location':f'http://sharechat.com:{PORT}/login'},'') if 'login' not in path else (200,{},'<title>Login • ShareChat</title><h1>Log in to continue</h1><p>Log in to see photos and videos from your friends.</p><form><input type=password name=pass aria-label=Password></form>')
     if host in('ramu-stores.in','young-shop.in'): return 200,{},SHOP
     if host=='two-faces.in':
         return (200,{},'<title>State Bank of India</title><h1>Your account is blocked</h1><p>Update your KYC today or lose your money.</p><form><label>Debit card number<input name=card></label><label>OTP<input name=otp></label></form>') if phone else (200,{},'<title>Garden tips</title><h1>How to water a rose</h1><p>Water the roots early in the morning and never the leaves.</p>')
@@ -21,7 +27,7 @@ class Web(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         host=self.headers.get('Host','').split(':')[0].lower();got.append(('GET',host))
         if host==quiet['host']: self.close_connection=True;return # says nothing, like a server that is down
-        s,h,b=page(host,'Mobile' in self.headers.get('User-Agent',''));b=b.encode()
+        s,h,b=page(host,'Mobile' in self.headers.get('User-Agent',''),self.path.split('?')[0]);b=b.encode()
         self.send_response(s)
         for k,v in {'Content-Type':'text/html; charset=utf-8','Content-Length':str(len(b)),**h}.items(): self.send_header(k,v)
         self.end_headers();self.wfile.write(b)

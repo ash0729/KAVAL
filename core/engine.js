@@ -1,7 +1,9 @@
 // KAVAL rules engine. Classic script: no dependencies, no network, no DOM.
 // Complaint text is untrusted. It is matched and sliced here, never run or opened.
 (function(root){
-function parseCSV(s){
+// left: a list to put bad lines in, with the reason. Without it, one bad line stops everything.
+// said: a list for lines that were kept but where one box could not be read.
+function parseCSV(s,left,said=[]){
  s=s.replace(/^\uFEFF/,'')
  const rows=[], h='id,district,language,story,payee,contact,role'.split(',')
  let row=[],f='',q=false,closed=false
@@ -15,12 +17,25 @@ function parseCSV(s){
  }
  // An eighth column, date, is optional. Trends need it.
  if(rows[0]?.length===8&&rows[0][7]==='date')h.push('date')
- if(q||!rows.length||JSON.stringify(rows.shift())!==JSON.stringify(h)||!rows.length||rows.length>500)throw Error('Use the sample CSV header and 1–500 complete records.')
- const seen=new Set()
+ if(q||!rows.length||JSON.stringify(rows.shift())!==JSON.stringify(h)||!rows.length||rows.length>(left?5000:500))throw Error('Use the sample CSV header and 1–500 complete records.')
+ const seen=new Map(),asRow=r=>Object.fromEntries(h.map((k,j)=>[k,r[j]]))
+ if(left){
+  const out=[],date=v=>/^\d{4}-\d\d-\d\d$/.test(v)&&!isNaN(Date.parse(v))
+  rows.forEach((r,i)=>{
+   const n=i+2,id=(r[0]||'').slice(0,60),skip=(why,todo)=>left.push({row:n,id,why,todo}),empty=[['complaint number',0],['district',1],['story',3]].filter(([,j])=>!r[j]).map(x=>x[0])
+   if(r.length!==h.length)return skip(`It has ${r.length} boxes and the headings have ${h.length}.`,'Check the commas and quotes.')
+   if(r.some(x=>x.length>20000))return skip('One box has more than 20,000 characters.','Shorten the text.')
+   if(empty.length)return skip(`There is no ${empty.join(' and no ')}.`,'Fill it in.')
+   if(seen.has(r[0])){const [first,cells]=seen.get(r[0]);return cells===r.join('\0')?skip(`It is the same line as row ${first}.`,'Nothing to do.'):skip(`The number ${id} is already used in row ${first}, with other details.`,'Check which of the two is right.')}
+   seen.set(r[0],[n,r.join('\0')]);const x=asRow(r);if(!['victim','support','reported','unknown'].includes(x.role)){if(x.role)said.push(`Row ${n}: contact role “${x.role.slice(0,30)}” was read as unknown.`);x.role='unknown'}if(x.date&&!date(x.date)){said.push(`Row ${n}: date “${x.date.slice(0,30)}” was not understood and left blank.`);x.date=''}out.push(x)
+  })
+  if(!out.length)throw Error(`None of the ${rows.length} lines can be used. The first problem is in row ${left[0].row}: ${left[0].why}`)
+  return out
+ }
  return rows.map((r,i)=>{
  if(r.some(x=>x.length>20000))throw Error('Row '+(i+2)+' has more than 20,000 characters in one box. Shorten it and try again.')
  if(r.length!==h.length||h.length===8&&r[7]&&!(/^\d{4}-\d\d-\d\d$/.test(r[7])&&!isNaN(Date.parse(r[7])))||!r[0]||!r[1]||!r[3]||seen.has(r[0])||!['victim','support','reported','unknown'].includes(r[6]))throw Error('Check record '+(i+1)+' for missing fields, duplicate ID, invalid role or date.')
- seen.add(r[0]);return Object.fromEntries(h.map((k,j)=>[k,r[j]]))})
+ seen.set(r[0],1);return asRow(r)})
 }
 
 // ---- C1: identifiers in the narrative ----
@@ -64,8 +79,81 @@ const PLATFORM=/(?<whatsapp>whats\s?app|வாட்ஸ்அப்|வாட்
 const WHATSAPP_AFTER=/^\s*\(?(?:on|in|via)?\s*(?:whats\s?app|வாட்ஸ்அப்)(?!\s*(?:number|no\.?)?\s*[:-]?\s*\+?\d)/i
 const TELEGRAM_AFTER=/^\s*\(?(?:on|in|via)?\s*(?:telegram|tg\b|டெலிகிராம்)/i
 
+// ---- Big services that let anybody make a page, a form, a file, a pay link or a short link ----
+// The service is genuine and proves nothing about the page, so KAVAL remembers the single page and never the whole service.
+// what it is|name|sites|how many parts of the path name one page. "id" means the long code in the path or after id=.
+const SHARED=new Map(`form|Google Forms|forms.gle|1
+form|Google Docs|docs.google.com|id
+page|Google Sites|sites.google.com|2
+file|Google Drive|drive.google.com|id
+app|Google Play|play.google.com|id
+form|Microsoft Forms|forms.office.com forms.microsoft.com forms.cloud.microsoft|id
+page|Linktree|linktr.ee|1
+short|a short link|bit.ly tinyurl.com t.co cutt.ly is.gd rb.gy goo.gl maps.app.goo.gl ow.ly shorturl.at tiny.cc s.id t.ly rebrand.ly bitly.ws v.gd clck.ru lnkd.in|1
+pay|Razorpay|rzp.io razorpay.me pages.razorpay.com|2
+pay|Paytm|paytm.me|1
+pay|PayPal|paypal.me|1
+pay|Instamojo|imjo.in|1
+pay|Instamojo|instamojo.com|2
+pay|PhonePe|phon.pe|1
+pay|Stripe|buy.stripe.com|1
+pay|Cashfree|payments.cashfree.com|2
+profile|Instagram|instagram.com|1
+profile|Facebook|facebook.com fb.com|1
+profile|X|x.com twitter.com|1
+profile|YouTube|youtube.com|1
+profile|YouTube|youtu.be|1
+profile|LinkedIn|linkedin.com|2
+profile|Snapchat|snapchat.com|2
+profile|Threads|threads.net threads.com|1
+profile|ShareChat|sharechat.com|2
+profile|Telegram|t.me telegram.me telegram.dog|1
+profile|WhatsApp|wa.me chat.whatsapp.com|1
+profile|WhatsApp|whatsapp.com|2`.split('\n').flatMap(l=>{const [what,name,hosts,parts]=l.split('|');return hosts.split(' ').map(h=>[h,{what,name,parts}])}))
+const SHORT_HOST=/^(?:www\.)?(?:bit\.ly|cutt\.ly|ow\.ly|t\.ly|rebrand\.ly|bitly\.ws|is\.gd|v\.gd|rb\.gy|goo\.gl|maps\.app\.goo\.gl|forms\.gle|linktr\.ee|imjo\.in|phon\.pe|youtu\.be|lnkd\.in)(?=\/|$)/i
+const ALIAS={'fb.com':'facebook.com','twitter.com':'x.com','telegram.me':'t.me','telegram.dog':'t.me','threads.com':'threads.net','api.whatsapp.com':'wa.me','forms.microsoft.com':'forms.office.com','forms.cloud.microsoft':'forms.office.com'}
+const PAGE_WORD={form:'form',page:'page',file:'file',app:'app',short:'short link',pay:'payment link',profile:'page'}
+// Pages of the service itself, which nobody else can write.
+const SERVICE_OWN=/^(?:about|accounts?|ads|api|apps|business|contact|creators?|developers?|directory|docs|download|explore|features|feed|gaming|help|hashtag|home|intent|intl|jobs|learning|legal|login|logout|messages|notifications|policies|policy|premium|press|pricing|privacy|products?|recover|results|safety|search|security|settings|signin|signup|support|terms|tos|trending|web|welcome)$/i
+const bareHost=h=>{const b=String(h).toLowerCase().replace(/^(?:www|m|mobile|web|mbasic)\./,'');return ALIAS[b]||b}
+// null, or the single page an address names: {key, service, what, word}. A key can be opened by putting https:// in front.
+function sharedPage(url){
+ const m=/^(?:https?:\/\/)?(?:[^\/?#@\s]*@)?([^\/?#:\s]+)(?::\d+)?([^?#\s]*)(\?[^#\s]*)?/i.exec(String(url??'').trim());if(!m)return null
+ const host=bareHost(m[1]),s=SHARED.get(host);if(!s)return null
+ const path=(m[2]||'').split('/').filter(Boolean),out=rest=>({key:host+'/'+rest,service:s.name,what:s.what,word:PAGE_WORD[s.what]}),given=/[?&]id=([\w.%-]{3,120})/i.exec(m[3]||'')?.[1]
+ if(s.parts==='id'){
+  if(host==='play.google.com')return given?out('store/apps/details?id='+given):null
+  const at=path.findIndex(p=>/^(?:d|r|folders)$/i.test(p)),end=at<0?-1:path[at+1]==='e'?at+2:at+1
+  return end>0&&path[end]?out(path.slice(0,end+1).filter((p,i)=>!(p==='u'||path[i-1]==='u'&&/^\d$/.test(p))).join('/')):given?out((path[0]||'open')+(path[1]?'/'+path[1]:'')+'?id='+given):null
+ }
+ if(!path.length)return null
+ if(s.what==='profile'){
+  const p=platformLink(m[1].toLowerCase(),(m[2]||'')+(m[3]||'')),video=/[?&]v=([\w-]{6,20})/.exec(m[3]||'')?.[1]
+  if(p)return out(p.value.replace(/^[@+]|^(?:chat\.whatsapp|\w+)\.(?:com|me|net)\//,''))
+  // "youtube.com/watch" without a code names no page at all.
+  return SERVICE_OWN.test(path[0])||!video&&path.length===1&&/^(?:watch|profile\.php|story\.php|permalink\.php|share|sharer(?:\.php)?|send|p|reels?|shorts|i|in|company|add)$/i.test(path[0])?null:out(path.slice(0,4).join('/')+(video?'?v='+video:''))
+ }
+ if(s.what==='page'&&SERVICE_OWN.test(path[0]))return null
+ return out(path.slice(0,+s.parts).join('/'))
+}
+// The name under which KAVAL remembers a site: the site itself, or the single page on a big service.
+const siteName=url=>sharedPage(url)?.key||(/^(?:https?:\/\/)?(?:[^\/?#@\s]*@)?([^\/?#:\s]+)/i.exec(String(url??'').trim())?.[1]||'').toLowerCase().replace(/^www\./,'')
+// The websites a complaint names. pages are profiles on social services: they count when one is checked, but nobody has to open them all.
+const bareSite=name=>String(name??'').split('/')[0],sharedHosts=()=>[...new Set([...SHARED.keys(),...Object.keys(ALIAS)])]
+function sitesNamed(r){
+ const sites=new Set,pages=new Set,ok=f=>f.status!=='excluded'&&f.mark?.state!=='rejected'&&(!f.spoken||f.mark)
+ for(const f of r.findings||[]){
+  if(!ok(f))continue
+  if(f.kind==='domain'){const h=f.value.replace(/^www\./,'');if(!SHARED.has(bareHost(h)))sites.add(h)}
+  else if(f.kind==='url'){const p=sharedPage(f.value);if(p)(p.what==='profile'?pages:sites).add(p.key)}
+  else if(f.kind==='instagram')pages.add('instagram.com/'+f.value.replace(/^@/,''));else if(f.kind==='facebook'||f.kind==='profile')pages.add(f.value);else if(f.kind==='telegram')pages.add('t.me/'+f.value.replace(/^@|^t\.me\//,''))
+ }
+ return {sites:[...sites].sort(),pages:[...pages].sort()}
+}
+
 // Longest leading part of a dotted run that ends in a listed ending. "trade.com-la" gives "trade.com".
 function knownHost(run){
+ const short=SHORT_HOST.exec(run);if(short)return short[0]
  let end=0,pos=0
  const labels=run.split('.')
  for(let i=0;i<labels.length;i++){
@@ -114,6 +202,15 @@ function platformLink(host,tail){
   const name=path[0]==='stories'?path[1]:path[0]
   if(/^[A-Za-z0-9_.]{2,30}$/.test(name||'')&&!/^(?:p|reels?|explore|accounts|tv|direct|share)$/i.test(name))return {kind:'instagram',value:'@'+name.toLowerCase()}
  }
+ if(/^(?:mobile\.|m\.)?(?:x|twitter)\.com$/.test(bare)&&/^\w{1,15}$/.test(path[0]||'')&&!/^(?:i|home|search|explore|hashtag|intent|share|settings|login|messages|notifications|privacy|tos|jobs)$/i.test(path[0]))return {kind:'profile',value:'x.com/'+path[0].toLowerCase()}
+ if(/^(?:m\.)?youtube\.com$/.test(bare)){
+  if(/^@[\w.-]{3,30}$/.test(path[0]||''))return {kind:'profile',value:'youtube.com/'+path[0].toLowerCase()}
+  if(/^(?:channel|c|user)$/.test(path[0]||'')&&/^[\w.-]{3,60}$/.test(path[1]||''))return {kind:'profile',value:'youtube.com/'+path[0]+'/'+path[1]}
+ }
+ if(/^(?:in\.)?linkedin\.com$/.test(bare)&&/^(?:in|company|school)$/.test(path[0]||'')&&path[1])return {kind:'profile',value:'linkedin.com/'+path[0]+'/'+path[1].toLowerCase()}
+ if(bare==='snapchat.com'){const name=path[0]==='add'?path[1]:/^@/.test(path[0]||'')?path[0].slice(1):'';if(/^[\w.-]{3,30}$/.test(name||''))return {kind:'profile',value:'snapchat.com/add/'+name.toLowerCase()}}
+ if(/^threads\.(?:net|com)$/.test(bare)&&/^@[\w.]{2,30}$/.test(path[0]||''))return {kind:'profile',value:'threads.net/'+path[0].toLowerCase()}
+ if(bare==='sharechat.com'&&path[0]==='profile'&&path[1])return {kind:'profile',value:'sharechat.com/profile/'+path[1].toLowerCase()}
  if(/^(?:(?:m|web|mbasic)\.)?(?:facebook|fb)\.com$/.test(bare)&&path.length){
   const id=/^profile\.php$/i.test(path[0])?/[?&]id=(\d{5,20})/.exec(tail)?.[1]:'',at=/^(?:groups|pages|people)$/i.test(path[0])?path.slice(0,/^groups$/i.test(path[0])?2:3).join('/'):path[0]
   if(id)return {kind:'facebook',value:'facebook.com/profile.php?id='+id}
@@ -146,7 +243,8 @@ function extractFindings(row){
  function addAddress(start,end,hostStart,host,value,tail,status,reason){
   const platform=platformLink(host.toLowerCase(),tail)
   add('url',start,end,value,status,reason)
-  if(platform)addPersonal(platform.kind,start,end,platform.value,status,'Read from '+({whatsapp:'a WhatsApp',telegram:'a Telegram',instagram:'an Instagram',facebook:'a Facebook'})[platform.kind]+' link.')
+  if(platform)addPersonal(platform.kind,start,end,platform.value,status,'Read from '+({whatsapp:'a WhatsApp',telegram:'a Telegram',instagram:'an Instagram',facebook:'a Facebook'}[platform.kind]||'a profile')+' link.')
+  else if(sharedPage(value)?.what==='pay')add('paylink',start,end,sharedPage(value).key,status,'Payment link made with '+sharedPage(value).service+'. The company is real. The link says little about who made it.')
   else if(!/^[\d.]+$/.test(host))add('domain',hostStart,hostStart+host.length,host.toLowerCase(),status,reason)
  }
  // Each pass hides what it consumed, so a later pass cannot read the same text as something else.
@@ -160,6 +258,13 @@ function extractFindings(row){
   masked=out+masked.slice(at)
  }
 
+ // upi://pay?pa=name@bank opens a payment app. The ID inside it is read again below, as any other payment ID.
+ for(const m of masked.matchAll(/\bupi:\/\/pay\/?\?([^\s"'<>]{5,400})/gi)){
+  const raw=/(?:^|&)pa=([^&]{3,120})/i.exec(m[1])?.[1]||'';let id='';try{id=decodeURIComponent(raw).trim().toLowerCase()}catch{}
+  if(!/^[\w.+-]{2,}@[a-z][a-z0-9]{1,63}$/.test(id))continue
+  add('paylink',m.index,m.index+m[0].length,'upi://pay?pa='+id,'observed','Link that opens a UPI app and pays '+id+'.')
+  if(!raw.includes('@'))addPersonal('upi',m.index,m.index+m[0].length,id,'observed','Read from a payment link.')
+ }
  scan(SCHEME_URL,(m,start)=>{
   const [,scheme,authority,rawTail='']=m,user=authority.lastIndexOf('@')+1
   const hostStart=start+scheme.length+user,authorityEnd=start+scheme.length+authority.length
@@ -240,8 +345,9 @@ function extractFindings(row){
   else{
    const name=m[1].replace(/\.+$/,'').replace(/\.[A-Z].*$/,'')
    end=start+1+name.length
-   const on=/^(?:insta|இன்ஸ்டா)/i.test(platform?.other||'')?'instagram':/^(?:facebook|fb$|பேஸ்புக்)/i.test(platform?.other||'')?'facebook':''
+   const on=/^(?:insta|இன்ஸ்டா)/i.test(platform?.other||'')?'instagram':/^(?:facebook|fb$|பேஸ்புக்)/i.test(platform?.other||'')?'facebook':'',wide={twitter:['X','x.com/'],youtube:['YouTube','youtube.com/@'],snapchat:['Snapchat','snapchat.com/add/']}[(platform?.other||'').toLowerCase()]
    if(on)addPersonal(on,start,end,(on==='facebook'?'facebook.com/':'@')+name.toLowerCase(),'inferred','Handle written next to the word '+(on==='facebook'?'Facebook':'Instagram')+'.')
+   else if(wide)addPersonal('profile',start,end,wide[1]+name.toLowerCase(),'inferred','Handle written next to the word '+wide[0]+'.')
    else addPersonal('handle',start,end,'@'+name.toLowerCase(),'unknown',platform?.other?'Handle on another platform ('+platform.other+'). Not checked in this version.':'Handle with no platform stated.')
   }
   lastHandle=end
@@ -367,6 +473,7 @@ const demoWatchlist=[
 
 // ---- Complaint links ----
 const ROLE={victim:"the complainant's own contact",support:'a support contact',reported:'a reported contact',unknown:'a contact with no stated role'}
+const MOST_LINKS=40
 function analyze(rows,options={}){
  const payees=group(rows.filter(r=>r.payee),r=>r.payee.toLowerCase()),contacts=group(rows.filter(r=>r.contact),r=>r.contact)
  const index=options.watchlist&&indexWatchlist(options.watchlist),cache=new Map()
@@ -375,14 +482,16 @@ function analyze(rows,options={}){
   const peers=others(payees,r.payee.toLowerCase()),sameContact=others(contacts,r.contact)
   const bothReported=p=>r.role==='reported'&&p.role==='reported'
   const excluded=sameContact.filter(p=>!bothReported(p))
-  const links=peers.map(p=>{
-   const strong=bothReported(p)&&r.contact&&p.contact===r.contact
+  // One payment ID in a thousand complaints would give a million lines. The strongest ones are kept in full, and the rest is counted.
+  const isStrong=p=>bothReported(p)&&r.contact&&p.contact===r.contact,top=peers.length>MOST_LINKS?[...peers.filter(isStrong),...peers.filter(p=>!isStrong(p))].slice(0,MOST_LINKS):peers
+  const links=top.map(p=>{
+   const strong=isStrong(p)
    return {otherId:p.id,status:'candidate',basis:strong?['payee','contact']:['payee'],reason:strong?`Same payment recipient (${r.payee}) and same reported contact (${r.contact}).`:`Same payment recipient (${r.payee}) only. Verify independently.`}
-  }).concat(excluded.map(p=>({otherId:p.id,status:'excluded',basis:['contact'],reason:`Both list ${r.contact}, but it is ${ROLE[r.role]} in ${r.id} and ${ROLE[p.role]} in ${p.id}.`})))
+  }).concat(excluded.slice(0,MOST_LINKS).map(p=>({otherId:p.id,status:'excluded',basis:['contact'],reason:`Both list ${r.contact}, but it is ${ROLE[r.role]} in ${r.id} and ${ROLE[p.role]} in ${p.id}.`})))
   // The officer's own marks count too. Without clues.js this is the plain list.
   const read=extractFindings(r),findings=root.Kaval.withMarks?root.Kaval.withMarks(read,options.marks?.[r.id],r):read
-  return {...r,peers:peers.map(p=>p.id),excluded:excluded.map(p=>p.id),priority:links.some(l=>l.basis.length>1)?'High':peers.length?'Review':'Routine',findings,links,watchlist:checkFindings(findings,index,cache)}
+  return {...r,peers:top.map(p=>p.id),excluded:excluded.slice(0,MOST_LINKS).map(p=>p.id),...(peers.length>MOST_LINKS||excluded.length>MOST_LINKS?{linkCount:{peers:peers.length,excluded:excluded.length,strong:peers.filter(isStrong).length}}:{}),priority:links.some(l=>l.basis.length>1)?'High':peers.length?'Review':'Routine',findings,links,watchlist:checkFindings(findings,index,cache)}
  }).sort((a,b)=>['High','Review','Routine'].indexOf(a.priority)-['High','Review','Routine'].indexOf(b.priority))
 }
-root.Kaval={analyze,parseCSV,extractFindings,indexWatchlist,checkHost,demoWatchlist}
+root.Kaval={sharedPage,siteName,bareSite,bareHost,sharedHosts,sitesNamed,MOST_LINKS,analyze,parseCSV,extractFindings,indexWatchlist,checkHost,demoWatchlist}
 })(globalThis)

@@ -3,6 +3,7 @@ Files are only ever opened for reading. Nothing in a case folder is changed, mov
 import csv,datetime,hashlib,io,json,os,re,subprocess,sys,threading,zipfile
 from pathlib import Path
 from . import rules
+from .sheets import BROKEN
 MOST_FILE,MOST_UNPACKED,MOST_LINES,MOST_FILES,MOST_COLS,DEEP=80*2**20,600*2**20,500_000,2000,60,6
 class RecordError(ValueError): pass
 # ---- The folder ----
@@ -106,14 +107,13 @@ def _csv(data):
     return rows,[warn] if warn else []
 def _xlsx(data):
     from openpyxl import load_workbook
-    from xml.etree.ElementTree import ParseError
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             if sum(i.file_size for i in z.infolist())>MOST_UNPACKED: raise RecordError('This workbook unpacks to more than 600 MB, so it was not opened.')
             if any('vbaProject' in n for n in z.namelist()): raise RecordError('This workbook holds macros. Save it as a plain .xlsx file.')
         book=load_workbook(io.BytesIO(data),read_only=True,data_only=False)
     except RecordError: raise
-    except (zipfile.BadZipFile,KeyError,ValueError,ParseError,OSError,TypeError): raise RecordError('This workbook is damaged and could not be opened.')
+    except BROKEN: raise RecordError('This workbook is damaged and could not be opened.')
     sheets={}
     try:
         for ws in book.worksheets:
@@ -126,9 +126,8 @@ def _xlsx(data):
                     cells.append(_cell(c.value))
                 if any(cells): rows.append((n,cells))
             if rows: sheets[ws.title]=rows
-    except (ParseError,ValueError,KeyError) as x:
-        if isinstance(x,RecordError): raise
-        raise RecordError('This workbook is damaged and could not be read to the end.')
+    except RecordError: raise
+    except BROKEN: raise RecordError('This workbook is damaged and could not be read to the end.')
     finally: book.close()
     return sheets
 def lines(name,data):

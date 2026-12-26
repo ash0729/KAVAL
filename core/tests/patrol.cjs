@@ -7,9 +7,9 @@ const run=(cat,rows,options={})=>{const p=K.patrol(cat,{small:true,...options});
 const ids=t=>t.signs.map(s=>s.id),lead=r=>r.targets.map(t=>t.lead.value)
 const read=(name,text,size=7)=>{const out=[],r=K.patrolReader(name,t=>{out.push(t)});for(let i=0;i<text.length;i+=size)r.push(text.slice(i,i+size));return {rows:out,info:r.end()}}
 
-test('there are two categories, each with its official anchor, and nothing else is accepted',()=>{
- assert.deepEqual(K.patrolKinds().map(c=>c.id),['trading','banking']);assert.match(K.patrolKinds()[0].anchor.join(' '),/@valid/);assert.match(K.patrolKinds()[1].anchor.join(' '),/\.bank\.in/)
- for(const bad of ['','loans','constructor','__proto__',null])assert.throws(()=>K.patrol(bad),/Choose/)
+test('there are six categories, each with its official anchor, and nothing else is accepted',()=>{
+ assert.deepEqual(K.patrolKinds().map(c=>c.id),['trading','banking','loans','jobs','shopping','bills']);for(const k of K.patrolKinds())assert.ok(k.anchor.length===2&&k.strong&&k.real&&k.wrong&&k.ta&&k.about,k.id);assert.match(K.patrolKinds()[0].anchor.join(' '),/@valid/);assert.match(K.patrolKinds()[1].anchor.join(' '),/\.bank\.in/)
+ for(const bad of ['','lottery','constructor','__proto__',null])assert.throws(()=>K.patrol(bad),/Choose/)
 })
 test('a broker name with an ordinary payment ID is serious, and the @valid form is not',()=>{
  for(const t of ['SEBI registered. Deposit Rs 5,000 to vip.desk@ybl today','Zerodha partner account. Pay to quick.trade@okaxis','Neithal Invest VIP room, pay vip.neithal@paytm']){const r=run('trading',[t]);assert.equal(r.targets.length,1,t);assert.equal(r.targets[0].signs[0].id,'broker-money',t);assert.equal(r.targets[0].level,3)}

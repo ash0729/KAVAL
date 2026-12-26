@@ -1,6 +1,6 @@
 // Tests for groups, warning signs, trends and the notice gate. Run with: node core/tests/groups.cjs
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
-for(const f of ['engine','address','clues','campaigns','gate'])require('../'+f+'.js')
+for(const f of ['engine','address','clues','campaigns','gate','qr','risk'])require('../'+f+'.js')
 const K=globalThis.Kaval,file=n=>fs.readFileSync(path.join(__dirname,'../../qa',n),'utf8')
 let n=0
 const row=(story,extra={})=>({id:'T-'+String(++n).padStart(3,'0'),district:'Salem',language:'English',story,payee:'',contact:'',role:'unknown',...extra})
@@ -10,6 +10,18 @@ test('one strong clue joins two complaints',()=>{
  const a=row('Paid through one@ybl.'),b=row('He gave one@ybl for the fee.'),c=row('Paid through two@ybl.')
  const r=go([a,b,c]);assert.deepEqual(sets(r),[[a.id,b.id]]);assert.equal(r.results.find(x=>x.id===c.id).campaign,undefined)
  assert.equal(r.campaigns[0].keys[0].type,'payment')
+})
+test('an account number joins with and without its branch code',()=>{
+ const r=go([row('Sent to a/c 123456789012 IFSC SBIN0001234.'),row('Paid into account number 1234 5678 9012.')]);assert.equal(r.campaigns.length,1);assert.equal(r.campaigns[0].keys[0].value,'123456789012')
+ assert.equal(go([row('Sent to a/c 123456789012 IFSC SBIN0001234.'),row('Sent to a/c 123456789012 IFSC HDFC0004321.')]).campaigns.length,0,'two banks can use the same number')
+})
+test('an officer can take out a clue, a pair or one complaint',()=>{
+ const cuts=(rows,cuts)=>K.review(rows,{demoWatchlist:true,cuts}),by={reason:'It is the xerox shop',by:'Officer A'}
+ const a=row('Paid through one@ybl.'),b=row('He gave one@ybl for the fee.'),c=row('Money went to one@ybl again.')
+ let r=cuts([a,b,c],[{what:'clue',a:'payment|one@ybl',b:'',...by}]);assert.equal(r.campaigns.length,0);assert.deepEqual(r.notJoined[0].ids,[a.id,b.id,c.id]);assert.equal(r.notJoined[0].kind,'officer');assert.match(r.notJoined[0].reason,/one@ybl was taken out as a link\. Officer A: It is the xerox shop/)
+ r=cuts([a,b,c],[{what:'out',a:b.id,b:'',...by}]);assert.deepEqual(sets(r),[[a.id,c.id]]);assert(r.notJoined.some(n=>n.kind==='officer'&&n.ids[0]===b.id))
+ const x=row('Lost ₹4,770 to a trading man at neithal-lnvest.example yesterday'),y=row('She sent ₹4,770 to nelthal-invest.example for trading today'),with2=cuts([x,y],[]);if(with2.campaigns.length&&!with2.campaigns[0].keys.length){const z=cuts([x,y],[{what:'pair',a:y.id,b:x.id,...by}]);assert.equal(z.campaigns.length,0);assert.equal(z.notJoined[0].kind,'officer')}else assert.fail('the pair for this test must rest on two weaker clues: '+JSON.stringify(with2.campaigns.map(c=>c.keys)))
+ assert.equal(JSON.stringify(cuts([a,b,c],[]).campaigns),JSON.stringify(go([a,b,c]).campaigns))
 })
 test('the same number written four ways is one clue',()=>{
  const r=go(['+91 90000 12345','09000012345','90000-12345','9000012345'].map(p=>row('Caller used '+p+'.')));assert.equal(r.campaigns.length,1);assert.equal(r.campaigns[0].complaints.length,4)

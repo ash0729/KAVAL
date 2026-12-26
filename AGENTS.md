@@ -107,3 +107,17 @@ If an interface change is needed, send proposed JSON, default behavior and faili
 - `qa/questions.py` holds three lists used while writing the rules. `LATER` in `qa/unseen/questions.py` was run once and is the one on the Proof page. Do not change a rule after reading `LATER`.
 - `docs/TRACKER.md` compares KAVAL with the official requirements. `scripts/tracker.py` writes it. Change a state there only when the code and its test say so.
 - `/api/v1/health` reports 9.0 and the data file is version 6. Older files are copied first and then upgraded.
+
+## Changes since version 9 (version 10)
+- A page on a shared service (Google Sites, a link page, a social network) stands alone under its full address. The name, age and server belong to the service, so those checks say "does not apply", and two pages are never joined because they use the same service.
+- A daily file may hold 5,000 complaints or 20 MB. A line that cannot be used is left out and explained. The rest go in. A file with no usable line still changes nothing.
+- KAVAL remembers clues (`core/known.js`, `core/service/memory.py`). A state such as "known to be fine" was said by a person. The memory itself never calls anything safe.
+- An evidence file beside a complaint or a website (`core/service/proofs.py`) gets a SHA-256 and is withdrawn with a reason, never deleted. Programs and app files are not kept. Only their description is.
+- An owner's name or an earlier server alone never joins two sites. An officer can take out a wrong link between sites, or a complaint from a group, with a reason, and put it back.
+- The red-flag settings have a version and a print. Each answer keeps the one it used.
+- `core/tests/flags.cjs` holds one page that must raise each red flag and one that must not. A new flag without both fails there. The line that names the receiver of money is left out when the receiver is compared with the site.
+- Patrol has six kinds of scam. The four newer ones (loans, jobs, shopping, bills) list a line only when it is about that kind and has a strong sign. Their list is `qa/unseen/more.py`. `LATER` there was run once: 19 of 48. Do not change a patrol rule after reading it.
+- A target that an officer keeps gets a number, `PF-0001`. It is not a complaint number and is never used twice. A website that only a patrol found shows "None" as its complaint. KAVAL offers a link when a complaint names the same clue, and only an officer makes it. A finding never becomes a complaint and never leads to a notice.
+- `qa/measure.py` works in parts. A part that was not run keeps its old numbers, so run all of them before a release.
+- `docs/TRACKER.md` now holds two lists: the hackathon brief, (a) to (p), and the one for police cases.
+- `/api/v1/health` reports 10.0 and the data file is version 7. Older files are copied first and then upgraded, and findings kept earlier get their numbers.

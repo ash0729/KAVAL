@@ -94,7 +94,7 @@ def every_answer_names_the_file_and_the_row(a):
         raw[f['id']]=list(csv.reader(io.StringIO(p.read_text(encoding='utf8')))) if p.suffix=='.csv' else [[str(x) if x is not None else '' for x in r] for r in openpyxl.load_workbook(p,read_only=True).active.iter_rows(values_only=True)]
     n=0
     for q,tool in (('Who are the top 10 contacts?','top'),('Which calls were between 2 AM and 4 AM?','calls'),('Which numbers used the same handset?','device'),('Which calls were within 5 minutes of a payment?','near'),('Where did money come in and leave at once?','fast'),('Which IP addresses did he use?','ip'),('who owns 9000071002','owner'),('calls forwarded','forward'),('first and last call of each day','daily'),('round amounts','round')):
-        r=ask(a,c,q);assert r['tool']==tool and r['rows'],(q,r['tool'],r['say']['en']);assert r['by']['rules']=='KAVAL rules 9.0'
+        r=ask(a,c,q);assert r['tool']==tool and r['rows'],(q,r['tool'],r['say']['en']);assert r['by']['rules']=='KAVAL rules 10.0'
         for row in r['rows']:
             assert row['src'],(q,row);phones=[re.sub(r'\D','',str(v)) for v in row['cells'] if re.fullmatch(r'[6-9]\d{9}',str(v))]
             for f,line in row['src']: cells=raw[r['files'][f]['id']][line-1];n+=1;assert any(cells),(q,line)
@@ -144,7 +144,7 @@ def an_officers_own_letter_is_filled(a):
 def the_history_says_what_was_done(a):
     c=practice(a);q='Tell me about 90000 71900 in secret words';ask(a,c,q);p=a.post(f'{K}/{c["id"]}/papers',{'kind':'summary','fields':{}}).json();a.get(f'{K}/{c["id"]}/papers/{p["id"]}.pdf');a.use('auditor');h=a.get('/api/v1/history').json();assert h['check']['ok']
     kinds={k:steps(a,k) for k in ('case opened','case folder scanned','case file read','case file not read','case question','case paper','case paper saved')};assert all(kinds.values()),{k:len(v) for k,v in kinds.items()}
-    assert kinds['case question'][0]['rules']==kinds['case paper'][0]['rules']=='KAVAL rules 9.0';r=next(x for x in kinds['case file read'] if x['file']=='CDR_9000071001.csv');assert r['sha']==hashlib.sha256((Path(c['folder'])/r['file']).read_bytes()).hexdigest() and r['records']==316 and r['by']=='Officer A (practice)' and r['computer'],r
+    assert kinds['case question'][0]['rules']==kinds['case paper'][0]['rules']=='KAVAL rules 10.0';r=next(x for x in kinds['case file read'] if x['file']=='CDR_9000071001.csv');assert r['sha']==hashlib.sha256((Path(c['folder'])/r['file']).read_bytes()).hexdigest() and r['records']==316 and r['by']=='Officer A (practice)' and r['computer'],r
     everything=json.dumps(h)+a.get('/api/v1/history.csv').body.decode('utf-8-sig');assert 'secret words' not in everything and '9000071900' not in everything,'the words of a question belong to the case, not to the history'
     a.use('sp');[a.get(f'{K}/{c["id"]}') for _ in range(3)];seen=steps(a,'case looked at');assert [(x['by'],x['case']) for x in seen]==[('SP C (practice)',c['number'])],('one visit is one step',seen)
     log=(a.data/'server.log').read_text(encoding='utf8');assert '9000071900' not in log and 'secret words' not in log and 'Selvi' not in log and '118' not in log,'case data was written to a log file'

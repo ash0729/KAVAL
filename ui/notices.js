@@ -15,7 +15,7 @@ async function drawNotices(){
  if(s!==state)return
  if(!options.some(r=>r.id===noticeFor)){noticeFor=options[0]?.id||'';form={}}
  const r=noticeFor?caseOf(noticeFor):null
- if(r&&!form.url){const s=sitesOf(r),bad=(r.watchlist?.checks||[]).find(c=>c.status==='lookalike')?.host||s[0],full=r.findings.find(f=>f.kind==='url'&&f.value.includes(bad))?.value;form.url=full&&/^https?:/.test(full)?full:'https://'+bad+'/'}
+ if(r&&!form.url){const s=sitesOf(r),bad=(r.watchlist?.checks||[]).find(c=>c.status==='lookalike')?.host||s[0],full=r.findings.find(f=>f.kind==='url'&&f.value.includes(bad))?.value;form.url=full&&/^https?:/.test(full)?full:addressOf(bad)}
  const select=(id,label,all)=>`<label>${label}<select id="n-${id}"><option value="">Choose</option>${all.map(x=>`<option ${form[id]===x?'selected':''}>${e(x)}</option>`).join('')}</select></label>`,input=(id,label,hint)=>`<label>${label}<input id="n-${id}" value="${e(form[id]||'')}" placeholder="${e(hint)}" autocomplete="off"></label>`
  const people=Api.app?approverSelect('n-approver',form.approver):input('reviewer','Officer who reviewed it','Name')+input('approver','Officer who approves it','A different name')+select('rank','Rank of the approving officer',Kaval.RANKS)
  box.innerHTML=`<div class="page">${openRef.notice?paperHTML(paperData.notice):''}${!can('notice')?'':r?`<div class="gate"><section class="panel"><h2>Prepare a takedown draft</h2><p>Asking for the wrong site to be blocked can harm honest people. So every check must pass first.</p><div class="fields" id="noticeForm">
@@ -41,7 +41,7 @@ box.onclick=async ev=>{
  const b=ev.target.closest('button');if(!b)return
  if(b.dataset.kind!==undefined){openSite((form.url||'').replace(/^https?:\/\/(www\.)?/i,'').split(/[\/?#]/)[0].toLowerCase()).then(()=>setTimeout(()=>$('jKind')?.scrollIntoView({behavior:calm()?'auto':'smooth',block:'start'}),900))}
  else if(b.dataset.lab!==undefined){const url=form.url;go('lab');checkSite(url)}
- else if(b.dataset.settle!==undefined){const host=(form.url||'').replace(/^https?:\/\/(www\.)?/i,'').split('/')[0].toLowerCase();clashShow='open';clashAt=(await others()).disagreements.find(d=>d.subject.value===host&&d.level==='stop'&&d.state!=='settled')?.id||'';delete drawn.conflicts;go('conflicts')}
+ else if(b.dataset.settle!==undefined){const host=Kaval.siteName(form.url);clashShow='open';clashAt=(await others()).disagreements.find(d=>d.subject.value===host&&d.level==='stop'&&d.state!=='settled')?.id||'';delete drawn.conflicts;go('conflicts')}
  else if(b.id==='example'){Object.assign(form,{ground:Kaval.GROUNDS[/bank/i.test(form.url)?0:/job/i.test(form.url)?2:/saree|shop|store/i.test(form.url)?3:1],reference:'EXAMPLE/2026/01'},Api.app?{approver:(approvers||[]).find(a=>Kaval.SENIOR.includes(a.rank))?.id||''}:{reviewer:'Officer A (example)',approver:'Officer B (example)',rank:Kaval.SENIOR[0]});if(/^https?:\/\/[^\/]+\/?$/.test(form.url))form.url=form.url.replace(/\/?$/,'/login');drawNotices()}
  else if(b.id==='findOne'){$('search').value='';$('filter').value='site';go('complaints');refilter()}
  else if(b.id==='makeDraft'){b.disabled=true;$('msg').textContent='';try{const p=await Api.draft(state,form,caseOf(noticeFor));openRef.notice=p.ref;form={};note('Sent to '+p.approver+' for approval.');delete drawn.history;delete drawn.sources;await drawNotices();counts();box.querySelector('.desk')?.scrollIntoView({block:'nearest'})}catch(err){fail(err);recheck()}}

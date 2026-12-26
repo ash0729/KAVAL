@@ -10,14 +10,17 @@ let state,previous=null,view='home',loading=0
 
 const decisionOf=r=>{const d=state.decisions.get(r.id);return d&&d.state!=='Reopened'?d:undefined}
 const decidedCount=s=>[...s.decisions.values()].filter(d=>d.state!=='Reopened').length
-const caseOf=id=>state.data.find(r=>r.id===id)
+const caseOf=id=>(state.byId||=new Map(state.data.map(r=>[r.id,r]))).get(id)
 const plural=(n,one,many=one+'s')=>n+' '+(n===1?one:many)
 const utc=at=>new Date(at).toLocaleString('en-GB',{timeZone:'UTC',dateStyle:'medium',timeStyle:'short'})+' UTC'
 const ist=at=>new Date(at).toLocaleString('en-GB',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})
 const day=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short'})
+// The address to open for a site or a single page.
+const addressOf=name=>'https://'+name+(name.includes('/')?'':'/')
 const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]
 const tidy=v=>v.replace(/^\+91(\d{5})(\d{5})$/,'+91 $1 $2')
-const sitesOf=r=>[...new Set((r.findings||[]).filter(f=>f.kind==='domain'&&f.status!=='excluded'&&(!f.spoken||f.mark)).map(f=>f.value.replace(/^www\./,'')))]
+// Sites named in a complaint. A page on a big service such as Instagram counts as one site of its own.
+const sitesOf=r=>{const n=r.sites?r:Kaval.sitesNamed(r);return [...n.sites,...n.pages]}
 
 function note(text,undo=false){$('noteText').textContent=text;$('undo').hidden=!undo}
 // 401: the sign-in door says it already.
@@ -28,10 +31,12 @@ function save(name,text){const a=document.createElement('a');a.href=URL.createOb
 function show(next,message=''){
  const lost=state&&!Api.app?decidedCount(state):0
  previous=lost?state:null
- state={...next,selected:next.data[0].id}
+ state={...next,selected:next.data[0].id};findList=null
  $('search').value='';$('filter').selectedIndex=0;$('msg').textContent='';cameFrom='';showAll=false
- note([message,...next.warnings.slice(0,3),next.warnings.length>3?'And '+(next.warnings.length-3)+' more.':'',lost?plural(lost,'decision')+' cleared.':''].filter(Boolean).join(' '),lost>0)
+ const left=next.leftOut?.length||0,again=Object.keys(next.earlier||{}).length
+ note([message,left&&message?leftText(left)+'.':'',again&&message?again+' of these complaints '+(again===1?'was':'were')+' in an earlier file.':'',...next.warnings.slice(0,3),next.warnings.length>3?'And '+(next.warnings.length-3)+' more.':'',lost?plural(lost,'decision')+' cleared.':''].filter(Boolean).join(' '),lost>0)
  redraw()
+ if(left&&message&&!next.repeat)showLeft()
 }
 // Older results must not replace newer ones when two sets are opened quickly.
 function open(get,message){
@@ -45,7 +50,7 @@ function open(get,message){
 function redraw(){for(const k in drawn)delete drawn[k];pfNow=null;refilter();draw();counts()}
 // What banks, phone companies, I4C and other lists add to this set. Read once, and again after any change.
 const others=(s=state)=>s.others||=Api.intel(s).catch(err=>{s.others=null;throw err})
-function changed(...views){state.others=state.money=null;for(const v of [...views,'money','requests','groups'])delete drawn[v];draw();counts()}
+function changed(...views){state.others=state.money=state.known=null;for(const v of [...views,'money','requests','groups'])delete drawn[v];draw();counts()}
 // Small numbers in the menu: what is waiting for this person.
 let waitingPapers=[]
 // The yellow dot beside a word at the top. It takes room, so the header measures itself again.
@@ -128,10 +133,10 @@ $('undo').onclick=()=>{state=previous;previous=null;cameFrom='';note('Restored '
 $('sets').ontoggle=async ev=>{
  if(ev.newState!=='open'||!Api.app)return
  const all=await Api.batches().catch(()=>[])
- $('saved').innerHTML=all.length?'<h3>Opened before</h3>'+all.slice(0,12).map(b=>`<button data-batch="${e(b.id)}">${e(b.name)}<small>${plural(b.records,'complaint')}, ${b.decided} reviewed</small></button>`).join(''):''
+ $('saved').innerHTML=all.length?'<h3>Opened before</h3>'+all.slice(0,12).map(b=>`<button data-batch="${e(b.id)}">${e(b.name)}<small>${plural(b.records,'complaint')}, ${b.decided} reviewed${b.left?', '+b.left+' left out':''}</small></button>`).join(''):''
 }
 $('saved').onclick=ev=>{const b=ev.target.closest('[data-batch]');if(b){close();open(()=>Api.batch(b.dataset.batch))}}
-$('importHint').textContent=Api.app?'Up to 500 complaints, 5 MB':'CSV here. Excel needs the KAVAL app'
+$('importHint').textContent=Api.app?'Up to 5,000 complaints, 20 MB':'CSV here. Excel needs the KAVAL app'
 $('file').accept=Api.app?'.xlsx,.csv':'.csv'
 $('file').onchange=async ev=>{
  const f=ev.target.files[0];if(!f)return
@@ -140,7 +145,7 @@ $('file').onchange=async ev=>{
    if(/\.xls/i.test(f.name))throw Error('Excel files need the KAVAL app. Start it, or save this sheet as CSV.')
    if(f.size>1048576)throw Error('Maximum size 1 MiB.')
    show(Api.local(await f.text(),f.name||'Imported file'),'Import complete.')
-  }else if(f.size>5_000_000)throw Error('This file is larger than 5 MB.')
+  }else if(f.size>20*2**20)throw Error('This file is larger than 20 MB.')
   else await chooseColumns(f,await Api.preview(f))
  }catch(err){fail(Error('Import failed. Nothing was changed. '+err.message))}finally{ev.target.value=''}
 }

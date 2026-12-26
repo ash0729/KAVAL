@@ -82,8 +82,10 @@ def site_check_shows_the_difference(page):
     assert page.eval_on_selector_all('.compare span','s=>s.map(x=>x.textContent)')==['neithal-invest','neithal-lnvest']
     assert page.eval_on_selector_all('.compare i','s=>s.map(x=>x.textContent)')==['i','l']
     assert 'Look-alike' in text(page) and 'not proof' in text(page)
-    flagged=page.eval_on_selector_all('.row','r=>r.filter(x=>x.querySelector(".site")).map(x=>x.dataset.id)')
+    flagged=page.eval_on_selector_all('.row','r=>r.filter(x=>x.innerText.includes("Look-alike site")).map(x=>x.dataset.id)')
     assert flagged==['KV-101','KV-102','KV-103'],flagged
+    # One practice list reports the genuine bank and another calls it genuine, so its row says that and never "look-alike".
+    assert 'Sources disagree about a clue' in text(page,'.row[data-id="KV-105"]')
     pick(page,'KV-105')
     assert 'Listed genuine site' in text(page) and 'does not make it fraudulent' in text(page)
     cases={'marudam-bank':['marudham-bank','marud am-bank'],'marudham-bankx':['marudham-bank ','marudham-bankx'],'marduham-bank':['marudham-bank','marduham-bank']}
@@ -132,7 +134,7 @@ def replacing_reviewed_data_can_be_undone(page):
     use(page,'reset'); assert '0 / 6' in text(page,'#stats') and '1 decision cleared' in text(page,'#noteText')
     page.click('#undo'); assert '1 / 6' in text(page,'#stats') and selected(page)=='TN-042' and 'Lead dismissed' in text(page)
     assert page.is_hidden('#undo')
-    for bad in ('bad','',HEAD,HEAD+'A,x,x,x,,,boss\n',HEAD+'A,x,x,"x,,,unknown\n'):
+    for bad in ('bad','',HEAD,HEAD+'A,x,x,,,,unknown\nB,,x,x,,,unknown\n',HEAD+'A,x,x,"x,,,unknown\n'):
         page.evaluate("document.querySelector('#msg').textContent=''")
         page.set_input_files('#file',{'name':'bad.csv','mimeType':'text/csv','buffer':bad.encode()})
         page.wait_for_function("()=>document.querySelector('#msg').textContent")
@@ -140,6 +142,8 @@ def replacing_reviewed_data_can_be_undone(page):
     page.set_input_files('#file',{'name':'big.csv','mimeType':'text/csv','buffer':b'x'*1048577})
     page.wait_for_function("document.querySelector('#msg').textContent.includes('1 MiB')")
     use(page,'reset'); use(page,'examples'); assert page.is_hidden('#undo') and text(page,'#msg')==''
+    # A role that KAVAL does not know never stops the file, and never becomes a known one without a word.
+    csv(page,HEAD+'A,Salem,Tamil,Paid a fee,,9000000001,boss\n'); assert ids(page)==['A'] and 'Row 2: contact role “boss” was read as unknown.' in text(page,'#noteText')
 
 def export_is_complete(page):
     use(page,'examples'); pick(page,'KV-101')
@@ -149,7 +153,7 @@ def export_is_complete(page):
     out=json.loads(d.value.path().read_text(encoding='utf8'))
     assert d.value.suggested_filename=='kaval-KV-101.json'
     assert set(out)=={'demo','ruleVersion','record','reason','decision'} and out['demo'] is True
-    assert set(out['record'])=={'id','district','language','story','payee','contact','role','peers','excluded','priority','findings','links','watchlist','type','signs','campaign'}
+    assert set(out['record'])=={'id','district','language','story','payee','contact','role','peers','excluded','priority','findings','links','watchlist','type','signs','campaign','sites','pages'}
     assert out['decision']['state']=='Flagged' and re.fullmatch(r'\d{4}-\d\d-\d\dT[\d:.]+Z',out['decision']['at'])
 
 def hostile_text_stays_text(page):
@@ -177,12 +181,13 @@ def layout_holds(page):
 def large_batches_stay_quick(page):
     rows=HEAD+''.join(f'R{i},Salem,English,Paid one@ybl from https://site{i}.example,one@ybl,C{i%2},reported\n' for i in range(500))
     t=time.perf_counter(); csv(page,rows,'500.csv'); loaded=time.perf_counter()-t
-    assert len(ids(page))==500 and page.locator('[data-peer]').count()==25
+    assert '500 complaints' in text(page,'#stats'); assert len(ids(page))==300 and page.locator('[data-peer]').count()==25
     page.focus('.row[aria-selected=true]')
     t=time.perf_counter()
     for _ in range(10): page.keyboard.press('ArrowDown')
     assert selected(page)=='R10'; step=(time.perf_counter()-t)/10
-    page.click('.more'); assert page.locator('[data-peer]').count()==499
+    page.click('.more'); assert page.locator('[data-peer]').count()==40 and 'In all, 499 other complaints name this payee. The strongest 40 are listed.' in text(page)
+    page.evaluate("document.querySelector('#queue').scrollTop=1e7"); page.wait_for_function("document.querySelectorAll('.row').length===500"); assert len(set(ids(page)))==500,'scrolling down shows the rest'
     print(f'      500 linked complaints: import {loaded*1000:.0f} ms, each arrow key {step*1000:.0f} ms')
     assert loaded<4 and step<.5
 

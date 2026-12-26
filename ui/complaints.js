@@ -1,10 +1,11 @@
 // Complaints: the queue on the left and one complaint with its evidence on the right.
-const KIND={url:'Web address',domain:'site name',phone:'Phone',whatsapp:'WhatsApp',telegram:'Telegram',upi:'UPI ID',email:'Email',handle:'Handle',instagram:'Instagram',facebook:'Facebook',account:'Bank account',crypto:'Coin wallet'}
+const KIND={url:'Web address',domain:'site name',phone:'Phone',whatsapp:'WhatsApp',telegram:'Telegram',upi:'UPI ID',email:'Email',handle:'Handle',instagram:'Instagram',facebook:'Facebook',account:'Bank account',crypto:'Coin wallet',profile:'Profile',paylink:'Payment link',utr:'Transaction number',ifsc:'Bank branch code',ip:'Internet address',app:'App file',remote:'Remote help number'}
 const STATUS={observed:'Stated',inferred:'Inferred',unknown:'Unclear',excluded:'Excluded'}
 const ROLE={reported:'Reported contact',support:'Support contact',victim:"Complainant's own contact",unknown:'Contact, role not stated'}
 const LANG={Tamil:'ta',Tanglish:'ta-Latn',English:'en'}
 const PAGE=25
-let visible=[],cameFrom='',showAll=false
+const ROWS=300 // a day can bring thousands of complaints, so the list grows while you scroll
+let visible=[],cameFrom='',showAll=false,rowsShown=ROWS
 
 // Older rule builds return only peers and excluded. Show those instead of failing.
 const linksOf=r=>r.links||[...r.peers.map(otherId=>({otherId,status:'candidate',basis:r.priority==='High'?['payee','contact']:['payee'],reason:'Same payment recipient. Verify independently.'})),...r.excluded.map(otherId=>({otherId,status:'excluded',basis:['contact'],reason:'At least one role is victim, support or unknown.'}))]
@@ -20,12 +21,13 @@ const searchable=r=>{const t=[r.id,r.district,r.payee,r.contact,...(r.findings||
 const unsure=r=>(r.findings||[]).some(f=>f.spoken&&!f.mark)
 function matches(r){
  const f=$('filter').selectedIndex?$('filter').value:'',q=$('search').value.trim().toLowerCase()
- if(f==='open'?decisionOf(r):f==='site'?!siteFlag(r):f==='spoken'?!unsure(r):f&&r.priority!==f)return false
+ if(f==='open'?decisionOf(r):f==='site'?!siteFlag(r):f==='spoken'?!unsure(r):f==='before'?!state.knownNow?.of[r.id]:f==='again'?!state.earlier?.[r.id]:f&&r.priority!==f)return false
  r.searchText??=searchable(r)
  // A phone can be saved with or without +91, so compare the ten digits.
  return r.searchText.includes(q)||/^[\d +-]+$/.test(q)&&r.searchText.includes(q.replace(/[ -]/g,'').replace(/^(?:\+?91|0)(?=\d{10}$)/,''))
 }
 function refilter(){
+ rowsShown=ROWS;$('queue').scrollTop=0
  const list=state.data.filter(matches)
  if(!list.some(r=>r.id===state.selected)){state.selected=list[0]?.id;showAll=false;cameFrom=''}
  render()
@@ -40,10 +42,10 @@ function choose(id,from=''){
  $('detail').scrollTop=0
 }
 function rowHTML(r){
- const strong=linksOf(r).filter(l=>l.status==='candidate'&&l.basis.length>1),same=strong.length?strong.map(l=>l.otherId):r.peers
- const why=same.length?(strong.length?'Same payee and contact as ':'Same payee as ')+same[0]+(same.length>1?' and '+(same.length-1)+' more':''):'No shared payee'
+ const strong=linksOf(r).filter(l=>l.status==='candidate'&&l.basis.length>1),same=strong.length?strong.map(l=>l.otherId):r.peers,many=strong.length?r.linkCount?.strong??same.length:r.linkCount?.peers??same.length
+ const why=same.length?(strong.length?'Same payee and contact as ':'Same payee as ')+same[0]+(many>1?' and '+(many-1)+' more':''):'No shared payee'
  const on=r.id===state.selected,site=siteFlag(r),done=decisionOf(r)
- return `<div class="row" role="option" data-id="${e(r.id)}" aria-selected="${on}" tabindex="${on?0:-1}"><b>${e(r.id)}</b><span>${e(r.district)}</span><em class="${r.priority}">${r.priority}</em><span class="why">${e(why)}</span><span class="done">${done?'✓ '+done.state:''}</span>${site?`<span class="site ${site.tone}">${site.text}</span>`:''}${unsure(r)?'<span class="site amber">A clue to confirm</span>':''}</div>`
+ return `<div class="row" role="option" data-id="${e(r.id)}" aria-selected="${on}" tabindex="${on?0:-1}"><b>${e(r.id)}</b><span>${e(r.district)}</span><em class="${r.priority}">${r.priority}</em><span class="why">${e(why)}</span><span class="done">${done?'✓ '+done.state:''}</span>${site?`<span class="site ${site.tone}">${site.text}</span>`:''}${unsure(r)?'<span class="site amber">A clue to confirm</span>':''}${rowKnownHTML(r)}</div>`
 }
 
 // ---- Evidence ----
@@ -73,7 +75,7 @@ const upper=s=>s[0].toUpperCase()+s.slice(1)
 function foundHTML(r,all,groups){
  if(!r.findings)return '<p>Unknown. This build does not read identifiers from the text.</p>'
  if(!all.length)return '<p>No site, phone number, payment ID or messaging contact found. The text may still contain one the rules cannot read.</p>'
- return `<ol class="found">${groups.map((g,i)=>`<li><b>${i+1}</b><div><span class="id">${e(tidy(mainOf(g).value))}</span>${g.lines.map(l=>`<p><b class="${l.status==='unknown'?'amber':''}">${e(upper(l.kinds.join(', ')))}, ${STATUS[l.status].toLowerCase()}</b> <span class="soft">${e(l.reason)}</span></p>`).join('')}${markHTML(g)}</div></li>`).join('')}</ol>${all.length>groups.length?`<button id="more">Show all ${all.length}</button>`:''}`
+ return `<ol class="found">${groups.map((g,i)=>`<li><b>${i+1}</b><div><span class="id">${e(tidy(mainOf(g).value))}</span>${g.lines.map(l=>`<p><b class="${l.status==='unknown'?'amber':''}">${e(upper(l.kinds.join(', ')))}, ${STATUS[l.status].toLowerCase()}</b> <span class="soft">${e(l.reason)}</span></p>`).join('')}${clueKnownHTML(mainOf(g))}${markHTML(g)}</div></li>`).join('')}</ol>${all.length>groups.length?`<button id="more">Show all ${all.length}</button>`:''}`
 }
 // Lines the listed name up against the reported one and marks each changed character.
 function compareHTML(m){
@@ -91,11 +93,15 @@ function compareHTML(m){
  return `<div class="compare" aria-hidden="true"><small>Listed</small><span>${top.join('')}</span><small>In complaint</small><span>${low.join('')}</span></div>`
 }
 // What the Websites page already knows about this site.
-function knownHTML(host){const s=siteList?.sites.find(s=>s.host===host);return s?.opened?`<p class="known">${plateHTML(s.status,true)} <span>${s.percent==null?'':s.percent+'% of the checks raised a warning. '}</span><button class="plain no-print" data-site-open="${e(host)}">See the full check</button></p>`:''}
+function knownHTML(host){const s=siteList?.sites.find(s=>s.host===host),k=clueNow('site|'+host);return !s?.opened&&k?`<p class="known">${plateHTML(k.status,true)} <span>${e(k.status.why)}</span></p>`:s?.opened?`<p class="known">${plateHTML(s.status,true)} <span>${s.percent==null?'':s.percent+'% of the checks raised a warning. '}</span><button class="plain no-print" data-site-open="${e(host)}">See the full check</button></p>`:''}
+// A page on Instagram or Google Sites: the service is real, the page can be anybody's.
+function pageHTML(name){
+ const p=Kaval.sharedPage(name);return `<div class="check"><p><span class="id">${e(name)}</span> <b class="amber">Anyone can make this</b></p>${knownHTML(name)}<p class="soft">${e(p.what==='short'?'A short link. It hides the address people end up at.':`${p.service} is real, but anyone can make a ${p.word} there. So the name ${p.service} proves nothing.`)}</p><button class="no-print" data-visit="${e(name)}">Open this page twice and compare</button></div>`
+}
 function siteHTML(r){
- const w=r.watchlist
- if(!w||!w.checks.length)return `<p>Unknown. ${e(w?.reason||'This build has no watchlist.')}</p>`
- return w.checks.slice(0,showAll?Infinity:PAGE).map(c=>{
+ const w=r.watchlist,pages=sitesOf(r).filter(h=>h.includes('/')),wide=Kaval.sharedHosts(),checks=(w?.checks||[]).filter(c=>!wide.includes(Kaval.bareHost(c.host)))
+ if(!checks.length&&!pages.length)return `<p>Unknown. ${e(w?.reason||'This build has no watchlist.')}</p>`
+ return pages.slice(0,showAll?Infinity:PAGE).map(pageHTML).join('')+checks.slice(0,showAll?Infinity:PAGE).map(c=>{
   const [label,tone]=c.status==='lookalike'?['Look-alike','amber']:c.status==='unknown'?['Not compared','']:c.status==='no-match'?['Not on the list','']:reportedMatch(c)?['Previously reported','red']:['Listed genuine site','teal']
   const shown=c.matches.filter(m=>c.status!=='match'||m.type==='exact'||reportedMatch(c))
   return `<div class="check"><p><span class="id">${e(c.host)}</span> <b class="${tone}">${label}</b></p>${knownHTML(c.host)}${shown.map(m=>`${compareHTML(m)}<p>${e(m.reason)}${m.type==='exact'?'':` <span class="soft">Listed as ${e(m.name)}.</span>`}</p>`).join('')}<p class="soft">${e(c.reason)}</p>${c.matches.some(m=>m.type==='exact'&&m.list==='genuine')?'':`<button class="no-print" data-visit="${e(c.host)}">Open this site twice and compare</button>`}</div>`
@@ -109,7 +115,8 @@ function markHTML(g){
  if(!can('decide'))return ''
  const f=mainOf(g),key=f.mark?.state==='added'?`new:${f.kind}:${f.start}:${f.end}`:Kaval.findingKey(f);if(!KINDS_ADD[f.kind==='whatsapp'?'phone':f.kind])return ''
  if(marking?.key===key)return marking.what==='edited'?`<form class="mark" data-key="${e(key)}"><label>It should say<input name="value" value="${e(f.value)}" autocomplete="off" spellcheck="false"></label><button class="primary">Save it</button><button type="button" data-mark-stop>Cancel</button></form>`:`<form class="mark" data-key="${e(key)}"><label>Why is it wrong?<input name="reason" autocomplete="off" maxlength="300" placeholder="It is the bank's own help line"></label><button class="primary">Reject it</button><button type="button" data-mark-stop>Cancel</button></form>`
- return `<div class="markers no-print" data-key="${e(key)}">${f.mark?`<button data-mark="cleared">Undo</button>`:`<button data-mark="confirmed" ${f.spoken?'class="primary"':''}>Confirm</button><button data-mark="edited">Correct</button><button data-mark="rejected">Reject</button>`}</div>`
+ if(marking?.what==='remember'&&marking.key===Kaval.clueKey(f))return ''
+ return `<div class="markers no-print" data-key="${e(key)}">${f.mark?`<button data-mark="cleared">Undo</button>`:`<button data-mark="confirmed" ${f.spoken?'class="primary"':''}>Confirm</button><button data-mark="edited">Correct</button><button data-mark="rejected">Reject</button>`}${rememberHTML(f)}</div>`
 }
 function addHTML(r){
  if(!can('decide'))return ''
@@ -125,7 +132,7 @@ function rejectedNote(r,key){
 }
 async function saveMark(d,said){
  const s=state,r=caseOf(s.selected);$('msg').textContent=''
- try{const next=await Api.mark(s,r,d);if(state!==s)return;const keep=s.selected;state={...next,selected:keep,decisions:s.decisions,others:null,money:null};marking=null;for(const k in drawn)if(k!=='lab'&&k!=='check')delete drawn[k];note(said);render();counts();$('found')?.scrollIntoView({block:'nearest'})}catch(err){fail(err)}
+ try{const next=await Api.mark(s,r,d);if(state!==s)return;takeBatch(next,said);$('found')?.scrollIntoView({block:'nearest'})}catch(err){fail(err)}
 }
 function takeWords(){
  // The words chosen with the mouse in the story, as positions in the original text.
@@ -134,6 +141,7 @@ function takeWords(){
  return quote.trim()?{start:start+lead,end:start+quote.trimEnd().length,quote:quote.trim()}:null
 }
 $('detail').addEventListener('submit',ev=>{
+ if(ev.target.id==='rememberClue'){ev.preventDefault();rememberClue(marking.key,ev.target.elements.state.value,ev.target.elements.reason.value.trim());return}
  ev.preventDefault();const f=ev.target
  if(f.id==='addClue'){
   const kind=f.kind.value,value=f.value.value.trim(),story=caseOf(state.selected).story;let {start,end}=marking
@@ -166,9 +174,10 @@ function detailHTML(r){
  <section id="found"><h3>Found in the text</h3>${foundHTML(r,all,groups)}${addHTML(r)}</section>
  </div><div class="side">
  <section><h3>From the complaint record</h3><dl class="facts"><div><dt>Payment recipient</dt><dd class="id">${e(r.payee||'Unknown')}</dd></div><div><dt>${ROLE[r.role]}</dt><dd class="id">${e(r.contact||'Unknown')}</dd></div></dl></section>
- ${groupHTML(r)}<section><h3>Linked complaints</h3>${linkList(linked,'Why linked?')||'<p>None. No other complaint names this payee.</p>'}</section>
- ${excluded.length?`<section><h3>Contact match excluded</h3>${linkList(excluded,'Why excluded?')}</section>`:''}
+ ${againHTML(r)}<div id="caseFinds">${foundBeforeHTML(r)}</div>${groupHTML(r)}<section><h3>Linked complaints</h3>${linkList(linked,'Why linked?')||'<p>None. No other complaint names this payee.</p>'}${r.linkCount&&r.linkCount.peers>linked.length?`<p class="soft">In all, ${r.linkCount.peers} other complaints name this payee. The strongest ${linked.length} are listed.</p>`:''}</section>
+ ${excluded.length?`<section><h3>Contact match excluded</h3>${linkList(excluded,'Why excluded?')}${r.linkCount&&r.linkCount.excluded>excluded.length?`<p class="soft">In all, ${r.linkCount.excluded} complaints.</p>`:''}</section>`:''}
  <section id="caseMoney" class="moneyline" hidden></section>
+ <div id="caseProofs"></div>
  <section id="log" class="no-print" hidden></section>
  </div></div></div>
  <div class="decision"><p>${d?`<b>${d.state==='Flagged'?'Flagged for review':'Lead dismissed'}</b> <span class="soft">${d.by?'by '+e(d.by)+', ':''}${utc(d.at)}${d.reason?' · '+e(d.reason):''}</span>`:'<b>Not reviewed</b>'}</p>
@@ -193,8 +202,10 @@ function render(){
  shell()
  visible=data.filter(matches)
  $('count').textContent=visible.length===data.length?'':visible.length+' of '+data.length
- $('queue').innerHTML=visible.map(rowHTML).join('')
- $('results').innerHTML=Api.app&&can('download')&&state.batchId?`<span>Everything in one table</span><a class="button" data-file href="${e(Api.resultsUrl(state,'xlsx'))}">Excel</a><a class="button" data-file href="${e(Api.resultsUrl(state,'csv'))}">CSV</a>`:''
+ rowsShown=Math.max(rowsShown,visible.findIndex(r=>r.id===state.selected)+21)
+ $('queue').innerHTML=visible.slice(0,rowsShown).map(rowHTML).join('')
+ if(!state.known){const s=state;knownOf(s).then(()=>{if(s===state&&drawn.complaints)render()}).catch(fail)}
+ $('results').innerHTML=Api.app&&can('download')&&state.batchId?`<span>${state.leftOut?.length?`<button class="plain" id="leftOpen">${leftText(state.leftOut.length)}</button>`:'Everything in one table'}</span><a class="button" data-file href="${e(Api.resultsUrl(state,'xlsx'))}">Excel</a><a class="button" data-file href="${e(Api.resultsUrl(state,'csv'))}">CSV</a>`:''
  $('empty').hidden=visible.length>0
  const r=caseOf(state.selected)
  $('detail').innerHTML=r?detailHTML(r):'<div class="case"><p>Select a complaint to inspect the evidence.</p></div>'
@@ -205,9 +216,11 @@ function render(){
   $('print').onclick=()=>window.print()
   $('next').onclick=()=>{const i=visible.findIndex(x=>x.id===r.id),n=[...visible.slice(i+1),...visible.slice(0,i+1)].find(x=>x.id!==r.id&&!decisionOf(x));if(n)choose(n.id)}
   const s=state;moneyLine('caseMoney',[r.id],s)
+  if(Api.app&&!findList)loadFinds().then(()=>{if(state===s&&s.selected===r.id&&$('caseFinds'))$('caseFinds').innerHTML=foundBeforeHTML(r)}).catch(()=>{})
+  if(Api.app)Api.proofs({scope:'case',id:r.id,batch:s.batchId}).then(l=>{if(state===s&&s.selected===r.id&&$('caseProofs'))$('caseProofs').innerHTML=proofsHTML('case',r.id,l,s.batchId)}).catch(()=>{})
   if(Api.app&&s.decisions.get(r.id))Api.evidence(s,r.id).then(ev=>{
    if(state!==s||state.selected!==r.id||!$('log')||!ev.events.length)return
-   $('log').hidden=false;$('log').innerHTML='<h3>History</h3><ul class="log">'+ev.events.map(x=>`<li>${e(x.data.state)} <span class="soft">${x.data.by?e(x.data.by)+', ':''}${ist(x.at)}${x.data.reason?' · '+e(x.data.reason):''}</span></li>`).join('')+'</ul>'
+   $('log').hidden=false;$('log').innerHTML='<h3>History</h3><ul class="log">'+ev.events.map(x=>`<li>${e(x.data.state||(KINDONE[x.kind]||x.kind))} <span class="soft">${x.data.by?e(x.data.by)+', ':''}${ist(x.at)}${x.data.reason?' · '+e(x.data.reason):''}</span></li>`).join('')+'</ul>'
   }).catch(()=>{})
  }
  // Rebuilding the page must not lose a keyboard user's place.
@@ -217,6 +230,8 @@ function focusRow(){const row=$('queue').querySelector?.('[aria-selected=true]')
 
 // ---- Events ----
 $('filter').onchange=$('search').oninput=()=>{note('');refilter()}
+$('queue').onscroll=()=>{const q=$('queue');if(rowsShown<visible.length&&q.scrollTop+q.clientHeight>q.scrollHeight-900){const from=rowsShown;rowsShown+=ROWS;q.insertAdjacentHTML('beforeend',visible.slice(from,rowsShown).map(rowHTML).join(''))}}
+$('results').onclick=ev=>{if(ev.target.id==='leftOpen')showLeft()}
 $('clear').onclick=()=>{$('search').value='';$('filter').selectedIndex=0;refilter();$('search').focus()}
 $('queue').onclick=ev=>{
  const row=ev.target.closest('.row')
@@ -241,7 +256,10 @@ $('detail').onclick=ev=>{
  if(d.point!==undefined){askToPoint();return}
  if(d.take){const g=pointed.list[+d.take];marking={what:'added',start:g.start,end:g.end,quote:g.words,value:g.value,kind:g.kind};render();$('detail').querySelector('#addClue [name=value]').focus();return}
  if(b.dataset.siteOpen)return openSite(b.dataset.siteOpen)
- if(b.dataset.visit){go('lab');checkSite('https://'+b.dataset.visit+'/')}
+ if(d.far)return openFar(d.far,d.farId)
+ if(d.remember){marking={what:'remember',key:d.remember};render();$('detail').querySelector('#rememberClue select').focus();return}
+ if(d.forget)return rememberClue(d.forget,'clear','')
+ if(b.dataset.visit){go('lab');checkSite(addressOf(b.dataset.visit))}
  else if(b.dataset.group){group=b.dataset.group;delete drawn.groups;go('groups')}
  else if(b.id==='notice'){startNotice(state.selected)}
  else if(b.dataset.peer){choose(b.dataset.peer,state.selected);$('detail').focus()}

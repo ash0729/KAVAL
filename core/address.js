@@ -202,13 +202,22 @@ function inspectAddress(input){
  let ascii;try{ascii=new URL('http://'+rawHost).hostname.toLowerCase()}catch{return {ok:false,why:'This is not a web address yet.'}}
  if(!number&&(!ascii.includes('.')||ascii.endsWith('.')||ascii.split('.').some(x=>!x)))return {ok:false,why:'This is not a web address yet.'}
  const host=ascii.replace(/^www\./,''),shown=readable(host),reg=registered(host),regShown=readable(reg),sub=host===reg?'':host.slice(0,-reg.length-1),tld=host.split('.').pop(),brand=brandOf(host),ending=CHECKED_ENDINGS.find(([x])=>host.endsWith('.'+x))
- const practice=tld==='example',owner=brand?{name:brand.name,why:`${reg} belongs to ${brand.name}.`,kind:brand.kind}:ending?{name:ending[2],why:ending[1],kind:'ending'}:null
+ // Instagram is real, but anybody can write a page on it. So the owner of the service does not vouch for the page.
+ const page=K.sharedPage(full),practice=tld==='example',owner=page?null:brand?{name:brand.name,why:`${reg} belongs to ${brand.name}.`,kind:brand.kind}:ending?{name:ending[2],why:ending[1],kind:'ending'}:null
  if(user!==undefined)sign('decoy',`Everything before the @ is a trick. The browser would open ${shown}.`,'user')
  if(number)sign('number','Real companies use a name, not a bare number.','name')
  if(scheme.toLowerCase()==='http')sign('nolock','It starts with http, not https. Others on the way can read what is typed.','scheme')
  if(port&&!['80','443'].includes(port))sign('port',`It uses door ${port}. Ordinary sites do not show one.`,'port')
  let matches=[]
- if(!owner&&!number){
+ if(page){
+  const slug=page.key.split('/').slice(1).join('/').toLowerCase(),plain=['page','profile','pay'].includes(page.what)?slug.replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60):''
+  if(page.what==='short')sign('short','The address you see is not where you will end up.','name');else if(page.what!=='profile')sign('free',`Anyone can make a ${page.word} on ${page.service} in minutes, without proving a name.`,'name')
+  if(plain){
+   matches=K.checkHost(plain+'.com',index()).matches.filter(x=>x.list==='genuine'&&x.label.length>2)
+   const near=matches.find(x=>x.name&&!K.brandNamed(x.name)?.hosts.some(h=>sameOwner(h,host)));if(near)sign('borrowed',`The page uses the name ${near.name}. The real one is at ${near.reference}. It may have a page here too, so follow the link from there.`,'path')
+   const bait=BAIT.exec(plain);if(bait)sign('bait',`The page name contains “${bait[1]||bait[2]}”, a word scams use to pull people in.`,'path')
+  }
+ }else if(!owner&&!number){
   const c=K.checkHost(shown,index());matches=c.matches.filter(x=>x.list==='reported'||x.label.length>2)
   const hit=matches.find(x=>x.type==='exact'&&x.list==='reported'),near=matches.filter(x=>x.list==='genuine'),strong=near.find(x=>['similar-characters','similar-spelling','name-inside'].includes(x.type)),weak=near[0]
   if(hit)sign('reported',hit.reason,'name')
@@ -222,7 +231,7 @@ function inspectAddress(input){
   if((shown.match(/-/g)||[]).length>=3)sign('dashes','Real names seldom need this many dashes.','name')
  }
  const parts=[{role:'scheme',text:scheme.toLowerCase()+'://'}];if(user!==undefined)parts.push({role:'user',text:user+'@'});if(/^www\./.test(ascii))parts.push({role:'sub',text:'www.'});if(sub)parts.push({role:'sub',text:readable(sub)+'.'});parts.push({role:'name',text:regShown});if(port)parts.push({role:'port',text:':'+port});if(tail)parts.push({role:'path',text:tail.slice(0,300)})
- return {ok:true,url:`${scheme.toLowerCase()}://${user===undefined?'':user+'@'}${ascii}${port?':'+port:''}${tail||'/'}`,open:`${scheme.toLowerCase()}://${ascii}${port?':'+port:''}${tail||'/'}`,host,shown,registered:reg,registeredShown:regShown,practice,number,owner,signs,matches,parts}
+ return {ok:true,url:`${scheme.toLowerCase()}://${user===undefined?'':user+'@'}${ascii}${port?':'+port:''}${tail||'/'}`,open:`${scheme.toLowerCase()}://${ascii}${port?':'+port:''}${tail||'/'}`,host,name:page?.key||host,page,shown,registered:reg,registeredShown:regShown,practice,number,owner,signs,matches,parts}
 }
 
 // ---- A name read on the page, compared with who really owns the address ----
@@ -231,31 +240,39 @@ const NAMES=BRANDS.flatMap(b=>[b.name.replace(/ \(invented\)$/,''),...b.also].ma
 const brandNamed=text=>{const t=flat(text);return NAMES.find(x=>t.includes(x.n))?.b||null}
 const HOOKED=new Set(['guaranteed-profit','upfront-fee','pressure','remote-app'])
 const DAY=864e5,many=(n,w)=>n+' '+w+(n===1?'':'s'),ago=d=>d<1?'today':d<60?many(Math.round(d),'day')+' ago':d<730?many(Math.round(d/30.4),'month')+' ago':many(Math.floor(d/365.25),'year')+' ago'
+// Instagram and others show many pages only to people who sign in. Then the page that opened is theirs and says nothing about the one that was asked for.
+// Nobody can put a password box on an Instagram profile, but anybody can put one on a free page. So a free page counts only when the service sent KAVAL to its own sign-in.
+function behindDoor(facts){
+ const page=K.sharedPage(facts.url),v=facts.views?.phone?.ok?facts.views.phone:facts.views?.scanner?.ok?facts.views.scanner:null;if(!page||page.what==='short'||!v)return false
+ const id=K.visitOutcome?.(v,facts.about||{}).id,at=/^https?:\/\/([^\/?#:]+)/i.exec(v.finalUrl||'')?.[1]||'',sent=!!at&&!K.sharedPage(v.finalUrl)&&sameOwner(K.bareHost(at),page.key.split('/')[0])
+ return ['login','private','suspended'].includes(id)&&(sent||page.what==='profile')
+}
 // facts: {url, now, views?, result?, certificate?, age?, picture?, form?}. Missing facts stay unknown and never count as good.
 function judgeSite(facts,weights){
  const w={...defaults(),...weights},a=inspectAddress(facts.url),signs=[],unknown=[],add=(id,reason,part='')=>{if(w[id]&&!signs.some(s=>s.id===id))signs.push({id,label:LABEL[id],weight:w[id],reason,part})}
  if(!a.ok)return {verdict:'unknown',title:'Could not check',text:a.why,signs,unknown:['The address could not be read.'],address:a}
  const p=facts.views?.phone,s=facts.views?.scanner,r=facts.result,opened=!!p?.ok,end=opened&&/^https?:\/\/(?:www\.)?([^\/?#:]+)/i.exec(p.finalUrl||'')?.[1]?.toLowerCase()||a.host,home=inspectAddress(p?.finalUrl||facts.url),owner=end&&end!==a.host&&home.ok?home.owner||(brandOf(end)?a.owner:null):a.owner
  for(const x of a.signs)add(x.id,x.reason,x.part)
- if(opened&&end!==a.host&&!sameOwner(end,a.host)){add('moved',`It opened ${readable(end)} instead.`);if(!owner)for(const x of home.signs)add(x.id,`${readable(end)}: ${x.reason}`)}
+ if(opened&&end!==a.host&&!sameOwner(end,a.host)&&!(a.page&&home.page&&a.page.service.split(' ')[0]===home.page.service.split(' ')[0])){add('moved',`It opened ${readable(end)} instead.`);if(!owner)for(const x of home.signs)add(x.id,`${readable(end)}: ${x.reason}`)}
  if(!a.practice||facts.age?.days>=0){
   if(facts.age?.days>=0){if(!owner&&facts.age.days<30)add('new',`The name was registered ${ago(facts.age.days)}.`);else if(!owner&&facts.age.days<183)add('young',`The name was registered ${ago(facts.age.days)}.`)}
   else unknown.push(facts.age?.why||'How old the site is.')
   if(facts.certificate?.ok===false)add('certificate',facts.certificate.why);else if(!facts.certificate)unknown.push('Whether its security certificate is good.')
  }
- const shut=opened&&r?.status==='unknown'&&p.ok&&s?.ok
+ const shut=opened&&r?.status==='unknown'&&p.ok&&s?.ok,door=opened&&behindDoor(facts)
  if(!opened)unknown.push('What the page shows. It could not be opened.')
  else{
   if(r?.status==='hiding')add('hiding',r.reasons.join(' '));else if(r?.status==='differs')add('differs',r.reasons.join(' '));else if(r?.status==='gone')unknown.push('What the page shows. The site only gave an error.');else if(!s?.ok||r?.status==='unknown')unknown.push(r?.title==='Stopped by a captcha'?'What is behind the captcha. KAVAL never tries to pass one.':shut?'What the page shows. The site turned KAVAL away.':'Whether it shows everyone the same page.')
   for(const f of r?.flags||[])add('whisper',`It is ${f.how}: “${f.text.slice(0,160)}”`)
-  if(!owner){
+  if(door)unknown.push(`What the page shows. ${a.page.service} shows it only to people who sign in, or it was closed.`)
+  else if(!owner){
    const text=(p.title||'')+'\n'+(p.text||''),kinds=new Set((p.asks||[]).map(x=>x.kind)),asks=(p.asks||[]).filter(x=>x.kind==='secret'),hook=asks.length||p.payments?.length||p.apps?.length||(p.signs||[]).some(x=>x.id==='pay-to-withdraw')||/whats\s?app|telegram|வாட்ஸ்அப்/i.test(text)
    if(asks.length)add('secret','It has a box for: '+[...new Set(asks.map(x=>x.label))].slice(0,4).join(', ')+'.');else if(kinds.has('password'))add('password','It has a password box. Many honest sites do too.')
    const away=(p.formsTo||[]).filter(h=>!sameOwner(h,end));if(away.length&&(asks.length||kinds.has('password')))add('away',`What is typed there goes to ${away[0]}.`)
    if(p.apps?.length)add('apk',`It links to ${p.apps[0].slice(0,90)}.`)
    if(p.payments?.length)add('upi','It shows '+p.payments.slice(0,3).join(', ')+'.')
    for(const x of p.signs||[])if(LABEL[x.id]&&(!HOOKED.has(x.id)||hook))add(x.id,x.reason.replace('The complaint says','The page says').replace('It mentions','The page mentions'))
-   const seen=facts.picture?.status==='ok'?brandNamed(facts.picture.name):null,titled=brandNamed(p.title),brand=seen||(hook||kinds.has('password')?titled:null)
+   const other=b=>b&&!b.hosts.some(h=>sameOwner(h,end))?b:null,seen=other(facts.picture?.status==='ok'?brandNamed(facts.picture.name):null),titled=other(brandNamed(p.title)),brand=seen||(hook||kinds.has('password')?titled:null)
    if(brand&&(hook||kinds.size||['bank','investment','payments','shop','job','loan'].includes(facts.picture?.kind)))add('brand',`${seen?`The AI read “${facts.picture.name}” on the picture`:'The title says '+p.title.slice(0,80)}. The real ${brand.name} is at ${brand.hosts[0]}, not here.`)
   }
  }
@@ -266,9 +283,10 @@ function judgeSite(facts,weights){
  if(total>=w.careful)return out('careful','Be careful with this site','Some things do not add up. Check them before anyone pays or signs in.')
  if(facts.views&&(r?.status==='gone'))return out('gone','The site did not answer','There is no page to check. This does not clear it.')
  if(facts.views&&!opened)return out('unknown','Could not check','The page could not be opened, so the answer is unknown.')
+ if(door)return out('unknown','Could not check',`${a.page.service} shows this ${a.page.word} only to people who sign in, or it was closed. So the answer is unknown.`)
  if(shut)return out('unknown','Could not check','The site did not let KAVAL see its page, so the answer is unknown.')
- if(!facts.views)return out('unknown','Not enough to tell',signs.some(x=>x.id==='short')?'This is a short link. It hides where it goes until it is opened.':'The address alone shows nothing strange. Many scam sites look normal here, so open it to learn more.')
+ if(!facts.views)return out('unknown','Not enough to tell',a.page&&a.page.what!=='short'?`${a.page.service} is real, but anyone can make a ${a.page.word} there. Open it to learn more.`:signs.some(x=>x.id==='short')?'This is a short link. It hides where it goes until it is opened.':'The address alone shows nothing strange. Many scam sites look normal here, so open it to learn more.')
  return out('clear','No strong warning signs','That is not proof that it is safe. New tricks appear every day.')
 }
-Object.assign(K,{brands:()=>BRANDS,inspectAddress,judgeSite,registered,sameOwner,brandNamed,readable,watchlist,realSites:realList,SIGN_LIST:SIGNS,SIGN_GROUPS:GROUPS,weightsText,parseWeights,signList:()=>SIGNS,listed:()=>watchlist})
+Object.assign(K,{behindDoor,brands:()=>BRANDS,inspectAddress,judgeSite,registered,sameOwner,brandNamed,readable,watchlist,realSites:realList,SIGN_LIST:SIGNS,SIGN_GROUPS:GROUPS,weightsText,parseWeights,signList:()=>SIGNS,listed:()=>watchlist})
 })(globalThis)

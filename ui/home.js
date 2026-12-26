@@ -111,7 +111,7 @@ function roadHTML(){
 }
 function drawHome(){
  clearInterval(playing);playing=0;mapOnHome?.end()
- const cs=state.campaigns,c=shownGroup(),all=dates(),single=state.data.filter(r=>!r.campaign).length,apart=new Set(cs.flatMap(c=>c.notJoined||[]).map(n=>n.ids.join())).size
+ const cs=state.campaigns,c=shownGroup(),all=dates(),single=state.data.filter(r=>!r.campaign).length,apart=state.apart||0
  $('view-home').innerHTML=`<div class="page story-line"><div class="hero" data-light><div id="mapBox" class="night" role="img"></div><div class="herotext">${c?`<h2><span class="line"><span>${plural(c.complaints.length,'complaint')}.</span></span> <span class="line"><span>${plural(c.districts.length,'district')}.</span></span> <span class="line sun"><span>One trail.</span></span></h2>
  <p>${leadText(c)} An officer still has to confirm it.</p><button class="go" data-group="${e(c.id)}">See how they connect</button>
  ${cs.length>1?`<div class="pick" role="group" aria-label="Show a group on the map">${cs.slice(0,6).map(x=>`<button data-focus="${e(x.id)}" aria-pressed="${x===c}">${e(x.label)} <b>${x.complaints.length}</b></button>`).join('')}</div>`:''}`:`<h2><span class="line"><span>${plural(state.data.length,'complaint')} read.</span></span> <span class="line sun"><span>No linked groups.</span></span></h2><p>No two complaints here share a clue that is strong enough. That does not mean any of them is safe.</p><button class="go" data-go="complaints">Open the complaints</button>`}</div>

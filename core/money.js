@@ -79,8 +79,8 @@ function statementOf(lines){
  const wait=[];let fast=0
  for(const l of a){
   if(l.way==='in'){wait.push({t:time(l.at),left:l.paise});continue}
-  let need=l.paise;const use=(w,quick)=>{const n=Math.min(need,w.left);w.left-=n;need-=n;if(quick)fast+=n}
-  for(const w of wait)if(time(l.at)-w.t<=LIMITS.hours*HOUR)use(w,true)
+  let need=l.paise;const now=time(l.at),use=(w,quick)=>{const n=Math.min(need,w.left);w.left-=n;need-=n;if(quick)fast+=n}
+  for(const w of wait)if(now-w.t<=LIMITS.hours*HOUR)use(w,true)
   for(const w of wait)use(w,false)
  }
  const who=l=>l.other?keyOf(l.other,l.otherIfsc):l.from||'',days=ins.filter(who).map(l=>({t:time(l.at),who:who(l)}));let most=0,busiest=null
@@ -150,7 +150,7 @@ function money(input){
    const told=new Map(rows.map(r=>[r,{paid:new Set(amountsIn(r.story)),ids:new Set(K.cluesOf(r).map(c=>c.value))}]))
    for(const days of [0,3]){
     const open=rows.filter(r=>r.date&&told.get(r).paid.size&&!out.paid.some(p=>p.complaint===r.id)),claim=new Map()
-    const mine=new Map(open.map(r=>[r,[...free].filter(l=>{const back=(time(r.date+'T00:00')-time(l.on+'T00:00'))/DAY,t=told.get(r);return back>=0&&back<=days&&t.paid.has(l.paise)&&(!l.id||t.ids.has(l.id))})]))
+    const mine=new Map(open.map(r=>[r,[...free].filter(l=>{const t=told.get(r);if(!t.paid.has(l.paise)||l.id&&!t.ids.has(l.id))return false;const back=(time(r.date+'T00:00')-time(l.on+'T00:00'))/DAY;return back>=0&&back<=days})]))
     for(const ls of mine.values())for(const l of ls)claim.set(l,(claim.get(l)||0)+1)
     for(const [r,ls] of mine)if(ls.length===1&&claim.get(ls[0])===1)take(r,ls[0],false)
    }

@@ -7,12 +7,21 @@ const REPLY={ref:['Reply number',1,/repl|ref|letter|number|no\b/i],on:['Reply da
 const SOURCES={
  bank:{label:'Bank reply',kind:'payment',columns:{value:['Payment ID',1,/upi|vpa|payment|beneficiary|payee/i],state:['Status',1,/status|state/i],since:['Opened on',0,/open|since|start/i],until:['Closed on',0,/clos|until|end/i],place:['Branch district',0,/branch|district|place|city/i],...REPLY},states:{active:'working',frozen:'stopped',blocked:'stopped',closed:'stopped'}},
  telecom:{label:'Phone company reply',kind:'phone',columns:{value:['Phone number',1,/phone|mobile|msisdn/i],state:['Status',1,/status|state/i],since:['Active since',0,/since|activ|start/i],until:['Stopped on',0,/stop|disconnect|until|end/i],place:['Area',0,/area|district|place|circle/i],...REPLY},states:{active:'working',disconnected:'stopped',blocked:'stopped'}},
- sites:{label:'Reported site list',kind:'site',columns:{value:['Site',1,/site|domain|url|web/i],state:['Listed as',1,/listed|status|state|type/i],ref:['Entry number',1,/entry|ref|number|no\b/i],on:['Date',1,/date|on\b/i]},states:{reported:'reported',genuine:'genuine','taken down':'stopped'}},
- blacklist:{label:'Blacklist',kind:'site',columns:{value:['Site',1,/site|domain|url|web/i],state:['Listed as',1,/listed|status|state|type/i],ref:['Entry number',1,/entry|ref|number|no\b/i],on:['Date',1,/date|on\b/i],reason:['Reason',0,/reason|categor|why/i],trust:['How reliable',0,/reliab|confiden|trust/i]},states:{blacklisted:'reported',blocked:'stopped',suspected:'suspected',removed:'removed'}}
+ sites:{label:'Reported site list',kind:'site',most:20000,columns:{value:['Site',1,/site|domain|url|web/i],state:['Listed as',1,/listed|status|state|type/i],ref:['Entry number',1,/entry|ref|number|no\b/i],on:['Date',1,/date|on\b/i]},states:{reported:'reported',genuine:'genuine','taken down':'stopped'}},
+ blacklist:{label:'Blacklist',kind:'any',most:20000,columns:{value:['Site or other clue',1,/site|domain|url|web|clue|identifier|value|payment|phone/i],state:['Listed as',1,/listed|status|state|type/i],ref:['Entry number',1,/entry|ref|number|no\b/i],on:['Date',1,/date|on\b/i],reason:['Reason',0,/reason|categor|why/i],trust:['How reliable',0,/reliab|confiden|trust/i]},states:{blacklisted:'reported',blocked:'stopped',suspected:'suspected',removed:'removed'}}
 }
 const KINDS={payment:'Payment ID',phone:'Phone',site:'Site'}
-const siteKey=v=>{const m=/^(?:https?:\/\/)?(?:www\.)?([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(?:[\/:?#].*)?$/i.exec(v.trim());return m?m[1].toLowerCase():null}
+const siteKey=v=>{const page=K.sharedPage(v);if(page)return page.key;const m=/^(?:https?:\/\/)?(?:www\.)?([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(?:[\/:?#].*)?$/i.exec(v.trim());return m?m[1].toLowerCase():null}
 const TIDY={payment:v=>/^[\w.+-]{2,}@[a-z][\w.]*$/i.test(v.trim())?v.trim().toLowerCase():null,phone:v=>/^[\d\s+()-]+$/.test(v.trim())?K.phoneKey(v):null,site:siteKey}
+// A blacklist may hold any clue. The rules that read complaints say what each line is, so both end up with the same spelling.
+const SOCIAL={telegram:'telegram',instagram:'instagram',facebook:'facebook',profile:'profile',account:'account',crypto:'crypto',paylink:'paylink'}
+function anyClue(v){
+ const t=v.trim().slice(0,200),phone=TIDY.phone(t);if(phone)return {kind:'phone',value:phone}
+ if(/^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/.test(t))return {kind:'email',value:t.toLowerCase()}
+ const pay=TIDY.payment(t);if(pay)return {kind:'payment',value:pay}
+ const row={id:'x',district:'',language:'',story:/^\d{9,18}$/.test(t)?'account '+t:/^@/.test(t)?'telegram '+t:t,payee:'',contact:'',role:'unknown'},f=K.withMarks(K.extractFindings(row),{},row).find(f=>SOCIAL[f.kind]&&f.status!=='unknown');if(f)return {kind:SOCIAL[f.kind],value:f.kind==='account'?f.value.split(' ')[0]:f.value}
+ const site=siteKey(t);return site?{kind:'site',value:site}:null
+}
 function dateOf(v){
  v=String(v||'').trim().replace(/[ T]\d{1,2}:\d{2}.*$/,'')
  const a=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v),b=/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4}|\d{2})$/.exec(v),p=a?[a[1],a[2],a[3]]:b?[b[3].length===2?'20'+b[3]:b[3],b[2],b[1]]:null
@@ -37,7 +46,7 @@ function readSource(id,rows,nums){
  for(let i=0;i<Math.min(10,rows.length);i++){const m=find(rows[i]);if(names.every(k=>!S.columns[k][1]||m[k]!==undefined)){at=i;map=m;break}}
  if(at<0)throw Error('This file needs these columns: '+names.filter(k=>S.columns[k][1]).map(k=>S.columns[k][0]).join(', ')+'.')
  const body=rows.slice(at+1);if(!body.length)throw Error('There are no lines under the headings.')
- const most=S.most||500;if(body.length>most)throw Error(`This prototype takes up to ${most} lines in one file.`)
+ const most=S.most||500;if(body.length>most)throw Error(`KAVAL reads up to ${most} lines in one file. This one has ${body.length}.`)
  const records=[],warnings=[],seen=new Set();let left=0
  // Names, addresses and identity numbers are never read, even when the sender put them in.
  const spare=S.notRead?.(rows[at],new Set(Object.values(map)))||[];if(spare.length)warnings.push('Not read and not kept: '+spare.join(', ')+'. KAVAL does not need them.')
@@ -48,10 +57,10 @@ function readSource(id,rows,nums){
    const key=JSON.stringify(r);if(seen.has(key))return skip('it repeats an earlier line.')
    seen.add(key);records.push({source:id,label:S.label,kind:S.kind,...r,row:n});return
   }
-  const value=TIDY[S.kind](get('value'));if(!value)return skip(`“${get('value').slice(0,40)}” is not a ${{payment:'payment ID',phone:'phone number',site:'site'}[S.kind]}.`)
+  const got=S.kind==='any'?anyClue(get('value')):{kind:S.kind,value:TIDY[S.kind](get('value'))},value=got?.value;if(!value)return skip(`“${get('value').slice(0,40)}” is not a ${{payment:'payment ID',phone:'phone number',site:'site',any:'site, payment ID, phone number or other clue'}[S.kind]}.`)
   if(!get('ref'))return skip('it has no '+S.columns.ref[0].toLowerCase()+'.')
   const on=dateOf(get('on'));if(!on)return skip(`the date “${get('on').slice(0,20)}” was not understood.`)
-  const word=get('state').toLowerCase(),known=Object.hasOwn(S.states,word),state=known?S.states[word]:'unknown',r={source:id,label:S.label,kind:S.kind,value,word:known?word:'unknown',state,on,ref:get('ref'),row:n}
+  const word=get('state').toLowerCase(),known=Object.hasOwn(S.states,word),state=known?S.states[word]:'unknown',r={source:id,label:S.label,kind:got.kind,value,word:known?word:'unknown',state,on,ref:get('ref'),row:n}
   if(state==='unknown')warnings.push(`Row ${n}: “${get('state').slice(0,30)}” is not a status KAVAL knows. It is kept as unknown.`)
   for(const k of ['since','until'])if(get(k)){const d=dateOf(get(k));if(d)r[k]=d;else warnings.push(`Row ${n}: the date “${get(k).slice(0,20)}” was not understood and left blank.`)}
   for(const k of ['reason','trust'])if(get(k))r[k]=get(k).slice(0,120)

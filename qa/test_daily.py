@@ -62,7 +62,7 @@ def it_can_be_stopped_and_keeps_what_was_read(a):
 def nothing_starts_without_a_yes_and_a_right(a):
     s=state(a);assert not s['plan']['on'] and s['next'] is None and s['job'] is None and asked(a)==[];time.sleep(2);assert asked(a)==[]
     for p,d in ((K,{'on':True}),(K+'/run',{})): r=a.post(p,d);assert r.status==422 and r.json()['code']=='needs-yes',r.body
-    for d in ({'on':True,'yes':True,'hour':24},{'on':True,'yes':True,'amount':'lots'},{'on':True,'yes':True,'kinds':[]},{'on':True,'yes':True,'kinds':['loans']}): assert a.post(K,d).status==422,d
+    for d in ({'on':True,'yes':True,'hour':24},{'on':True,'yes':True,'amount':'lots'},{'on':True,'yes':True,'kinds':[]},{'on':True,'yes':True,'kinds':['weather']}): assert a.post(K,d).status==422,d
     for who,read,do in (('auditor',200,403),('admin',200,403),('',401,401)):
         a.use(who);assert a.get(K).status==read and [a.post(K+p,{'yes':True,'on':True}).status for p in('','/run','/stop','/seen')]==[do]*4,who
     a.use('officer');assert asked(a)==[] and not state(a)['plan']['on'] and steps(a,'daily search on')==[]

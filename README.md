@@ -10,12 +10,14 @@ A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam com
 - **Local AI (optional):** install Ollama and run `ollama pull qwen2.5vl:3b` once. KAVAL starts the AI when it is needed and stops it when KAVAL closes. Without it the rules still check websites. Only reading pictures, pointing at unclear words and the AI form stop.
 
 ## Patrol before a complaint
-Open **Patrol**, choose trading or banking, and choose a practice pile or your own list (CSV or text, up to 1 million lines or 400 MB). KAVAL keeps the lines about that kind of scam, looks for warning signs, and joins lines that share a payment ID, phone or site into one target. The first 20 come with their reasons in words. Keep a target, or say why it is not a scam. KAVAL remembers the answer the next time.
+Open **Patrol**, choose one of six kinds of scam (trading, banking, loans, jobs, shopping, or bills and refunds), and choose a practice pile or your own list (CSV or text, up to 1 million lines or 400 MB). KAVAL keeps the lines about that kind of scam, looks for warning signs, and joins lines that share a payment ID, phone or site into one target. The first 20 come with their reasons in words. Keep a target, or say why it is not a scam. KAVAL remembers the answer the next time.
 
-A patrol only reads. It opens no site. On this laptop 1 million invented lines take about 6 seconds. The list has no score, and the lines behind it are "waiting", never "safe". In a test with 30 new scam posts it found 15, so silence means nothing. The Proof page shows both numbers.
+A target you keep gets its own number, such as PF-0001. It is not a complaint number. When a complaint names the same payment ID, phone or site later, KAVAL offers to link the two.
+
+A patrol only reads. It opens no site. On this laptop 1 million invented lines take 5 to 8 seconds. The list has no score, and the lines behind it are "waiting", never "safe". In a test with 30 new posts about trading and banking scams it found 15. For the four newer kinds it found 19 of 48. So silence means nothing. The Proof page shows these numbers.
 
 ### New websites, every day
-When a website gets a certificate, its name is written in a public record. KAVAL can read the record that Let's Encrypt keeps and list the names that copy an Indian bank or broker, or that put money and a promise together.
+When a website gets a certificate, its name is written in a public record. KAVAL can read the record that Let's Encrypt keeps and list the names that copy an Indian bank, broker, shop or office, or that put money and a promise together.
 
 - **By hand:** on Patrol choose **New websites, live**, then **Yes, read the names**.
 - **Every day:** press **Set up the daily search**, choose the hour and tick the yes. It runs only while KAVAL is open. A missed day is searched soon after KAVAL opens. If the record does not answer, KAVAL tries three times that day. Results show as a yellow dot on **Patrol** and at the top of the list on **Today**.
@@ -48,10 +50,15 @@ Fixed rules find and count everything. When they do not understand a question, K
 
 An officer sees their own cases, a supervisor sees all, an administrator sees none. The screen locks after 30 minutes without work.
 
-[The tracker](docs/TRACKER.md) shows each point of the official requirements and whether KAVAL meets it. [About the AI](docs/MODEL.md) describes the model, its licence question and its limits.
+[The tracker](docs/TRACKER.md) shows each point of the hackathon brief and of the list for police cases, and whether KAVAL meets it. [About the AI](docs/MODEL.md) describes the model, its licence question and its limits.
 
 ## Check a real website
 Type an address under **Check**. KAVAL reads the address first, without going online. If you press **Yes, open it twice**, it opens the page in a closed test browser as a computer and as a phone, compares the two, asks the public register how old the name is, and reads the name on the picture with the local AI. Fixed rules then give the answer. It never types, signs in, pays, downloads or passes a captcha. The site and the register can see this computer's internet address.
+
+## Read a day's complaints
+**Open complaints** takes an Excel or CSV file with up to 5,000 rows. Rows that KAVAL already has are left out. A line it cannot use is left out too, with the reason, and the rest go in. If a clue was seen before, in another complaint, a list, a notice or a patrol, the complaint says so.
+
+You can keep a file, such as a bank slip or a photo, beside a complaint or a website. KAVAL writes down its SHA-256. If KAVAL linked two complaints or two sites that do not belong together, press **Wrong link** and say why.
 
 The strength of each warning sign is in `data/weights.yaml`. Change it on the **Set the rules** page or in any text editor.
 
@@ -82,7 +89,7 @@ The Python app runs the same JavaScript rules through the Node program that Play
 
 `qa\story.py` clicks through the whole demo as two people. The app runs behind a wall that blocks every connection leaving the computer, and the test first proves that the wall works.
 
-`qa\measure.py` measures accuracy again and updates the Proof page. After changing anything in `ui/` or `core/*.js`, run `scripts\bundle.py` to rebuild `KAVAL-Demo.html`. Never edit that file by hand. After changing `core/service/connectors.py`, run `scripts\connections.py` first. `scripts\tracker.py` writes the tracker.
+`qa\measure.py` measures accuracy again and updates the Proof page. Name a part to measure only that, for example `qa\measure.py patrol more`. After changing anything in `ui/` or `core/*.js`, run `scripts\bundle.py` to rebuild `KAVAL-Demo.html`. Never edit that file by hand. After changing `core/service/connectors.py`, run `scripts\connections.py` first. `scripts\tracker.py` writes the tracker.
 
 ## Limits kept on purpose
 - **A patrol reads only the list it is given.** It is not connected to any social network or message app. The one exception is the search of new websites, which reads names from one public record after a person said yes. Websites with another company's certificate may be missing there, and the record also holds old websites that renewed theirs.

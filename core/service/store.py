@@ -2,7 +2,7 @@
 import hashlib,json,platform,re,sqlite3,threading,uuid
 from contextlib import contextmanager
 from datetime import datetime,timezone
-SCHEMA=6
+SCHEMA=7
 TABLES="""
 CREATE TABLE batches(id TEXT PRIMARY KEY,name TEXT NOT NULL,sheet TEXT NOT NULL,digest TEXT NOT NULL UNIQUE,created TEXT NOT NULL,warnings TEXT NOT NULL);
 CREATE TABLE records(batch TEXT NOT NULL REFERENCES batches(id),id TEXT NOT NULL,position INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(batch,id));
@@ -55,6 +55,17 @@ CREATE TABLE case_papers(id TEXT PRIMARY KEY,case_id TEXT NOT NULL REFERENCES ca
 CREATE TABLE templates(id TEXT PRIMARY KEY,name TEXT NOT NULL,at TEXT NOT NULL,data TEXT NOT NULL);
 ALTER TABLE sessions ADD COLUMN locked INTEGER NOT NULL DEFAULT 0;
 """
+# Version 7: lines a file left out, what KAVAL read in each file, evidence an officer adds, links an officer called wrong, and a number for each patrol find.
+WIDER="""
+ALTER TABLE batches ADD COLUMN left_out TEXT NOT NULL DEFAULT '[]';
+CREATE INDEX records_id ON records(id);
+CREATE TABLE read_batches(batch TEXT PRIMARY KEY REFERENCES batches(id),rules TEXT NOT NULL,data TEXT NOT NULL);
+CREATE TABLE said(kind TEXT NOT NULL,value TEXT NOT NULL,version INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(kind,value));
+CREATE TABLE proofs(id TEXT PRIMARY KEY,scope TEXT NOT NULL,subject TEXT NOT NULL,at TEXT NOT NULL,data TEXT NOT NULL);
+CREATE INDEX proofs_subject ON proofs(scope,subject);
+CREATE TABLE apart(scope TEXT NOT NULL,a TEXT NOT NULL,b TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(scope,a,b));
+CREATE TABLE patrol_numbers(n INTEGER PRIMARY KEY AUTOINCREMENT,find TEXT NOT NULL UNIQUE,patrol TEXT NOT NULL,at TEXT NOT NULL,data TEXT NOT NULL);
+"""
 class Conflict(Exception):
     def __init__(self,current): self.current=current
 HERE=platform.node()[:60]
@@ -65,11 +76,11 @@ class Store:
         self.db=sqlite3.connect(path,check_same_thread=False,isolation_level=None);self.db.row_factory=sqlite3.Row;self.lock=threading.RLock()
         self.db.execute('PRAGMA foreign_keys=ON');self.db.execute('PRAGMA journal_mode=WAL')
         v=self.db.execute('PRAGMA user_version').fetchone()[0]
-        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+MARKS+SITES+PATROLS+CASES+f'PRAGMA user_version={SCHEMA};COMMIT;')
+        if v==0: self.db.executescript('BEGIN;'+TABLES+UPGRADE+MARKS+SITES+PATROLS+CASES+WIDER+f'PRAGMA user_version={SCHEMA};COMMIT;')
         elif v in range(1,SCHEMA):
             # Keep a full copy of the older file first, so nothing can be lost.
             copy=sqlite3.connect(f'{path}.before-v{v+1}');self.db.backup(copy);copy.close()
-            try: self.db.executescript('BEGIN;'+(UPGRADE if v==1 else '')+(MARKS if v<3 else '')+(SITES if v<4 else '')+(PATROLS if v<5 else '')+CASES+f'PRAGMA user_version={SCHEMA};COMMIT;')
+            try: self.db.executescript('BEGIN;'+(UPGRADE if v==1 else '')+(MARKS if v<3 else '')+(SITES if v<4 else '')+(PATROLS if v<5 else '')+(CASES if v<6 else '')+WIDER+f'PRAGMA user_version={SCHEMA};COMMIT;')
             except sqlite3.Error:
                 if self.db.in_transaction: self.db.execute('ROLLBACK')
                 raise
@@ -91,23 +102,79 @@ class Store:
         with self.change(): return self._event(kind,data,by)
     def version(self):
         with self.lock: return self.db.execute('SELECT COALESCE(MAX(n),0) FROM events').fetchone()[0]
-    def add_batch(self,name,sheet,digest,rows,warnings,by=None):
+    def add_batch(self,name,sheet,digest,rows,warnings,by=None,left=()):
         with self.change() as db:
             old=db.execute('SELECT id FROM batches WHERE digest=?',(digest,)).fetchone()
             if old: return old['id'],False
-            id='B-'+digest[:12];at=self._event('import',{'batch':id,'file':name,'sheet':sheet,'digest':digest,'records':len(rows)},by)
-            db.execute('INSERT INTO batches VALUES(?,?,?,?,?,?)',(id,name,sheet,digest,at,json.dumps(warnings,ensure_ascii=False)))
+            id='B-'+digest[:12];at=self._event('import',{'batch':id,'file':name,'sheet':sheet,'digest':digest,'records':len(rows),**({'leftOut':len(left)} if left else {})},by)
+            db.execute('INSERT INTO batches VALUES(?,?,?,?,?,?,?)',(id,name,sheet,digest,at,json.dumps(warnings,ensure_ascii=False),json.dumps(list(left),ensure_ascii=False)))
             db.executemany('INSERT INTO records VALUES(?,?,?,?)',[(id,r['id'],i,json.dumps(r,ensure_ascii=False)) for i,r in enumerate(rows)])
             return id,True
     def batches(self):
-        with self.lock: return [dict(r) for r in self.db.execute('SELECT b.id,b.name,b.sheet,b.created,(SELECT COUNT(*) FROM records r WHERE r.batch=b.id) records,(SELECT COUNT(*) FROM decisions d WHERE d.batch=b.id AND d.state!=\'Reopened\') decided FROM batches b ORDER BY b.created DESC')]
+        with self.lock: return [dict(r) for r in self.db.execute('SELECT b.id,b.name,b.sheet,b.created,(SELECT COUNT(*) FROM records r WHERE r.batch=b.id) records,(SELECT COUNT(*) FROM decisions d WHERE d.batch=b.id AND d.state!=\'Reopened\') decided,json_array_length(b.left_out) AS "left" FROM batches b ORDER BY b.created DESC')]
     def batch(self,id):
         with self.lock:
             b=self.db.execute('SELECT * FROM batches WHERE id=?',(id,)).fetchone()
             if not b: return None
             rows=[json.loads(r['data']) for r in self.db.execute('SELECT data FROM records WHERE batch=? ORDER BY position',(id,))]
             d={r['id']:{'state':r['state'],'reason':r['reason'],'at':r['at'],'version':r['version'],'by':r['person']} for r in self.db.execute('SELECT * FROM decisions WHERE batch=?',(id,))}
-            return {'batchId':b['id'],'name':b['name'],'sheet':b['sheet'],'created':b['created'],'digest':b['digest'],'rows':rows,'decisions':d,'warnings':json.loads(b['warnings'])}
+            return {'batchId':b['id'],'name':b['name'],'sheet':b['sheet'],'created':b['created'],'digest':b['digest'],'rows':rows,'decisions':d,'warnings':json.loads(b['warnings']),'leftOut':json.loads(b['left_out'])}
+    def earlier(self,id):
+        """Complaints of this file that were already in a file opened before it: the newest of those files, whether the words are the same, and what was decided there."""
+        out={}
+        with self.lock:
+            for r in self.db.execute('''SELECT o.id,b.id batch,b.name,b.created,json_extract(o.data,'$.story')=json_extract(n.data,'$.story') same,d.state,d.person,d.reason FROM records n JOIN batches m ON m.id=n.batch JOIN records o ON o.id=n.id AND o.batch!=n.batch JOIN batches b ON b.id=o.batch AND b.created<m.created
+                LEFT JOIN decisions d ON d.batch=o.batch AND d.id=o.id AND d.state!='Reopened' WHERE n.batch=? ORDER BY b.created''',(id,)): out[r['id']]={'batch':r['batch'],'name':r['name'],'at':r['created'],'same':bool(r['same']),**({'state':r['state'],'by':r['person'],'reason':r['reason']} if r['state'] else {})}
+        return out
+    # ---- Evidence that an officer added. It can be withdrawn, never deleted. ----
+    def _proof(self,r): return {**json.loads(r['data']),'id':r['id'],'at':r['at'],'scope':r['scope'],'subject':r['subject']}
+    def proofs(self,scope=None,subject=None):
+        with self.lock: return [self._proof(r) for r in (self.db.execute('SELECT * FROM proofs WHERE scope=? AND subject=? ORDER BY at',(scope,subject)) if scope else self.db.execute('SELECT * FROM proofs ORDER BY at'))]
+    def proof(self,id):
+        with self.lock: r=self.db.execute('SELECT * FROM proofs WHERE id=?',(id,)).fetchone()
+        return self._proof(r) if r else None
+    def _about(self,scope,subject):
+        batch,_,id=subject.partition('|');return {'site':subject} if scope=='site' else {'batch':batch,'id':id}
+    def add_proof(self,scope,subject,d,by):
+        with self.change() as db:
+            id='E-'+uuid.uuid4().hex[:8].upper();at=self._event('evidence added',{'evidence':id,**self._about(scope,subject),'name':d.get('name') or d['reference'],'digest':d.get('sha256',''),'reason':d['note']},by)
+            db.execute('INSERT INTO proofs VALUES(?,?,?,?,?)',(id,scope,subject,at,json.dumps({**d,'by':by['name']},ensure_ascii=False)));return id
+    def withdraw_proof(self,id,reason,by):
+        with self.change() as db:
+            r=db.execute('SELECT * FROM proofs WHERE id=?',(id,)).fetchone();d=json.loads(r['data']);at=self._event('evidence withdrawn',{'evidence':id,**self._about(r['scope'],r['subject']),'name':d.get('name') or d['reference'],'reason':reason},by)
+            db.execute('UPDATE proofs SET data=? WHERE id=?',(json.dumps({**d,'withdrawn':{'by':by['name'],'at':at,'reason':reason}},ensure_ascii=False),id))
+    # ---- Links that an officer said are wrong ----
+    def cuts(self,scope):
+        with self.lock: return [{**json.loads(r['data']),'a':r['a'],'b':r['b']} for r in self.db.execute('SELECT * FROM apart WHERE scope=? ORDER BY a,b',(scope,))]
+    def _link(self,scope,a,b,what): return {'what':what,'value':a.partition('|')[2] if what=='clue' else a,**({'other':b} if what in('pair','site') else {}),**({'site':a} if scope=='sites' else {'batch':scope[4:]})}
+    def cut(self,scope,what,a,b,reason,by):
+        with self.change() as db:
+            at=self._event('link taken out',{**self._link(scope,a,b,what),'reason':reason},by)
+            db.execute('INSERT OR REPLACE INTO apart VALUES(?,?,?,?)',(scope,a,b,json.dumps({'what':what,'reason':reason,'by':by['name'],'at':at},ensure_ascii=False)))
+    def uncut(self,scope,a,b,by):
+        with self.change() as db:
+            r=db.execute('SELECT data FROM apart WHERE scope=? AND a=? AND b=?',(scope,a,b)).fetchone()
+            if not r: raise KeyError(a)
+            self._event('link put back',self._link(scope,a,b,json.loads(r['data'])['what']),by);db.execute('DELETE FROM apart WHERE scope=? AND a=? AND b=?',(scope,a,b))
+    def times(self,kind):
+        """How often something was written in the history, and when last."""
+        with self.lock: r=self.db.execute('SELECT COUNT(*) n,MAX(at) at FROM events WHERE kind=?',(kind,)).fetchone()
+        return r['n'],r['at'] or ''
+    # ---- What each file names, in short, so an old file need not be worked through again ----
+    def read_file(self,batch,rules):
+        with self.lock: r=self.db.execute('SELECT data FROM read_batches WHERE batch=? AND rules=?',(batch,rules)).fetchone()
+        return json.loads(r['data']) if r else None
+    def keep_file(self,batch,rules,data):
+        with self.change() as db: db.execute('INSERT OR REPLACE INTO read_batches VALUES(?,?,?)',(batch,rules,json.dumps(data,ensure_ascii=False)))
+    # ---- An officer's word on one clue. It holds for every file. ----
+    def says(self):
+        with self.lock: return {r['kind']+'|'+r['value']:{**json.loads(r['data']),'version':r['version']} for r in self.db.execute('SELECT * FROM said')}
+    def say_clue(self,kind,value,state,reason,expected,by):
+        with self.change() as db:
+            old=db.execute('SELECT version FROM said WHERE kind=? AND value=?',(kind,value)).fetchone();version=old['version'] if old else 0
+            if version!=expected: raise Conflict({'version':version})
+            at=self._event('clue known',{'kind':kind,'value':value,'state':state,'reason':reason},by);d={'state':state,'reason':reason,'by':by['name'],'at':at}
+            db.execute('INSERT INTO said VALUES(?,?,?,?) ON CONFLICT(kind,value) DO UPDATE SET version=excluded.version,data=excluded.data',(kind,value,version+1,json.dumps(d,ensure_ascii=False)))
     def decide(self,batch,id,state,reason,expected,by=None):
         with self.change() as db:
             if not db.execute('SELECT 1 FROM records WHERE batch=? AND id=?',(batch,id)).fetchone(): raise KeyError(id)
@@ -170,7 +237,7 @@ class Store:
         return {h:v[-40:] for h,v in out.items()}
     def looked(self,host):
         with self.lock: return self.db.execute('SELECT COUNT(*) FROM captures WHERE host=?',(host,)).fetchone()[0]
-    def latest_captures(self,most=300):
+    def latest_captures(self,most=500):
         """The newest check of every site."""
         with self.lock: rows=self.db.execute('SELECT c.data FROM captures c JOIN (SELECT host,MAX(at) at FROM captures GROUP BY host) l ON l.host=c.host AND l.at=c.at ORDER BY c.at DESC LIMIT ?',(most,)).fetchall()
         return [json.loads(r['data']) for r in rows]
@@ -202,7 +269,25 @@ class Store:
             old=db.execute('SELECT version FROM finds WHERE id=?',(id,)).fetchone();version=old['version'] if old else 0
             if version!=expected: raise Conflict({'version':version})
             at=self._event('target '+d['state'],{'target':id,'value':d['lead']['value'],'category':d['category'],'patrol':d['patrol'],'reason':d['reason']},by)
-            db.execute('INSERT INTO finds VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,state=excluded.state,data=excluded.data',(id,version+1,d['state'],json.dumps({**d,'by':by['name'],'at':at},ensure_ascii=False)))
+            db.execute('INSERT INTO finds VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,state=excluded.state,data=excluded.data',(id,version+1,d['state'],json.dumps({**{k:v for k,v in d.items() if k!='finding'},'by':by['name'],'at':at},ensure_ascii=False)))
+            # A finding that is kept gets a number of its own, once. It is never used again for another one.
+            if d['state']=='kept': db.execute('INSERT OR IGNORE INTO patrol_numbers(find,patrol,at,data) VALUES(?,?,?,?)',(id,d['patrol'],at,json.dumps({**d['finding'],'by':by['name'],'links':[]},ensure_ascii=False)))
+    def number_old_finds(self,finding):
+        """Findings that were kept before KAVAL gave numbers get one now, the oldest first."""
+        with self.lock: old=[(r['id'],json.loads(r['data'])) for r in self.db.execute("SELECT id,data FROM finds WHERE state='kept' AND id NOT IN (SELECT find FROM patrol_numbers)")]
+        for id,d in sorted(old,key=lambda x:x[1]['at']):
+            f=finding(d['patrol'],id)
+            if not f: continue
+            with self.change() as db: db.execute('INSERT OR IGNORE INTO patrol_numbers(find,patrol,at,data) VALUES(?,?,?,?)',(id,d['patrol'],d['at'],json.dumps({**f,'by':d['by'],'links':[]},ensure_ascii=False)))
+    def numbered(self):
+        with self.lock: return [{**json.loads(r['data']),'number':f'PF-{r["n"]:04d}','find':r['find'],'patrol':r['patrol'],'at':r['at'],'state':r['state']} for r in self.db.execute('SELECT p.*,f.state FROM patrol_numbers p JOIN finds f ON f.id=p.find ORDER BY p.n DESC')]
+    def link_find(self,number,batch,complaint,on,by):
+        with self.change() as db:
+            n=int(number[3:]);r=db.execute('SELECT data FROM patrol_numbers WHERE n=?',(n,)).fetchone();d=json.loads(r['data']);there=any(l['batch']==batch and l['id']==complaint for l in d['links'])
+            if there==on: return
+            at=self._event('finding linked' if on else 'finding link removed',{'ref':number,'value':d['lead']['value'],'batch':batch,'complaint':complaint},by)
+            d['links']=[*d['links'],{'batch':batch,'id':complaint,'by':by['name'],'at':at}] if on else [l for l in d['links'] if (l['batch'],l['id'])!=(batch,complaint)]
+            db.execute('UPDATE patrol_numbers SET data=? WHERE n=?',(json.dumps(d,ensure_ascii=False),n))
     def mentions(self,values,sites=False):
         """Which complaints, in every set, write one of these values. sites: also when it is part of a longer address."""
         out={v:[] for v in values}
@@ -239,8 +324,8 @@ class Store:
         with self.change() as db:
             id='A-'+uuid.uuid4().hex[:10];at=self._event('website changed',{'alert':id,'site':host,'changes':[c['label']+': '+c['from']+' to '+c['to'] for c in changes][:12],'capture':capture},by)
             db.execute('INSERT INTO alerts VALUES(?,?,?,?,?)',(id,host,at,'',json.dumps({'changes':changes,'capture':capture,'before':before},ensure_ascii=False)));return id
-    def alerts(self):
-        with self.lock: return [{'id':r['id'],'host':r['host'],'at':r['at'],'seen':r['seen'],**json.loads(r['data'])} for r in self.db.execute('SELECT * FROM alerts ORDER BY at DESC LIMIT 200')]
+    def alerts(self,most=200):
+        with self.lock: return [{'id':r['id'],'host':r['host'],'at':r['at'],'seen':r['seen'],**json.loads(r['data'])} for r in self.db.execute('SELECT * FROM alerts ORDER BY at DESC LIMIT ?',(most,))]
     def saw_alert(self,id,by):
         with self.change() as db:
             r=db.execute('SELECT host,seen FROM alerts WHERE id=?',(id,)).fetchone()

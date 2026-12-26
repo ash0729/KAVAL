@@ -9,7 +9,7 @@ Most of KAVAL is not AI. Fixed rules in `core/*.js` read the records, count, com
 | Fingerprint | `fb90415cde1ef08aa669ae74b082d49b158729b6db1ab183c941417d507e71a1`. KAVAL writes down the fingerprint of the copy that is really on the computer. |
 | Changed by us? | No. It is used as it comes. Nothing was trained, and KAVAL never trains it on a case. |
 | Runs with | Ollama, on this computer only, at `127.0.0.1:11434` |
-| Rules version | `KAVAL rules 9.0`. It stands in the history beside every question and paper of a case. |
+| Rules version | `KAVAL rules 10.0`. It stands in the history beside every question and paper of a case. |
 
 **The licence is not settled.** The copy from Ollama carries the Apache 2.0 licence. The maker's own page for the 3B size names the "Qwen Research License". Somebody must clear this up before any use outside a hackathon, or KAVAL needs another model. The name of the model is one line in `core/service/reader.py`.
 

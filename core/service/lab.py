@@ -43,7 +43,8 @@ READ=r"""()=>{
 SECRET=re.compile(r'\b(?:otp|cvv2?|cvc|mpin|upi[\s_-]*pin|atm[\s_-]*pin|tpin|debit[\s_-]*card|credit[\s_-]*card|card[\s_-]*(?:number|no|num|details)|one[\s_-]*time|cc-(?:number|csc|exp)|net[\s_-]*banking|seed[\s_-]*phrase|recovery[\s_-]*phrase|private[\s_-]*key|aadhaa?r)|\bpin\b(?![\s_-]*code)|\bcard\b(?=\s*$|\W)',re.I)
 CONTACT=re.compile(r'\b(?:mobile|phone|whats\s?app|e-?mail|full name|account)',re.I)
 def parse(url):
-    """Returns (address, host, practice). Raises LabError when it is not a web address at all."""
+    """Returns (address, site, practice). Raises LabError when it is not a web address at all.
+    The site is the host, or the single page when a big service such as Google Sites carries it."""
     url=(url or '').strip()
     if '://' not in url: url='https://'+url
     try: u=urlsplit(url);host=(u.hostname or '').rstrip('.').lower();port=u.port
@@ -54,7 +55,9 @@ def parse(url):
         try: host=host.encode('idna').decode()
         except UnicodeError: raise LabError('This name is written in letters KAVAL cannot read.')
     clean=urlunsplit((u.scheme,('['+host+']' if ':' in host else host)+(f':{port}' if port else ''),u.path or '/',u.query,''))
-    host=host.removeprefix('www.');return clean,host,host in practice_sites.SITES
+    host=host.removeprefix('www.')
+    if re.sub(r'^(?:m|mobile|web|mbasic)\.','',host) in rules.shared_hosts(): host=rules.call('siteName',clean)
+    return clean,host,host in practice_sites.SITES
 def check_url(url): return parse(url)[:2]
 def words(text): return set(re.findall(r'[^\W\d_]{3,}',text.lower()))
 def practice_door(agent,refused,turn=0):
@@ -77,18 +80,22 @@ def real_door(refused,blocked):
     return serve
 CERT={'ERR_CERT_DATE_INVALID':'Its certificate has expired.','ERR_CERT_COMMON_NAME_INVALID':'Its certificate belongs to a different name.','ERR_CERT_AUTHORITY_INVALID':'Nobody trusted has signed its certificate.','ERR_CERT_REVOKED':'Its certificate was cancelled.'}
 WHY={'ERR_NAME_NOT_RESOLVED':'No site with this name was found.','ERR_TUNNEL_CONNECTION_FAILED':'The site did not answer.','ERR_CONNECTION':'The site did not answer.','ERR_HTTP2':'The site turned the visit away.','ERR_EMPTY_RESPONSE':'The site did not answer.','ERR_TIMED_OUT':'The site took too long.','Timeout':'The site took too long.','ERR_ABORTED':'The address gave a file, not a page. KAVAL does not download files.','Download':'The address gave a file, not a page. KAVAL does not download files.','ERR_TOO_MANY_REDIRECTS':'The site keeps sending visitors in a circle.'}
-def codes_on(png,squares,scale):
+def codes_on(png,squares,scale,shots):
     """Cuts each square picture out of the screenshot and lets the rules read it as a QR code."""
     if not squares: return []
     from PIL import Image
-    im=Image.open(io.BytesIO(png)).convert('L');cuts=[];kept=[]
+    whole=Image.open(io.BytesIO(png)).convert('RGB');im=whole.convert('L');cuts=[];kept=[]
     for x,y,w,h in squares:
         box=(max(0,int((x-6)*scale)),max(0,int((y-6)*scale)),min(im.width,int((x+w+6)*scale)),min(im.height,int((y+h+6)*scale)))
         if box[2]-box[0]<60 or box[3]-box[1]<60: continue
         c=im.crop(box)
         if c.width>460: c=c.resize((460,round(460*c.height/c.width)),Image.LANCZOS)
-        cuts.append({'w':c.width,'h':c.height,'data':base64.b64encode(c.tobytes()).decode()});kept.append([x,y,w,h])
-    return [{'says':t[:600],'box':b} for t,b in zip(rules.call('readCodes',cuts),kept) if t is not None] if cuts else []
+        cuts.append({'w':c.width,'h':c.height,'data':base64.b64encode(c.tobytes()).decode()});kept.append(([x,y,w,h],box))
+    out=[]
+    for t,(b,box) in zip(rules.call('readCodes',cuts),kept) if cuts else []:
+        if t is None: continue
+        f=io.BytesIO();whole.crop(box).save(f,'PNG');sha=hashlib.sha256(f.getvalue()).hexdigest();(Path(shots)/(sha+'.png')).write_bytes(f.getvalue());out.append({'says':t[:600],'box':b,'sha256':sha}) # the code is evidence of its own
+    return out
 async def look(browser,name,url,shots,practice,step,trust=False,again=True,turn=0):
     """One visit with one identity. Nothing is typed or clicked."""
     from playwright.async_api import Error
@@ -122,7 +129,7 @@ async def look(browser,name,url,shots,practice,step,trust=False,again=True,turn=
         except Error: code=b''
         source=hashlib.sha256(code).hexdigest() if code else ''
         if code: (shots/(source+'.html.gz')).write_bytes(gzip.compress(code,6,mtime=0)) # kept packed, so nobody opens it by accident
-        seen['qr']=await asyncio.to_thread(codes_on,png,seen.pop('squares'),profile.get('device_scale_factor',1));seen['marks']+=[{'kind':'qr','text':q['says'][:80],**dict(zip('xywh',q['box']))} for q in seen['qr']]
+        seen['qr']=await asyncio.to_thread(codes_on,png,seen.pop('squares'),profile.get('device_scale_factor',1),shots);seen['marks']+=[{'kind':'qr','text':q['says'][:80],**dict(zip('xywh',q['box']))} for q in seen['qr']]
         asks=[]
         for f in seen['fields']:
             kind='secret' if SECRET.search(' '.join([f['label'],f['name'].replace('_',' '),f['fill']])) else 'password' if f['type']=='password' else 'contact' if f['type'] in('tel','email') or CONTACT.search(f['label']+' '+f['name']) else ''
@@ -180,7 +187,7 @@ def visit(url,shots,online=False,step=lambda id,state,text:None,lookup=None,weig
         port=urlsplit(clean).port or 443;find=lookup or net.public
         try:
             found=find(urlsplit(clean).hostname,port)
-            if not found and host.count('.')<3 and not urlsplit(clean).hostname.startswith('www.'): # many sites answer only with www. in front
+            if not found and '/' not in host and host.count('.')<3 and not urlsplit(clean).hostname.startswith('www.'): # many sites answer only with www. in front
                 found=find('www.'+host,port)
                 if found: clean=clean.replace('://','://www.',1)
         except net.Refused: raise LabError('This address is inside a private network, so KAVAL will not open it.')
@@ -191,7 +198,7 @@ def visit(url,shots,online=False,step=lambda id,state,text:None,lookup=None,weig
     else:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(1) as x:
-            step('age','now','');later=x.submit(ask,urlsplit(clean).hostname,a.get('registered',host),found or [],any(s['id']=='free' for s in a.get('signs',[])),urlsplit(clean).port or 443)
+            step('age','now','');later=x.submit(ask,urlsplit(clean).hostname,a.get('registered',host),found or [],bool(a.get('page')) or any(s['id']=='free' for s in a.get('signs',[])),urlsplit(clean).port or 443)
             if not found: views={n:{'ok':False,'error':'No site with this name was found.','refused':[]} for n in PROFILES};[step(n,'warn','No site with this name was found.') for n in PROFILES]
             else:
                 views,network=_run(_open(clean,shots,False,step,lookup))

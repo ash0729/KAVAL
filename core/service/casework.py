@@ -16,7 +16,7 @@ class Which(BaseModel): files:list[str]=Field(max_length=2000)
 class Kind(BaseModel): kind:Literal['cdr','ipdr','caf','bank','other']
 class Question(BaseModel): question:str=Field(max_length=500)
 class Paper(BaseModel): kind:Literal['telecom','bank','report','summary','template'];fields:dict=Field(default_factory=dict)
-RULES='KAVAL rules 9.0'
+RULES='KAVAL rules 10.0'
 def add(app,store,data):
     from .app import Problem
     cases=Cases(store);worker=records.Worker();papers=data/'case-papers';forms=data/'templates';practice=data/'practice-cases';jobs={};seen={};lock=threading.Lock()

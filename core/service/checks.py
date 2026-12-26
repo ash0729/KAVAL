@@ -139,7 +139,7 @@ def add(app,store,shots,data,load,record,forget):
     def table(batchId):
         b=load(batchId);caps={}
         for c in reversed(store.captures()): caps[c['host']]=c
-        return b,rules.call('resultRows',b['rows'],b['campaigns'],b['decisions'],{h:{'title':(c.get('judged') or c['result'])['title'],'at':c['at']} for h,c in caps.items()})
+        return b,rules.call('resultRows',b['rows'],b['campaigns'],b['decisions'],{h:{'title':(c.get('judged') or c['result'])['title'],'at':c['at']} for h,c in caps.items()},{'known':rules.call('knownWords',app.state.known(batchId)),'earlier':{i:f'{x["name"]}, {x["at"][:10]}, '+('the same words' if x['same'] else 'other words')+(f'. {x["state"]} by {x["by"]}' if x.get('state') else '') for i,x in b['earlier'].items()}})
     @app.get('/api/v1/batches/{id}/results.{kind}')
     def results(id:str,kind:Literal['xlsx','csv'],u=need('download')):
         b,t=table(id);body=notices.results_book(b,t) if kind=='xlsx' else notices.results_csv(t);store.log('download',{'what':'results','file':b['name'],'digest':hashlib.sha256(body).hexdigest()},u);name=re.sub(r'[^A-Za-z0-9_-]+','_',b['name'].rsplit('.',1)[0])[:50]

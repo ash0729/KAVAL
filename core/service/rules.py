@@ -27,4 +27,5 @@ def _once(fn):
     return _kept[fn]
 def sources(): return _once('sourceKinds')
 def listed(): return _once('listed')
+def shared_hosts(): return _once('sharedHosts')
 def patrol_kinds(): return _once('patrolKinds')

@@ -61,7 +61,7 @@ function visitOutcome(v,about){
 }
 
 // ---- How it takes money ----
-const MODES={upi:'UPI','upi-qr':'UPI QR code',bank:'Bank transfer',imps:'IMPS, NEFT or RTGS',card:'Card',gateway:'Payment company',wallet:'Wallet app',crypto:'Cryptocurrency',gift:'Gift card or voucher',link:'Payment link',qr:'Other QR code',foreign:'Money transfer from abroad',other:'Other'}
+const MODES={upi:'UPI','upi-qr':'UPI QR code',bank:'Bank transfer',imps:'IMPS, NEFT or RTGS',netbank:'Net banking',card:'Card',gateway:'Payment company',wallet:'Wallet app',crypto:'Cryptocurrency',gift:'Gift card or voucher',link:'Payment link',qr:'Other QR code',foreign:'Money transfer from abroad',other:'Other'}
 const GATEWAYS=`Razorpay|razorpay.com rzp.io razorpay.me
 PayU|payu.in payumoney.com payubiz.in
 Cashfree|cashfree.com cfre.in
@@ -105,14 +105,15 @@ function upiLink(text){
 }
 const NAMED=/(?:(?:[Aa]\/?[Cc]|[Aa]ccount|ACCOUNT)\s*(?:[Hh]older(?:'s)?\s*)?(?:[Nn]ame|NAME)|[Aa]ccount [Hh]older|[Bb]eneficiary(?:\s*[Nn]ame)?|[Pp]ayee(?:\s*[Nn]ame)?|in favou?r of|[Pp]ayable to|[Pp]aid to)\s*[:=–-]?\s*([A-Z][\p{L}.&']*(?:[ ][A-Z][\p{L}.&']*){0,4})/gu
 function moneyOf(c,set){
- set||=firstRisk();const views=Object.values(c.views||{}).filter(v=>v?.ok),text=views.map(v=>(v.title||'')+'\n'+(v.text||'')).join('\n'),home=c.host,end=hostIn(views[0]?.finalUrl)||home,mine=h=>!h||K.sameOwner(h,home)||K.sameOwner(h,end)
+ set||=firstRisk();const views=Object.values(c.views||{}).filter(v=>v?.ok),text=views.map(v=>(v.title||'')+'\n'+(v.text||'')).join('\n'),home=K.bareSite(c.host),page=K.sharedPage(c.host),end=hostIn(views[0]?.finalUrl)||home,mine=h=>!h||K.sameOwner(h,home)||K.sameOwner(h,end)
  const modes=new Map,mode=(id,how)=>{if(!modes.has(id))modes.set(id,{id,label:MODES[id],how})},upi=new Map,put=(id,from)=>{if(id&&!upi.has(id))upi.set(id,from)},names=[],named=(name,from)=>{if(name&&!names.some(n=>n.name.toLowerCase()===name.toLowerCase()))names.push({name,from})},links=[],codes=[],gates=new Map
+ if(page?.what==='pay'){const g=under(home,GATEWAYS);gates.set(home,{host:home,name:g?.name||page.service,known:'yes'})}
  for(const v of views){
   for(const id of v.payments||[]){put(id,'text');mode('upi','Shows '+id)}
   for(const p of v.pays||[]){const u=upiLink(p.url);if(u){put(u.id,'link');named(u.name,'the payment link');mode('upi','A button opens a UPI app');continue}if(p.host&&!mine(p.host)&&!links.some(l=>l.url===p.url))links.push(p)}
   for(const q of v.qr||[]){
    if(codes.some(x=>x.says===q.says))continue;const u=upiLink(q.says),host=/^https?:/i.test(q.says||'')?hostIn(q.says):'',coin=moneyIds(q.says).find(x=>x.kind==='crypto')
-   codes.push({says:(q.says||'').slice(0,300),...(u?{id:u.id,name:u.name}:{})})
+   codes.push({says:(q.says||'').slice(0,300),shot:q.sha256||'',...(u?{id:u.id,name:u.name}:{})})
    if(u){put(u.id,'QR code');named(u.name,'the QR code');mode('upi-qr',`The QR code pays ${u.id}`)}else if(coin){mode('crypto','The QR code is a coin wallet')}else if(host){if(!mine(host))links.push({url:q.says.slice(0,300),host,text:'QR code'})}else mode('qr',q.says?'A QR code with other text':'There is a QR code that KAVAL could not read')
   }
   for(const a of v.asks||[])if(a.kind==='secret'&&/card|cvv|cvc|expir/i.test(a.label+' '+(a.name||'')))mode('card',`It has a box for “${a.label}”`)
@@ -125,6 +126,7 @@ function moneyOf(c,set){
  for(const m of text.matchAll(NAMED))named(m[1].trim(),'the page')
  if(accounts.length)mode('bank','Shows a bank account number');else if(/\b[A-Z]{4}0[A-Z0-9]{6}\b/.test(text)&&/ifsc|branch|account/i.test(text))mode('bank','Shows a bank branch code')
  let s;if(s=say(/\b(?:IMPS|NEFT|RTGS)\b/))mode('imps','Mentions '+s)
+ if(s=say(/(?:pay|paid|payments?|accepts?|choose|select|using|via|through|by|methods?|options?|modes?)\b[^.!?]{0,80}?\b(?:net ?banking|internet banking)\b(?!\s*(?:password|login|user|pin|id)\b)|\b(?:net ?banking|internet banking)\b[^.!?\n]{0,30}?\b(?:payments?|checkout|transfers?)\b/i))mode('netbank',`Says “${s}”`)
  if(s=say(/(?:pay(?:ment)?s?|accept(?:s|ed)?)\b[^.!?\n]{0,40}\b(?:credit card|debit card|visa|mastercard|rupay)\b/i))mode('card',`Says “${s}”`)
  if(s=say(/\b(?:pay(?:ing|ment)?|send|using|via|through|by|on)\b[^.!?\n]{0,30}\b(?:paytm|phone ?pe|google pay|g ?pay|amazon pay|mobikwik|freecharge)\b/i))mode('wallet',`Says “${s}”`)
  if(wallets.length)mode('crypto','Shows a coin wallet address');else if(s=say(/(?:pay|deposit|send|transfer|recharge)[^.!?\n]{0,40}\b(?:usdt|bitcoin|btc|ethereum|eth|crypto\w*|trc-?20)\b/i))mode('crypto',`Says “${s}”`)
@@ -144,35 +146,42 @@ function printOf(text){
 }
 const alike=(a,b)=>a&&b?a.filter((v,i)=>v===b[i]).length/a.length:null
 // What is remembered about each check: enough to notice a change and to see what two sites share.
+// Every page on Google Sites has Google's server and certificate. They say nothing about the page, so they are not kept.
 function keyFacts(c,set){
- const m=moneyOf(c,set),p=c.views?.phone?.ok?c.views.phone:c.views?.scanner,b=c.about||{},hosts=[...new Set(Object.values(c.views||{}).flatMap(v=>[...(v.linksTo||[]),...(v.frames||[]),...(v.scripts||[]),...(v.formsTo||[]),...(v.hops||[]).map(h=>hostIn(h.url))]))].filter(h=>h&&!K.sameOwner(h,c.host)).slice(0,60)
- return {host:c.host,at:c.at,id:c.id,live:!!c.live,outcome:visitOutcome(p,b).id,title:(p?.title||'').slice(0,120),end:hostIn(p?.finalUrl)||c.host,print:printOf(p?.text),ips:b.ips||[],asn:b.asn||'',network:b.network||'',hosting:b.hosting||b.network||'',country:b.country||'',cdn:b.cdn||'',ns:(b.ns||[]).slice().sort(),mx:(b.mx||[]).slice().sort(),registrar:b.registrar||'',on:c.age?.on||'',cert:b.cert?.sha256||'',certNames:(b.cert?.names||[]).slice(0,40),
+ const m=moneyOf(c,set),p=c.views?.phone?.ok?c.views.phone:c.views?.scanner,b=c.about||{},own=!K.sharedPage(c.host),home=K.bareSite(c.host),hosts=[...new Set(Object.values(c.views||{}).flatMap(v=>[...(v.linksTo||[]),...(v.frames||[]),...(v.scripts||[]),...(v.formsTo||[]),...(v.hops||[]).map(h=>hostIn(h.url))]))].filter(h=>h&&!K.sameOwner(h,home)).slice(0,60)
+ return {host:c.host,at:c.at,id:c.id,live:!!c.live,outcome:visitOutcome(p,b).id,title:(p?.title||'').slice(0,120),end:p?.finalUrl&&K.siteName(p.finalUrl)||c.host,print:printOf(p?.text),ips:own&&b.ips||[],asn:own&&b.asn||'',network:own&&b.network||'',hosting:own&&(b.hosting||b.network)||'',country:own&&b.country||'',cdn:own&&b.cdn||'',ns:own?(b.ns||[]).slice().sort():[],mx:own?(b.mx||[]).slice().sort():[],registrar:own&&b.registrar||'',registrant:own&&b.registrant||'',on:own&&c.age?.on||'',cert:own&&b.cert?.sha256||'',certNames:own?(b.cert?.names||[]).slice(0,40):[],
   payments:m.upi.map(u=>u.id),accounts:m.accounts,wallets:m.wallets,gateways:m.gateways.map(g=>g.name||g.host),phones:[...new Set(Object.values(c.views||{}).flatMap(v=>v.phones||[]))].slice(0,8),hosts,verdict:c.judged?.verdict||'unknown',shot:p?.sha256||''}
 }
 // ---- What two sites share ----
 const BIG_NS=/(?:^|\.)(?:cloudflare\.com|domaincontrol\.com|awsdns-\d+\.\w+(?:\.\w+)?|registrar-servers\.com|googledomains\.com|dns-parking\.com|hostinger\.\w+|bluehost\.\w+|hostgator\.\w+|name-services\.com|azure-dns\.\w+|nsone\.net|wixdns\.net|vercel-dns\.com|squarespacedns\.com|ui-dns\.\w+|bigrock\.in|orderbox-dns\.com|godaddy\.com)$/
+const oneName=s=>String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 const both=(a,b)=>(a||[]).filter(x=>(b||[]).includes(x))
 function shares(a,b){
  const out=[],add=(kind,label,value,strong=true)=>out.push({kind,label,value,strong})
  if(!a.cdn&&!b.cdn){const ip=both(a.ips,b.ips);if(ip.length)add('ip','Same server',ip[0])}
+ // Where a site stood in an earlier check. A site behind a shared front is left out, because the address is not its own.
+ const old=[...both(a.ips,b.was),...both(a.was,b.ips),...both(a.was,b.was)];if(old.length&&!out.length)add('oldip','Same server at an earlier time',old[0],false)
  if(a.cert&&a.cert===b.cert)add('cert','Same certificate',a.cert.slice(0,16)+'…')
  else if(both(a.certNames,[b.host,'*.'+b.host]).length||both(b.certNames,[a.host,'*.'+a.host]).length)add('cert','One certificate names both',a.host+' and '+b.host)
- const ns=both(a.ns,b.ns);if(ns.length>1&&ns.length===Math.max(a.ns.length,b.ns.length))add('ns','Same name servers',ns.slice(0,2).join(', '),!BIG_NS.test(ns[0])&&[a.host,b.host].some(h=>ns.every(n=>K.sameOwner(n,h)))) // a hosting company gives all its customers the same ones, so alone they prove little
+ const ns=both(a.ns,b.ns);if(ns.length>1&&ns.length===Math.max(a.ns.length,b.ns.length))add('ns','Same name servers',ns.slice(0,2).join(', '),!BIG_NS.test(ns[0])&&[a.host,b.host].some(h=>ns.every(n=>K.sameOwner(n,K.bareSite(h))))) // a hosting company gives all its customers the same ones, so alone they prove little
  const id=[...both(a.payments,b.payments),...both(a.accounts,b.accounts),...both(a.wallets,b.wallets)];if(id.length)add('pay','Same payment ID',id[0])
  const ph=both(a.phones,b.phones);if(ph.length)add('phone','Same phone number',ph[0])
  if(a.end===b.host||b.end===a.host)add('sent','One sends people to the other',(a.end===b.host?a.host:b.host)+' to '+(a.end===b.host?b.host:a.host))
  else if(a.hosts?.includes(b.host)||b.hosts?.includes(a.host))add('points','One page links to the other',(a.hosts?.includes(b.host)?a.host:b.host)+' to '+(a.hosts?.includes(b.host)?b.host:a.host),false)
  const same=alike(a.print,b.print);if(same>=.6)add('page','Almost the same words',Math.round(same*100)+'% alike')
  if(a.registrar&&a.registrar===b.registrar&&a.on&&a.on===b.on)add('sameday','Same registrar on the same day',a.registrar+', '+sayDay(a.on),false)
+ if(a.registrant&&b.registrant&&oneName(a.registrant)===oneName(b.registrant))add('owner','Same owner in the register',a.registrant,false)
  return out
 }
 // Genuine sites are left out, so an honest company is never drawn into a group.
-// Two weaker clues join two sites. The same name servers and the same registration day count as one, because one hosting company explains both.
-function siteLinks(list){
+// Two weaker clues join two sites. The same name servers, registration day, earlier server and owner count as one, because one seller of websites explains them all.
+// cuts: pairs that an officer said do not belong together.
+function siteLinks(list,cuts=[]){
+ const off=new Map(cuts.map(c=>[[c.a,c.b].sort().join('|'),c])),apart=[]
  const s=list.filter(f=>f.verdict!=='real'&&!f.genuine),links=[],up=new Map(s.map(f=>[f.host,f.host])),find=x=>{while(up.get(x)!==x)x=up.get(x);return x}
- for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++){const why=shares(s[i],s[j]);if(!why.length)continue;const strong=why.some(w=>w.strong)||new Set(why.map(w=>w.kind==='sameday'?'ns':w.kind)).size>1;links.push({a:s[i].host,b:s[j].host,why,strong});if(strong)up.set(find(s[i].host),find(s[j].host))}
+ for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++){const why=shares(s[i],s[j]);if(!why.length)continue;const no=off.get([s[i].host,s[j].host].sort().join('|'));if(no){apart.push({...no,a:s[i].host,b:s[j].host,why});continue}const strong=why.some(w=>w.strong)||new Set(why.map(w=>['sameday','oldip','owner'].includes(w.kind)?'ns':w.kind)).size>1;links.push({a:s[i].host,b:s[j].host,why,strong});if(strong)up.set(find(s[i].host),find(s[j].host))}
  const sets=new Map();for(const f of s){const r=find(f.host);if(!sets.has(r))sets.set(r,[]);sets.get(r).push(f.host)}
- return {links,clusters:[...sets.values()].filter(h=>h.length>1).map(h=>({hosts:h.sort(),why:[...new Set(links.filter(l=>h.includes(l.a)&&h.includes(l.b)).flatMap(l=>l.why.map(w=>w.label)))]})).sort((a,b)=>b.hosts.length-a.hosts.length)}
+ return {links,apart,clusters:[...sets.values()].filter(h=>h.length>1).map(h=>({hosts:h.sort(),why:[...new Set(links.filter(l=>h.includes(l.a)&&h.includes(l.b)).flatMap(l=>l.why.map(w=>w.label)))]})).sort((a,b)=>b.hosts.length-a.hosts.length)}
 }
 // ---- What changed since the last look ----
 const shortList=a=>a.length?a.slice(0,4).join(', ')+(a.length>4?` and ${a.length-4} more`:''):'none'
@@ -194,5 +203,5 @@ function siteChanges(a,b,extra={}){
  for(const h of extra.related||[])add('related','A new linked site was found','',h)
  return out
 }
-Object.assign(K,{RISK_CHECKS:CHECKS,RISK_PARTS:PARTS,RISK_LEVELS:LEVEL,NOT_GUILT,firstRisk,riskText,parseRisk,visitOutcome,OUTCOME,moneyIds,moneyOf,upiLink,printOf,alike,keyFacts,siteLinks,siteChanges,MODES,GATEWAYS,PERSONAL,riskTools:{hostIn,under,few,plural,sayDay,slug,shares,wordsOf,hostsOf}})
+Object.assign(K,{RISK_CHECKS:CHECKS,RISK_PARTS:PARTS,RISK_LEVELS:LEVEL,NOT_GUILT,firstRisk,riskText,parseRisk,visitOutcome,OUTCOME,moneyIds,moneyOf,upiLink,printOf,alike,keyFacts,siteLinks,siteChanges,MODES,GATEWAYS,PERSONAL,riskTools:{NAMED,hostIn,under,few,plural,sayDay,slug,shares,wordsOf,hostsOf}})
 })(globalThis)

@@ -19,9 +19,9 @@ async function call(path,options={}){
 }
 const post=(path,data)=>call(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data||{})})
 const form=(file,fields={})=>{const f=new FormData;for(const [k,v] of Object.entries(fields))f.append(k,v);f.append('file',file);return f}
-const batch=b=>({batchId:b.batchId,source:b.name,data:b.rows,campaigns:b.campaigns,notJoined:b.notJoined,trend:b.trend,warnings:b.warnings||[],repeat:b.repeat,decisions:new Map(Object.entries(b.decisions||{}))})
-const judgeRows=(rows,marks={})=>Kaval.review(rows,{demoWatchlist:true,marks})
-const local=(text,source)=>{const rows=Kaval.parseCSV(text),r=judgeRows(rows);return {batchId:'',source,rows,marks:{},data:r.results,campaigns:r.campaigns,notJoined:r.notJoined,trend:r.trend,warnings:[],decisions:new Map}}
+const batch=b=>({batchId:b.batchId,source:b.name,data:b.rows,campaigns:b.campaigns,apart:b.apart,cuts:b.cuts||[],trend:b.trend,warnings:b.warnings||[],leftOut:b.leftOut||[],earlier:b.earlier||{},repeat:b.repeat,decisions:new Map(Object.entries(b.decisions||{}))})
+const judgeRows=(rows,marks={},cuts=[])=>Kaval.review(rows,{demoWatchlist:true,marks,cuts})
+const local=(text,source)=>{const leftOut=[],warnings=[],rows=Kaval.parseCSV(text,leftOut,warnings),r=judgeRows(rows);return {batchId:'',source,rows,marks:{},cuts:[],data:r.results,campaigns:r.campaigns,apart:r.apart,trend:r.trend,warnings,leftOut,earlier:{},decisions:new Map}}
 const SETS={demo:()=>[demoData,'Practice complaints'],six:()=>[sample,'Six linked complaints'],sites:()=>[siteExamples,'Site examples']}
 const recorded=()=>(globalThis.RECORDED?.captures||[])
 // The single page carries the same practice replies the app can load, and the recorded site checks.
@@ -31,11 +31,12 @@ const MONEY=['accounts','statements'],everyRecord=()=>kept||=Object.entries(prac
 const records=()=>everyRecord().filter(r=>!MONEY.includes(r.source)),bankRecords=()=>banked?everyRecord().filter(r=>MONEY.includes(r.source)):[]
 const given=s=>({results:s.data,records:[...records(),...bankRecords().filter(r=>r.kind==='link')],checks:[],captures:recorded().map(c=>({id:c.id,host:c.host,at:c.at,live:c.live})),watchlist:Kaval.watchlist,settled:{},now:new Date().toISOString()})
 // The single page works out the full picture of every site itself, from the recordings and the open complaints.
-const answers={};let riskHere=null
+const answers={},saysHere={},tiesCut=[];let riskHere=null
+const knownHere=s=>Kaval.known({mine:Object.fromEntries(s.data.map(r=>[r.id,Kaval.clueKeys(r)])),records:records(),says:saysHere,watchlist:Kaval.watchlist})
 const board=s=>{
  const by={},ids={},caps=new Map(recorded().map(c=>[c.host,c])),past=globalThis.RECORDED?.earlier||[]
  for(const r of s?.data||[]){for(const h of sitesOf(r))(by[h]||=[]).push({id:r.id,type:r.type.id,typeLabel:r.type.label});for(const v of new Set(r.findings.filter(f=>['upi','account','crypto'].includes(f.kind)&&f.status!=='excluded').map(f=>f.value)))ids[v]=(ids[v]||0)+1}
- return Kaval.siteTable({sites:[...caps.keys(),...Object.keys(by).filter(h=>!caps.has(h))].map(host=>({host,capture:caps.get(host),past:past.filter(c=>c.host===host).map(c=>Kaval.keyFacts(c)),complaints:by[host]||[],internal:[],review:answers[host]})),records:records(),settings:riskHere||undefined,mentions:ids})
+ return Kaval.siteTable({sites:[...caps.keys(),...Object.keys(by).filter(h=>!caps.has(h))].map(host=>({host,capture:caps.get(host),past:past.filter(c=>c.host===host).map(c=>Kaval.keyFacts(c)),complaints:by[host]||[],internal:[],review:answers[host]})),records:records(),settings:riskHere||undefined,mentions:ids,apart:tiesCut})
 }
 const facts2=h=>[...(globalThis.RECORDED?.earlier||[]).filter(c=>c.host===h),...recorded().filter(c=>c.host===h)].map(c=>Kaval.keyFacts(c))
 const oneSite=(s,host)=>{
@@ -45,6 +46,8 @@ const oneSite=(s,host)=>{
 const siteGate=(s,h)=>{const p=oneSite(s,h),r=p.review;return {checked:p.checked,suggested:p.type.id?p.type.label:'',kind:p.saidType?.label||'',by:r?.by||'',answer:r?.answer||'',stale:r?.stale||[]}}
 const markOf=f=>f.state==='yes'&&f.said!=='rejected'?f.light?'l':'y':f.state==='no'||f.state==='yes'?'n':f.state==='unknown'?'u':'a'
 const query=o=>'?'+new URLSearchParams(Object.entries(o).filter(x=>x[1]!==''&&x[1]!=null))
+// The page on its own works out the groups again, without the links that were taken out and without clues known to be fine.
+const rejudge=(s,marks=s.marks,own=s.cuts.filter(c=>!c.known))=>{const cuts=[...own,...Object.entries(saysHere).filter(x=>x[1].state==='genuine').map(([a,x])=>({what:'clue',a,b:'',known:true,...x}))],x=judgeRows(s.rows,marks,cuts);return {...s,marks,cuts,data:x.results,campaigns:x.campaigns,apart:x.apart,trend:x.trend}}
 // A patrol inside the page itself: the same rules, in short turns, so the page keeps moving. The list never leaves the page.
 const saidHere=new Map,withSaid=p=>{for(const t of p.targets){const s=saidHere.get(t.id);t.said=s&&{...s,new:s.state==='rejected'?t.signs.filter(g=>!s.basis.includes(g.id)).map(g=>g.label):[]}}return p}
 async function herePatrol(s,ask,on,ctl){
@@ -99,6 +102,27 @@ return {
  preview:file=>call('preview',{method:'POST',body:form(file)}),
  importFile:(file,sheet,mapping)=>call('batches',{method:'POST',body:form(file,{sheet,mapping:JSON.stringify(mapping)})}).then(batch),
  decide:(s,id,state,reason)=>app?post('decisions',{batchId:s.batchId,id,state,reason,expectedVersion:s.decisions.get(id)?.version||0}):Promise.resolve({state,reason,at:new Date().toISOString(),version:(s.decisions.get(id)?.version||0)+1}),
+ leftUrl:s=>'/api/v1/batches/'+encodeURIComponent(s.batchId)+'/left.csv',
+ // What is known from before about the clues. The single page has one file only, so there it knows the practice lists and what you told it.
+ known:s=>app?call('batches/'+encodeURIComponent(s.batchId)+'/known'):new Promise(r=>r(knownHere(s))),
+ sayKnown:(s,d)=>{
+  if(app)return post('known',{batchId:s.batchId,...d})
+  if(d.state==='genuine'&&(d.reason||'').trim().length<3)return Promise.reject(Error('Say how you know it is fine.'))
+  if(d.state==='clear')delete saysHere[d.kind+'|'+d.value];else saysHere[d.kind+'|'+d.value]={state:d.state,reason:(d.reason||'').trim(),by:'you',at:new Date().toISOString(),version:0}
+  return Promise.resolve(knownHere(s))
+ },
+ // The same set, worked out again after a clue was said to be fine.
+ again:s=>app?call('batches/'+encodeURIComponent(s.batchId)).then(batch):Promise.resolve(rejudge(s)),
+ // A link that an officer took out, or put back. d: {what:'clue'|'pair'|'out'|'site', a, b, reason}
+ changeLink:async(s,d,back)=>{
+  const site=d.what==='site';if(app){const r=await post('links/'+(back?'restore':'wrong'),{what:d.what,a:d.a,b:d.b||'',reason:d.reason||'',batchId:site?'':s.batchId});return site?r:batch(r)}
+  const same=c=>c.what===d.what&&(d.what==='clue'||d.what==='out'?c.a===d.a:[c.a,c.b].sort().join()===[d.a,d.b].sort().join()),one={what:d.what,a:d.a,b:d.b||'',reason:d.reason,by:'you',at:new Date().toISOString()}
+  if(site){const i=tiesCut.findIndex(same);if(i>=0)tiesCut.splice(i,1);if(!back)tiesCut.push(one);return oneSite(s,d.a)}
+  const own=s.cuts.filter(c=>!c.known&&!same(c));return rejudge(s,s.marks,back?own:[...own,one])
+ },
+ proofs:d=>call('proofs'+query({scope:d.scope,id:d.id,batchId:d.batch})),proofUrl:p=>'/api/v1/proofs/'+p.id+'/file',withdrawProof:(id,reason)=>post('proofs/'+id+'/withdraw',{reason}),
+ addProof:(d,{file,...more})=>{const f=new FormData;for(const [k,v] of Object.entries({scope:d.scope,id:d.id,batchId:d.batch||'',...more}))f.append(k,v);if(file)f.append('file',file);return call('proofs',{method:'POST',body:f})},
+ sitePackUrl:h=>'/api/v1/sites/'+encodeURIComponent(h)+'/pack.zip',changesUrl:(kind,host='')=>'/api/v1/changes.'+kind+query({host}),
  evidence:(s,id)=>app?call('cases/'+encodeURIComponent(id)+'/evidence?batchId='+encodeURIComponent(s.batchId)):Promise.resolve(null),
  packUrl:(s,id)=>app?'/api/v1/cases/'+encodeURIComponent(id)+'/pack.zip?batchId='+encodeURIComponent(s.batchId):'',
  sites:()=>app?call('lab/sites'):Promise.resolve(recorded().map(c=>({host:c.host,note:c.note}))),
@@ -107,7 +131,7 @@ return {
  check:async(url,yes,on)=>{
   const wait=ms=>new Promise(r=>setTimeout(r,ms))
   if(app){let j=await post('lab/jobs',{url,yes});on(j);while(!j.done){await wait(350);j=await call('lab/jobs/'+j.id);on(j)}if(j.error)throw Object.assign(Error(j.error.message),{code:j.error.code});return j.capture}
-  const host=Kaval.inspectAddress(url).host,c=recorded().find(c=>c.host===host)
+  const host=Kaval.inspectAddress(url).name,c=recorded().find(c=>c.host===host)
   if(!c)throw Error('This page only holds recordings of the practice sites below. It has no recording of that one.')
   const said={address:c.judged?.signs.find(s=>s.part)?.label||'Nothing odd in the address itself',scanner:c.views.scanner.title||c.views.scanner.error,phone:c.views.phone.title||c.views.phone.error,compare:c.result.title},label={address:'Reading the address',scanner:'Opened as a scanner',phone:'Opened as a phone',compare:'Comparing the two pages'},ids=Object.keys(label)
   if(!calm())for(let i=0;i<ids.length;i++){on({host,real:false,recorded:true,steps:ids.map((id,n)=>({id,label:label[id],state:n<i?'ok':n===i?'now':'wait',text:n<i?said[id]:''}))});await wait(300)}
@@ -136,7 +160,7 @@ return {
   else if(d.state==='rejected'&&(d.reason||'').trim().length<3)return bad('Say why it is wrong.')
   else if(d.state==='edited'){const got=Kaval.readClue(f.kind,d.value);if(!got||got.kind!==same(f.kind))return bad('KAVAL cannot read that as the same kind of clue. Check the spelling.');if(got.value===f.value)return bad('That is what KAVAL already read. Press Confirm instead.');m[r.id][d.key]={...f,state:'edited',value:got.value,was:f.value,reason:d.reason||'',by:'you',at}}
   else m[r.id][d.key]={state:d.state,kind:f.kind,value:f.value,start:f.start,end:f.end,reason:d.reason||'',by:'you',at}
-  const x=judgeRows(s.rows,m);return Promise.resolve({...s,marks:m,data:x.results,campaigns:x.campaigns,notJoined:x.notJoined,trend:x.trend})
+  return Promise.resolve(rejudge(s,m))
  },
  point:(s,r)=>post('cases/'+encodeURIComponent(r.id)+'/point',{batchId:s.batchId}),
  trials:()=>app?call('trials'):Promise.resolve(globalThis.TRIALS||[]),addTrial:t=>app?post('trials',t):Promise.resolve(globalThis.TRIALS=[{...t,by:'you',at:new Date().toISOString()},...(globalThis.TRIALS||[])]),
@@ -147,7 +171,7 @@ return {
  shot:v=>!v?.sha256?'':app?'/api/v1/lab/shots/'+v.sha256+'.png':RECORDED.shots[v.sha256]||'',
  checkNotice:async(s,d,r)=>{
   if(app)return post('drafts/check',{batchId:s.batchId,id:r.id,...d})
-  const host=/^https?:\/\/(?:www\.)?([^\/?#:]+)/i.exec(d.url||'')?.[1]?.toLowerCase(),c=recorded().find(c=>c.host===host)
+  const host=Kaval.siteName(d.url),c=recorded().find(c=>c.host===host)
   return Kaval.checkNotice(d,{now:new Date().toISOString(),decision:s.decisions.get(r.id)?.state,complaintId:r.id,sites:sitesOf(r),watchlist:Kaval.watchlist,capture:c&&{at:c.at,live:c.live},site:c?siteGate(s,host):null,disagreements:Kaval.intel(given(s)).disagreements})
  },
  draft:(s,d,r)=>post('drafts',{batchId:s.batchId,id:r.id,...d}),
@@ -169,6 +193,7 @@ return {
   while(!j.done){await new Promise(r=>setTimeout(r,500));d=await call('daily');if(d.job?.id!==j.id)throw Error('KAVAL was closed before the search ended.');j=d.job;on({...j.state?.[ask.category],of:j.of,at:j.read,waiting:j.waiting})}
   if(j.error)throw Error(j.error);return call('patrols/'+j.patrols[ask.category])
  },
+ finds:()=>call('patrols/finds'),linkFind:(n,d)=>post(`patrols/finds/${encodeURIComponent(n)}/link`,d),
  sayTarget:async(p,t,d)=>{
   if(app)return post(`patrols/${encodeURIComponent(p.id)}/targets/${encodeURIComponent(t.id)}`,{...d,expectedVersion:t.said?.version||0})
   if(d.state==='rejected'&&(d.reason||'').trim().length<3)throw Error('Say in a few words why it is not a scam.')
