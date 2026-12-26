@@ -1,5 +1,6 @@
 """Takes the pictures used in the guide and the slides, as two people using a fresh demo.
-Run: python scripts/shots.py [--out folder] [--scale 2] [--size 1280x760] [--word file.docx]"""
+Run: python scripts/shots.py [--out folder] [--scale 2] [--size 1280x760] [--word file.docx]
+Big pictures (--scale) need --out, so they never land in guide/."""
 import sys
 from pathlib import Path
 root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root))
@@ -7,6 +8,7 @@ from playwright.sync_api import sync_playwright
 from core.service.demo import fill
 from qa.client import App,go_to
 arg=lambda k,d=None:sys.argv[sys.argv.index(k)+1] if k in sys.argv else d
+if arg('--scale') and not arg('--out'): sys.exit('Say where the big pictures go: --out folder')
 out=Path(arg('--out',root/'guide'));out.mkdir(parents=True,exist_ok=True);W,H=map(int,arg('--size','1280x760').split('x'));count=0
 with App(people=False) as app,sync_playwright() as p:
     fill(app.url);b=p.chromium.launch();cx=b.new_context(viewport={'width':W,'height':H},device_scale_factor=float(arg('--scale','1')),reduced_motion='reduce',locale='en-GB',accept_downloads=True);pg=cx.new_page();pg.set_default_timeout(15000)
@@ -39,5 +41,9 @@ with App(people=False) as app,sync_playwright() as p:
     if arg('--word'):
         with pg.expect_download() as d: pg.click('#view-notices [data-get=docx]')
         d.value.save_as(arg('--word'))
-    view('sources');says('#view-sources .lead','connections working');shot('connections');view('history');says('.timeline','Approved notice');shot('history');view('proof');shot('proof');pg.click('[data-race=kaval]');pg.wait_for_selector('#raceForm');pg.evaluate("document.querySelector('#race').scrollIntoView({block:'center'})");shot('timing');pg.click('#raceForm [data-race=stop]');pg.evaluate("scrollTo(0,0)");pg.click('#startTour');pg.wait_for_selector('.spot');shot('tour');b.close()
+    view('sources');says('#view-sources .lead','connections working');shot('connections');view('history');says('.timeline','Approved notice');shot('history');view('proof');shot('proof');pg.click('[data-race=kaval]');pg.wait_for_selector('#raceForm');pg.evaluate("document.querySelector('#race').scrollIntoView({block:'center'})");shot('timing');pg.click('#raceForm [data-race=stop]');pg.evaluate("scrollTo(0,0)");pg.click('#startTour');pg.wait_for_selector('.spot');shot('tour')
+    if arg('--scale'):  # a finding of the patrol inside a later complaint
+        pg.keyboard.press('Escape');person('officer');view('patrol');pg.click('.choice:has([value=trading])');pg.click('#beatForm .go');says('.lamp, #view-patrol','trading scams');pg.wait_for_selector('.targetlist',timeout=60000);pg.click('[data-beat-say=kept]');pg.wait_for_selector('#finds [data-find]')
+        view('complaints');pg.select_option('#filter','All priorities');pg.fill('#search','TN-041');pg.click('.row[data-id="TN-041"]');pg.wait_for_selector('#caseFinds section');shot('casefind','#caseFinds')
+    b.close()
 print('saved',count,'pictures in',out)

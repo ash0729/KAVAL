@@ -1,5 +1,5 @@
 ﻿# Builds guide/KAVAL-Slides.pptx with the PowerPoint on this computer. Nothing is downloaded.
-# Run: powershell -ExecutionPolicy Bypass -File scripts\slides.ps1 -Pictures <folder made by scripts\shots.py --scale 2 --size 1440x810>
+# Run: powershell -ExecutionPolicy Bypass -File scripts\slides.ps1 -Pictures <folder made by scripts\shots.py --scale 2 --size 1440x810 --out folder>
 param([Parameter(Mandatory)][string]$Pictures,[string]$Out='',[string]$Look='')
 $ErrorActionPreference='Stop';if(!$Out){$Out=Join-Path (Split-Path $MyInvocation.MyCommand.Path) '..\guide\KAVAL-Slides.pptx'};$Out=[IO.Path]::GetFullPath($Out);$Pictures=(Resolve-Path $Pictures).Path
 function Get-Rgb($h){[Convert]::ToInt32($h.Substring(0,2),16)+256*[Convert]::ToInt32($h.Substring(2,2),16)+65536*[Convert]::ToInt32($h.Substring(4,2),16)}
@@ -49,8 +49,8 @@ function Add-Bars($s,[single]$l,[single]$t,[single]$w,[single]$h,[string[]]$labe
 $s=New-Slide $cover 'KAVAL' 'Finds the one scam behind many complaints. An officer decides.' @'
 Say: "KAVAL means guard. It reads scam complaints together and finds the ones that belong to the same scam. Everything you will see is invented data."
 
-The talk is slides 1 to 15 and takes about twelve minutes without a demo. Slides 16 to 19 are extra, for questions.
-If you only have three minutes, show slides 1, 2, 3, 6, 9, 10 and 15.
+The talk is slides 1 to 16 and takes about thirteen minutes without a demo. Slides 17 to 21 are extra, for questions.
+If you only have three minutes, show slides 1, 2, 3, 7, 10, 11 and 16.
 For a live demo, start with Start-Demo.cmd and sign in as Officer A. The order to click is in the guide, under "Show it to the judges".
 '@
 [void](Add-Crop $s 'today' 1380 200 1440 1190 430 40 530 'Night map of Tamil Nadu. Yellow lines rise from Madurai to ten other districts.' 'Map')
@@ -69,24 +69,41 @@ Where the numbers come from: qa/demo.csv, grouped by KAVAL. The set was written 
 $s=New-Slide $point 'KAVAL helps at four points of the work' 'Green is done by the software. Yellow is done by an officer.' @'
 Say: "KAVAL helps before anyone complains, when complaints arrive, when a bank replies, and inside one police case. At each point the software does the reading and an officer decides."
 
-This is the map of the talk. Slide 4 is Patrol. Slides 5 to 8 are complaints and websites. Slide 9 is the money. Slide 10 is one case.
+This is the map of the talk. Slide 4 is Patrol. Slide 5 shows a finding meeting a complaint. Slides 6 to 9 are complaints and websites. Slide 10 is the money. Slide 11 is one case.
 Fixed rules give every answer. The small AI on this laptop only copies facts and suggests questions.
 '@
 $q=48;foreach($x in @(@('Before a complaint','Patrol','Sorts long lists of posts and website names into likely scams.','Keeps a target, or says why not.'),@('When complaints arrive','Join and check','Joins complaints about one scam. Looks at its website twice.','Decides. A second officer approves notices.'),@('When a bank replies','Money trail','Shows which payment IDs fill one bank account.','Decides which bank to ask next, and why.'),@('Inside one police case','Ask the case','Answers from call and bank records, with file and row.','Opens the rows, then uses the answer.'))){
  [void](Add-Panel $s $q 154 204 196 $TEAL 'Software');[void](Add-Words $s $x[0] ($q+18) 172 172 22 16 $MINT 0 'When');[void](Add-Words $s $x[1] ($q+18) 194 172 38 29 $WHITE 0 'Part heading' $true);[void](Add-Words $s $x[2] ($q+18) 242 170 96 18 $WHITE 0 'Part')
  [void](Add-Panel $s $q 358 204 108 $AMBER 'Officer');[void](Add-Words $s $x[3] ($q+18) 376 170 74 18 $TEXT 0 'Officer decides');$q+=220}
 # ---- Patrol ----
-$s=New-Slide $point 'Patrol finds likely scams before anyone complains' 'An officer picks trading or banking. KAVAL reads the list and opens no site.' @'
-Say: "Until now KAVAL waited for a complaint. Patrol does not wait. It reads a long list of posts, keeps the ones about banking, looks for warning signs, and joins lines that share a phone, a payment ID or a site. An officer starts with 20 and not with 100,000."
+$s=New-Slide $point 'Patrol finds likely scams before anyone complains' 'An officer picks one of six kinds. KAVAL reads the list and opens no site.' @'
+Say: "Until now KAVAL waited for a complaint. Patrol does not wait. It reads a long list of posts, keeps the ones about trading, looks for warning signs, and joins lines that share a phone, a payment ID or a site. An officer starts with 20 and not with a million."
 
-Demo: page Patrol. Choose Banking and 100,000, then Start the patrol. Open one target and read its reasons.
-Be honest: the big list is invented and KAVAL is not connected to any social network. In 30 new scam posts it found 15, so silence means nothing. A line without a strong sign waits. It is never called safe.
+Demo: page Patrol. Choose Trading and 1 million, then Start the patrol. Open one target, read its reasons, and press Keep for checking.
+The six kinds are trading, banking, loans, jobs, shopping, and bills or refunds.
+Be honest: the big list is invented and KAVAL is not connected to any social network. Of 78 new scam posts it found 34, so silence means nothing. That is 15 of 30 for trading and banking, and 19 of 48 for the other four. A line without a strong sign waits. It is never called safe.
 The daily search reads one public record of website certificates, names only. On 25 December 2026 it read 12 lakh real names in 143 seconds and listed 6. Nobody opened those sites, so we do not know if they are scams. Do not show those names on stage.
-Where the numbers come from: qa/measure.py, and the Proof page.
+Where the numbers come from: qa/unseen/patrol.py, qa/unseen/more.py, and the Proof page.
 '@
-$q=48;$k=0;foreach($x in @(@('100,000','lines read'),@('5,546','about banking'),@('972','with a warning'),@('380','targets'),@('20','to look at first'))){$last=$k -eq 4;[void](Add-Panel $s $q 154 158 104 $(if($last){$AMBER}else{$NAVY}) 'Step');[void](Add-Words $s $x[0] ($q+16) 166 136 46 40 $(if($last){$TEXT}else{$AMBER}) 0 'Number' $true);[void](Add-Words $s $x[1] ($q+16) 216 136 28 18 $(if($last){$TEXT}else{$WHITE}) 0 'Number label');$q+=176.5;$k++}
-$q=48;foreach($x in @(@('6 seconds','to read 1 million invented lines on this laptop'),@('15 of 30','new scam posts found. It misses the other half'),@('0 of 30','honest posts listed by mistake'))){[void](Add-Words $s $x[0] $q 296 190 50 42 $TEAL 0 'Number' $true);[void](Add-Words $s $x[1] $q 350 172 80 18 $TEXT 0 'Number label');$q+=202}
-[void](Add-Panel $s 664 288 248 178 $PALE 'Panel');[void](Add-Words $s 'Once a day, after a yes' 684 304 212 28 23 $TEAL 0 'Point heading' $true);[void](Add-Words $s 'It reads new website names in a public record and lists those that look like a scam. It opens none.' 684 338 212 118 18 $TEXT 0 'Point')
+$q=48;$k=0;foreach($x in @(@('1 million','posts read'),@('47,409','about trading'),@('8,806','with a warning'),@('384','targets'),@('20','to look at first'))){$last=$k -eq 4;[void](Add-Panel $s $q 154 158 104 $(if($last){$AMBER}else{$NAVY}) 'Step');[void](Add-Words $s $x[0] ($q+16) 166 136 46 40 $(if($last){$TEXT}else{$AMBER}) 0 'Number' $true);[void](Add-Words $s $x[1] ($q+16) 216 136 28 18 $(if($last){$TEXT}else{$WHITE}) 0 'Number label');$q+=176.5;$k++}
+$q=48;foreach($x in @(@('5 to 8 s','to read 1 million invented posts on this laptop'),@('34 of 78','new scam posts found. It misses more than half'),@('0 of 70','honest posts listed by mistake'))){[void](Add-Words $s $x[0] $q 296 190 50 42 $TEAL 0 'Number' $true);[void](Add-Words $s $x[1] $q 350 172 80 18 $TEXT 0 'Number label');$q+=202}
+[void](Add-Panel $s 664 288 248 178 $PALE 'Panel');[void](Add-Words $s 'Six kinds of scam' 684 304 212 28 23 $TEAL 0 'Point heading' $true);[void](Add-Words $s "Trading, banking, loans, jobs, shopping, bills and refunds.`rOnce a day, after a yes, it also reads the names of new websites." 684 338 212 122 18 $TEXT 0 'Point')
+# ---- A finding meets a complaint ----
+$s=New-Slide $point 'A later complaint meets what patrol already found' 'A finding has a number of its own. It is never counted as a complaint.' @'
+Say: "Patrol found this trading scam first, and an officer kept it as PF-0001. Days later a complaint arrives, and it names the same payment ID. KAVAL shows the officer both. One press links them."
+
+Demo: page Patrol, press Keep for checking. Then open TN-041 on Complaints and look at the right side, under Found on patrol.
+KAVAL offers the link. The officer makes it, and can take it back.
+"Every clue remembers" means: for each site, phone and payment ID, KAVAL lists the complaints, patrols, notices and lists it was in before. "New" only means that this office has not seen it. It does not mean safe.
+Be honest: we have not measured how many days earlier patrol finds a scam. Only a trial with real dates can show that.
+'@
+[void](Add-Panel $s 48 154 330 136 $NAVY 'Patrol card');[void](Add-Words $s 'On patrol' 70 168 286 24 18 $MINT 0 'When');[void](Add-Words $s 'PF-0001' 70 190 286 48 44 $AMBER 0 'Number' $true);[void](Add-Words $s 'A trading scam. An officer kept it.' 70 246 290 28 18 $WHITE 0 'What')
+[void](Add-Arrow $s 213 294 213 326 $TEAL)
+[void](Add-Panel $s 48 330 330 136 $TEAL 'Complaint card');[void](Add-Words $s 'Days later' 70 344 286 24 18 $MINT 0 'When');[void](Add-Words $s 'TN-041' 70 366 286 48 44 $WHITE 0 'Number' $true);[void](Add-Words $s 'A person names the same payment ID.' 70 422 290 28 18 $WHITE 0 'What')
+$b=Add-Panel $s 420 154 492 212 $WHITE 'Screen';$b.Line.Visible=-1;$b.Line.ForeColor.ObjectThemeColor=$LINE;$b.Line.Weight=1.25
+$p=Add-Crop $s 'casefind' 0 0 720 294 442 172 430 'The complaint page says: Found on patrol, PF-0001, with a button to link it to TN-041' 'Found on patrol' 720 294
+[void](Add-Words $s 'Every clue remembers where it was seen' 420 380 492 28 22 $TEAL 0 'Point heading' $true)
+$k=0;foreach($x in 'New','Previously reported','Blacklisted','Under monitoring','Previously actioned','Genuine'){$b=Add-Panel $s (420+166*($k%3)) (416+40*[Math]::Floor($k/3)) 158 32 $PALE 'State';$b.TextFrame.TextRange.Text=$x;Set-Text $b 16 $TEXT;$b.TextFrame.TextRange.ParagraphFormat.Alignment=2;$b.TextFrame.VerticalAnchor=3;$k++}
 # ---- Joining complaints ----
 $s=New-Slide $point 'KAVAL joins complaints and shows exactly why' 'It needs one strong shared clue, or two different weak ones.' @'
 Say: "People are on the sides. What they share is in the middle: a site, a payment ID, a phone number. If a clue is weak, KAVAL does not join on it alone, and it lists what it kept apart."
@@ -113,6 +130,7 @@ Say: "This is not only for practice sites. Type any address. KAVAL asks first, b
 Demo, if there is internet: ask a judge for a well-known honest site and check it live. It takes ten to forty seconds. Never open a real scam site on stage.
 KAVAL never types, signs in, pays, downloads or passes a captcha.
 The percentage on the page is the share of checks that raised a warning. It is not a measure of guilt, and an officer can strike out a wrong one.
+The office can change the points of each check on the page Set the rules. Every answer remembers which settings it used.
 Be honest: no check can prove that a site is safe. If KAVAL cannot tell, it says so.
 Where the numbers come from: qa/measure.py on 80 addresses in qa/unseen. Nothing there was opened. The first run warned about one real bank, tmb.in. It was then added to the list of genuine sites.
 '@
@@ -172,35 +190,36 @@ $p=Add-Crop $s 'ticket' 69 376 2742 807 48 262 610 'An approved draft with its Q
 [void](Add-Words $s 'Still a draft. KAVAL has no way to send it.' 48 464 864 28 20 $TEXT 1 'Honest note')
 # ---- Six ideas ----
 $s=New-Slide $point 'Six new ideas, and every one works today' 'Each can be shown live on this laptop.' @'
-Say: "You have now seen all six. The methods are known from research. New is a police workflow built around them, and every one of them runs on this laptop today."
+Say: "You have seen five of these six. The last one is about sources that disagree. KAVAL shows both sides and waits for an officer. The methods are known from research. New is a police workflow built around them, and it runs on this laptop today."
 
-Where each one is: 1 and 2 on Check a website. 3 on Notices. 4 on Money trail. 5 on Cases. 6 on Linked groups.
+Where each one is: 1 and 4 on Check a website. 2 on Patrol. 3 on Money trail. 5 on Notices. 6 on Disagreements, slide 20.
 Two more ideas from our paper are built as well. The @valid check is on Complaints and Check a message: registered investment firms get payment IDs that end in @valid and a bank name, a rule from SEBI. And every test is counted in Tamil, English and Tanglish.
 '@
-$q=0;foreach($x in @(@('Two looks at each site','Once as a computer, once as a phone. Then compare.'),@('AI that cannot decide','It fills a form. Fixed rules give the answer.'),@('A gate before a notice','Twelve checks, a second person and a code.'),@('One account, many IDs','Only a bank''s written answer joins payment IDs.'),@('Answers with a row','Each line opens the row it came from.'),@('Two keys to join','One strong clue or two weak ones. It says why not.'))){$l=48+294*($q%3);$t=156+166*[Math]::Floor($q/3);$b=Add-Panel $s $l $t 276 148 $(if($q -lt 3){$TEAL}else{$PALE}) 'Idea';$ink=$(if($q -lt 3){$WHITE}else{$TEXT});Add-Badge $s "$($q+1)" ($l+18) ($t+18) $AMBER $TEXT;[void](Add-Words $s $x[0] ($l+62) ($t+21) 206 30 23 $ink 0 'Idea heading' $true);[void](Add-Words $s $x[1] ($l+20) ($t+68) 240 66 18 $ink 0 'Idea words');$q++}
+$q=0;foreach($x in @(@('Two looks at each site','Once as a computer, once as a phone. Then compare.'),@('Findings that wait','A patrol finding meets the complaint that comes later.'),@('One account, many IDs','Only a bank''s written answer joins payment IDs.'),@('AI that cannot decide','It fills a form. Fixed rules give the answer.'),@('Two for every notice','Twelve checks, then a second person and a code.'),@('No hidden choice','When sources disagree, an officer settles it.'))){$l=48+294*($q%3);$t=156+166*[Math]::Floor($q/3);$b=Add-Panel $s $l $t 276 148 $(if($q -lt 3){$TEAL}else{$PALE}) 'Idea';$ink=$(if($q -lt 3){$WHITE}else{$TEXT});Add-Badge $s "$($q+1)" ($l+18) ($t+18) $AMBER $TEXT;[void](Add-Words $s $x[0] ($l+62) ($t+21) 206 30 23 $ink 0 'Idea heading' $true);[void](Add-Words $s $x[1] ($l+20) ($t+68) 240 66 18 $ink 0 'Idea words');$q++}
 # ---- What it misses ----
 $s=New-Slide $point 'On 36 unseen complaints it made no wrong joins' 'It found 35 of 40 clues by itself and offered 4 more. Tanglish was hardest.' @'
 Say: "Here are our mistakes too. Clues spelled out in words wait for an officer to confirm them. One clever practice site hid from both visits. We wrote this test ourselves and it is small, so please read it as a check for mistakes and not as a promise."
 
 Demo: page Proof, under Records. Let a judge try the stopwatch.
-Where the numbers come from: qa/measure.py on qa/unseen data. The patrol and case numbers come from qa/unseen/patrol.py and qa/unseen/questions.py, run one time each. Of 22 pairs that belong together, 19 were joined and 3 were missed. It also marked one genuine help line as a clue.
+Where the numbers come from: qa/measure.py on qa/unseen data. The patrol and case numbers come from patrol.py, more.py and questions.py in qa/unseen, run one time each. Of 22 pairs that belong together, 19 were joined and 3 were missed. It also marked one genuine help line as a clue.
 '@
 [void](Add-Words $s 'Clues found in each language' 48 168 440 24 17 $SOFT 0 'Chart title')
 [void](Add-Bars $s 40 194 470 230 @('English, 16 of 17','Tamil, 10 of 11','Tanglish, 9 of 12') @(0.941,0.909,0.75) '0%' 1.15 0 'Bar chart: English 94 percent, Tamil 91 percent, Tanglish 75 percent')
-[void](Add-Panel $s 548 168 364 300 $PALE 'Panel');[void](Add-Words $s 'What it still misses' 572 186 316 28 22 $TEAL 0 'Point heading' $true);$b=Add-Words $s "Clues in words, until an officer agrees`rA site that hides from both visits`r5 of 40 scam addresses`r11 of 16 new hidden messages to AI`r15 of 30 new scam posts`r8 of 60 questions about a case" 572 226 324 236 20 $TEXT 0 'Misses';$b.TextFrame.TextRange.ParagraphFormat.SpaceAfter=11
+[void](Add-Panel $s 548 168 364 300 $PALE 'Panel');[void](Add-Words $s 'What it still misses' 572 186 316 28 22 $TEAL 0 'Point heading' $true);$b=Add-Words $s "Clues in words, until an officer agrees`rA site that hides from both visits`r5 of 40 scam addresses`r11 of 16 new hidden messages to AI`r44 of 78 new scam posts`r8 of 60 questions about a case" 572 226 324 236 20 $TEXT 0 'Misses';$b.TextFrame.TextRange.ParagraphFormat.SpaceAfter=11
 [void](Add-Words $s 'A small test, written by the builders. Real complaints will be harder.' 48 446 480 24 15 $SOFT 0 'Source')
-# ---- The official list ----
-$s=New-Slide $point '55 of 72 points on the official chat list are done' 'We compared KAVAL with the list for an AI investigation chat, line by line.' @'
-Say: "We went through the official list for the investigation chat, point by point. 55 are done, 16 are done in part, and one is not started. We wrote down what is missing in each."
+# ---- The official brief ----
+$s=New-Slide $point '16 of 18 points in the official brief are done' 'Green is built and tested by us. Yellow is partly done.' @'
+Say: "We went through the brief point by point. 16 of the 18 are done, and two are done in part. For domain facts we have no outside record of old DNS entries. For blacklists the software works, but the real lists are not in it yet."
 
 "Done" means it is built and a test checks it. It does not mean that an officer has tried it on a real case. Nobody has.
-Where the numbers come from: docs/TRACKER.md and KAVAL Tracker.xlsx. Of the 70 mandatory points, 55 are done and 15 partly. The one that is not started, reading scanned pages, is optional.
+Where the numbers come from: docs/TRACKER.md and KAVAL Tracker.xlsx. The letters are the points (a) to (p) of the brief. C is one record for each website, D is local, explained and decided by people.
+The second list, for the investigation chat, has 72 points: 55 done, 16 partly, 1 not yet. What is missing there: PostgreSQL (KAVAL uses SQLite), a window of its own, scanned pages, old .xls files, a stronger AI on the computer, and an encrypted data file.
 The licence: the copy of the model on this laptop says Apache 2.0, but its maker's page names a research licence. It must be cleared before any police use.
 '@
-[void](Add-Words $s 'Points on the list' 48 168 440 24 17 $SOFT 0 'Chart title')
-[void](Add-Bars $s 40 194 470 230 @('Done','Partly','Not yet') @(55,16,1) '0' 62 0 'Bar chart: 55 points done, 16 partly, 1 not yet')
-[void](Add-Panel $s 548 168 364 300 $PALE 'Panel');[void](Add-Words $s 'What is still missing' 572 186 316 28 22 $TEAL 0 'Point heading' $true);$b=Add-Words $s "PostgreSQL. KAVAL uses SQLite`rA window of its own`rScanned pages and old .xls files`rA stronger AI on the computer`rAn encrypted data file" 572 230 324 230 20 $TEXT 0 'Missing';$b.TextFrame.TextRange.ParagraphFormat.SpaceAfter=17
-[void](Add-Words $s '“Done” means built and tested by us. No officer has tried it yet.' 48 446 480 24 15 $SOFT 0 'Source')
+$k=0;foreach($x in @(@('a','Daily files'),@('b','Finding clues'),@('c','Known or new'),@('d','Opening a site'),@('e','Domain facts'),@('f','Blacklists'),@('g','Payment signs'),@('h','Payment risk'),@('i','45 red flags'),@('j','Clear score'),@('k','Kind of site'),@('l','Officer review'),@('m','Linked sites'),@('n','Evidence'),@('o','Draft notices'),@('p','Watching'),@('C','One record'),@('D','Runs locally'))){
+ $part=$x[0] -in 'e','f';$l=48+146.4*($k%6);$t=140+78*[Math]::Floor($k/6);[void](Add-Panel $s $l $t 132 68 $(if($part){$AMBER}else{$TEAL}) 'Point');[void](Add-Words $s $(if($k -lt 16){"($($x[0]))"}else{$x[0]}) ($l+12) ($t+8) 108 20 15 $(if($part){$TEXT}else{$MINT}) 0 'Point letter');[void](Add-Words $s $x[1] ($l+12) ($t+30) 116 28 19 $(if($part){$TEXT}else{$WHITE}) 0 'Point name' $true);$k++}
+[void](Add-Panel $s 48 384 424 100 $PALE 'Panel');[void](Add-Words $s 'What is missing' 68 396 384 26 21 $TEAL 0 'Point heading' $true);[void](Add-Words $s "(e) An outside record of old DNS entries`r(f) The real lists of SEBI and RBI" 68 424 390 52 18 $TEXT 0 'Missing')
+[void](Add-Words $s '55 of 72' 500 384 190 58 52 $TEAL 0 'Number' $true);[void](Add-Words $s 'points done on the second list, for the investigation chat. 16 are partly done, 1 is not started.' 692 392 220 92 17 $TEXT 0 'Number label')
 # ---- What we need ----
 $s=New-Slide $navyPoint 'Four things from the police would make this real' 'Today KAVAL works on one laptop, with invented data.' @'
 Say: "The prototype works on one laptop. Only opening a real website and the daily search need internet. To make it real, we need four things from you." Read them out.
@@ -211,7 +230,7 @@ Is it connected to I4C or to a bank? No. People look by hand and bring files.
 Can it be fooled? Yes, and the Proof page shows how.
 Who can see the data? Only people with an account on this computer. An officer sees their own cases, an administrator sees none. It should not be put on a network as it is.
 '@
-$q=0;foreach($x in @(@('Written permission','For an official link to I4C, the complaint portal and banks.'),@('Legal wording and ranks','Checked by the police legal team. Ours is a placeholder.'),@('A fluent Tamil reader','To check the menus, the guide and the scam words.'),@('A trial on closed cases','Old complaints and case files, with private details removed.'))){$l=48+444*($q%2);$t=150+162*[Math]::Floor($q/2);$b=Add-Panel $s $l $t 420 140 $WHITE 'Ask';Add-Badge $s "$($q+1)" ($l+22) ($t+22) $TEAL $WHITE;[void](Add-Words $s $x[0] ($l+72) ($t+24) 330 30 24 $TEXT 0 'Ask heading' $true);[void](Add-Words $s $x[1] ($l+72) ($t+62) 326 60 18 $TEXT 0 'Ask words');$q++}
+$q=0;foreach($x in @(@('Written permission','For official links to I4C, the complaint portal and banks, and the real SEBI and RBI lists.'),@('Legal wording and ranks','Checked by the police legal team. Ours is a placeholder.'),@('A fluent Tamil reader','To check the menus, the guide and the scam words.'),@('A trial on closed cases','Old complaints and case files, with private details removed.'))){$l=48+444*($q%2);$t=150+162*[Math]::Floor($q/2);$b=Add-Panel $s $l $t 420 140 $WHITE 'Ask';Add-Badge $s "$($q+1)" ($l+22) ($t+22) $TEAL $WHITE;[void](Add-Words $s $x[0] ($l+72) ($t+24) 330 30 24 $TEXT 0 'Ask heading' $true);[void](Add-Words $s $x[1] ($l+72) ($t+62) 326 60 18 $TEXT 0 'Ask words');$q++}
 # ---- Extra: places ----
 $s=New-Slide $point 'Districts with the same scam can find each other' 'Points are district centres, never the place where something happened.' @'
 Say: "If Madurai and Vellore are working on the same scam, they should know. KAVAL lists the pairs, and saves a map file that ordinary map programs can open."
@@ -255,8 +274,20 @@ A serious one stops the notice and the package until a supervisor settles it. If
 $p=Add-Crop $s 'disagreement' 690 745 2110 760 48 164 590 'The reported site list says already taken down. The website check says still working.' 'Disagreement';Add-Frame $p
 [void](Add-Words $s 'It also catches' 664 166 248 26 20 $TEAL 0 'Point heading' $true);$b=Add-Words $s "A payment before the account was opened`rOne account in two districts`rOne phone, two owners`rA genuine site reported as a scam`rTwo officers with different answers" 664 200 248 220 17 $TEXT 0 'Examples';$b.TextFrame.TextRange.ParagraphFormat.SpaceAfter=9
 [void](Add-Panel $s 48 402 590 62 $PALE 'Panel');[void](Add-Words $s 'Serious ones block the notice until a supervisor settles them.' 68 422 555 26 19 $TEXT 0 'Rule')
+# ---- Extra: one record and the proof ----
+$s=New-Slide $point 'Each website has one record, and the proof stays' 'One changed dot in a picture gives a completely different code.' @'
+Say: "Everything about one website is on one page and in one line of the Excel table. Each file gets a code called SHA-256, worked out from the whole file. Change one dot, and the code is a different one. So anyone can check that nobody touched the picture."
+
+Demo: page Websites, open neithal-lnvest.example. Press Save everything as a ZIP.
+An officer can add files of their own. A wrong one is withdrawn with a reason. It is never deleted.
+A wrong link between two sites can be taken out and put back, with a reason.
+The two codes on the slide are real. They belong to one picture of the practice site, before and after one dot was changed.
+'@
+[void](Add-Panel $s 48 154 864 146 $NAVY 'Codes');[void](Add-Words $s 'The picture' 72 172 210 26 19 $MINT 0 'Code label');[void](Add-Words $s 'One dot changed' 72 238 210 26 19 $MINT 0 'Code label')
+$k=0;foreach($x in 'b7f555a14622f22d3d149e573b47b14bcf524b247ef79be2','17cdcdc3628de07bf6d22d688ffe6da2b937d00ead333d2a'){$b=Add-Words $s ($x.Substring(0,34)+[char]0x2026) 262 (166+66*$k) 640 42 32 $(if($k){$AMBER}else{$WHITE}) 0 'Code';$b.TextFrame.TextRange.Font.Name='Consolas';$k++}
+$q=48;foreach($x in @(@('One ZIP for a site','Pictures, page text and code, addresses, times, payment details and all codes.'),@('Never deleted','A wrong file is withdrawn with a reason. The history keeps it.'),@('Links can be corrected','An officer takes out a wrong link, or puts it back, and says why.'))){[void](Add-Panel $s $q 320 276 146 $PALE 'Point panel');[void](Add-Words $s $x[0] ($q+20) 336 240 28 22 $TEAL 0 'Point heading' $true);[void](Add-Words $s $x[1] ($q+20) 370 240 88 18 $TEXT 0 'Point');$q+=294}
 # ---- Sections, facts about the file, save ----
-[void]$d.SectionProperties.AddBeforeSlide(1,'The problem');[void]$d.SectionProperties.AddBeforeSlide(4,'Before a complaint');[void]$d.SectionProperties.AddBeforeSlide(5,'When complaints arrive');[void]$d.SectionProperties.AddBeforeSlide(9,'The money and the case');[void]$d.SectionProperties.AddBeforeSlide(11,'Proof and next steps');[void]$d.SectionProperties.AddBeforeSlide(16,'Extra, for questions')
+[void]$d.SectionProperties.AddBeforeSlide(1,'The problem');[void]$d.SectionProperties.AddBeforeSlide(4,'Before a complaint');[void]$d.SectionProperties.AddBeforeSlide(6,'When complaints arrive');[void]$d.SectionProperties.AddBeforeSlide(10,'The money and the case');[void]$d.SectionProperties.AddBeforeSlide(12,'Proof and next steps');[void]$d.SectionProperties.AddBeforeSlide(17,'Extra, for questions')
 $props=$d.BuiltInDocumentProperties;foreach($x in @(@('Title','KAVAL, finding the scam behind many complaints'),@('Author','KAVAL team'))){$one=[System.__ComObject].InvokeMember('Item','GetProperty',$null,$props,@($x[0]));[System.__ComObject].InvokeMember('Value','SetProperty',$null,$one,@($x[1]))}
 $d.RemovePersonalInformation=-1
 $d.SaveAs($Out,24);if($Look){$d.Export($Look,'PNG',1280,720)};"saved $($d.Slides.Count) slides, $([Math]::Round((Get-Item $Out).Length/1KB)) KB"

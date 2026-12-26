@@ -44,7 +44,9 @@ class Cam:
         n=0
         while not s.pg.locator(sel).count():
             if n<most*FPS: s.live(1/FPS);n+=1
-            else: s.pg.wait_for_timeout(100);s.pg.clock.run_for(20)
+            else:
+                s.pg.wait_for_timeout(100);s.pg.clock.run_for(20);n+=1
+                if n>most*FPS+600: raise RuntimeError('waited a minute for '+sel)
     def rect(s,sel,i=0):
         if isinstance(sel,(list,tuple)): return list(sel)
         b=s.pg.locator(sel).nth(i).bounding_box();return [b['x'],b['y'],b['width'],b['height']]

@@ -1,4 +1,5 @@
 param([string]$In,[string]$Out,[int]$Mbps=8)
+$In=(Resolve-Path $In).Path;$Out=$Out.Replace('/','\') # Windows wants its own slashes here
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null=[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime];$null=[Windows.Media.Transcoding.MediaTranscoder,Windows.Media.Transcoding,ContentType=WindowsRuntime];$null=[Windows.Media.MediaProperties.MediaEncodingProfile,Windows.Media.MediaProperties,ContentType=WindowsRuntime]
 $m=[System.WindowsRuntimeSystemExtensions].GetMethods()
