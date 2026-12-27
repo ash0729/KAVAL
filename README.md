@@ -1,5 +1,5 @@
 # KAVAL
-A hackathon prototype for cyber patrolling in Tamil Nadu. It reads many scam complaints together, shows which ones belong to the same scam, checks the websites they name, and explains why. It also reads the call records and bank statements of one police case and answers questions about them. Officers make every decision. The practice data is invented.
+It reads many scam complaints together, shows which ones belong to the same scam, checks the websites they name, and explains why. It also reads the call records and bank statements of one police case and answers questions about them. Officers make every decision. The practice data is invented.
 
 **New here? Read [the very simple guide](guide/KAVAL-Guide.pdf).** Presenting it? Use [the slides](guide/KAVAL-Slides.pptx).
 
